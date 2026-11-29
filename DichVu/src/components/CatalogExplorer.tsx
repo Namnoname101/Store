@@ -159,7 +159,6 @@ const SECTION_DEFINITIONS: SectionDefinition[] = [
       "netflix",
       "spotify",
       "youtube",
-      "locket",
       "elsa",
       "khóa học",
     ],
@@ -482,28 +481,20 @@ export default function CatalogExplorer({
 
   return (
     <div id="catalog" className="scroll-mt-24">
-      {/* Header with Search and Product Count */}
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      {/* Header with Clean Product Count & Active Search Badge */}
+      <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
             Danh mục sản phẩm
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Lướt xem danh mục theo từng nhóm bên dưới hoặc chọn thương hiệu để lọc tức thì
+          <p className="text-xs text-zinc-400 mt-0.5">
+            Lướt xem danh mục theo từng nhóm bên dưới hoặc chọn thương hiệu ở thanh bên để lọc tức thì
           </p>
         </div>
 
-        {/* Live Filter Search Input */}
-        <div className="relative w-full sm:w-72 md:w-80">
-          <input
-            type="text"
-            placeholder="Lọc tài nguyên, API, key..."
-            value={searchQuery}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-9 text-sm text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all shadow-xs"
-          />
-          <Search className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
-          {searchQuery && (
+        {searchQuery && (
+          <div className="flex items-center gap-2 bg-blue-500/10 border border-blue-500/20 px-3 py-1.5 rounded-xl text-xs text-blue-400 self-start sm:self-auto">
+            <span>Tìm kiếm: <strong className="text-white font-mono">&quot;{searchQuery}&quot;</strong> ({filteredProducts.length} kết quả)</span>
             <button
               onClick={() => {
                 handleSearchChange("");
@@ -511,13 +502,13 @@ export default function CatalogExplorer({
                   router.replace("/#catalog", { scroll: false });
                 }
               }}
-              className="absolute right-3 top-3 text-muted-foreground hover:text-foreground min-h-[44px] min-w-[44px] sm:min-h-[24px] sm:min-w-[24px] flex items-center justify-center -mr-2 -mt-2 sm:mr-0 sm:mt-0"
+              className="text-zinc-400 hover:text-white p-0.5 transition-colors"
               aria-label="Xóa từ khóa"
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5" />
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Brand & Resource Quick Navigator: Only shown on Mobile/Tablet (< 1024px) since Desktop already has the full Left Sidebar */}

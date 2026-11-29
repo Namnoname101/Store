@@ -117,8 +117,47 @@ export async function notifyFulfillmentFailure(
           callback_data: `retry_order:${orderCode}`,
         },
         {
+          text: "⏳ Chuyển Đang đợi",
+          callback_data: `pending_manual:${orderCode}`,
+        },
+      ],
+      [
+        {
           text: "📦 Xem tồn kho",
           callback_data: "check_stock_all",
+        },
+      ],
+    ],
+  });
+}
+
+/**
+ * 3b. Thông báo đơn nâng mail chính chủ / Family chuyển sang hàng đợi thủ công
+ */
+export async function notifyPendingManualUpgrade(
+  orderCode: string,
+  productTitle: string,
+  customerEmail?: string | null,
+  reason?: string
+): Promise<boolean> {
+  const msg = `⏳ <b>ĐƠN ĐANG ĐỢI XỬ LÝ THỦ CÔNG (KHÔNG BÁO LỖI HOÀN TIỀN)</b>
+
+• Mã đơn: <code>${orderCode}</code>
+• Sản phẩm: <b>${productTitle}</b>
+• Email khách: <code>${customerEmail || "Khách vãng lai"}</code>${reason ? `\n• Ghi chú hệ thống: <i>${reason}</i>` : ""}
+
+👉 <i>Khách đang thấy màn hình "Đang đợi xử lý". Xong việc bạn vào Admin bấm Hoàn tất để trả đơn cho khách nhé!</i>`;
+
+  return sendAdminNotification(msg, {
+    inline_keyboard: [
+      [
+        {
+          text: "🔍 Xem đơn hàng",
+          callback_data: `view_order:${orderCode}`,
+        },
+        {
+          text: "🔄 Thử cấp API lại",
+          callback_data: `retry_order:${orderCode}`,
         },
       ],
     ],

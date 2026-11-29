@@ -1,0 +1,79 @@
+name: Deploy DichVu to Fly.io
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'DichVu/**'
+      - '.github/workflows/deploy-dichvu.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: fly-deploy-daitruongstore
+  cancel-in-progress: false
+
+jobs:
+  verify-and-deploy:
+    name: Typecheck, Build & Deploy daitruongstore
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./DichVu
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: DichVu/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: TypeScript typecheck (strict gate)
+        run: npx tsc --noEmit
+
+      - name: Run core automated tests
+        run: npx vitest run tests/lib/catalog-grouping.test.ts tests/services/upstream-fulfillment.service.test.ts tests/services/cron-supplier-sync.test.ts tests/scripts/deploy-guard.test.ts
+
+      - name: Build Next.js production bundle
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+          DATABASE_URL: "file:./dev.db"
+
+      - name: Verify FLY_API_TOKEN secret is configured
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::error::Chưa cấu hình GitHub Secret FLY_API_TOKEN (Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+
+      - name: Setup flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy daitruongstore to Fly.io
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl deploy --remote-only -a daitruongstore
+
+      - name: Post-deploy HTTP smoke check
+        run: |
+          for url in "https://daitruongstore.fly.dev/" "https://daitruongstore.fly.dev/products/capcut-pro-7-ngay"; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" "$url")
+            echo "$code $url"
+            if [ "$code" != "200" ]; then
+              echo "::error::Smoke check failed for $url (HTTP $code)"
+              exit 1
+            fi
+          done

@@ -93,7 +93,8 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
 
   const isCapCut = slugLower.includes("capcut") || titleLower.includes("capcut");
   const isCapCut7D = isCapCut && (slugLower.includes("7-ngay") || titleLower.includes("7 ngày"));
-  const isCapCut30D = isCapCut && !isCapCut7D;
+  const isCapCut6M = isCapCut && (slugLower.includes("6-thang") || titleLower.includes("6 tháng"));
+  const isCapCut30D = isCapCut && !isCapCut7D && !isCapCut6M;
 
   const isCodex =
     slugLower.includes("codex") ||
@@ -140,6 +141,8 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     ? "Cấp sẵn Tài khoản & Hồ sơ Slot riêng"
     : isChatGPT
     ? "Cấp sẵn tài khoản riêng (Email | Pass)"
+    : isCapCut && (isCapCut6M || titleLower.includes("2 thiết bị"))
+    ? "Cấp sẵn tài khoản (Dùng tối đa 2 thiết bị)"
     : isCapCut || slugLower.includes("wink") || slugLower.includes("meitu")
     ? "Cấp sẵn tài khoản (Dùng 1 thiết bị)"
     : isGeminiSlot || slugLower.includes("gemini-ai-plus-400gb")
@@ -203,6 +206,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     : "Theo thời hạn gói";
 
   const isExplicitBHF180D =
+    isCapCut6M ||
     slugLower.includes("youtube-premium-6-thang");
 
   const isExplicitBHF90D =

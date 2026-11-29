@@ -444,7 +444,7 @@ async function handleViewOrder(orderCode) {
     .join("\n");
 
   const keysDelivered = order.deliveredItems
-    .map((d) => `  🔑 <code>${d.itemData}</code>`)
+    .map((d) => `  🔑 <code>${escapeHtml(d.secretContent || d.itemData || "")}</code>`)
     .join("\n");
 
   const text =
@@ -456,12 +456,13 @@ async function handleViewOrder(orderCode) {
     `• Khách hàng: <code>${order.customerEmail || "Khách vãng lai"}</code>\n` +
     `• Sản phẩm đặt:\n${itemsList}\n` +
     (keysDelivered ? `• Key đã cấp:\n${keysDelivered}\n` : "") +
-    (order.upstreamError ? `• Lỗi cấp phát: <i>${order.upstreamError}</i>\n` : "");
+    (order.upstreamError ? `• Lỗi cấp phát: <i>${escapeHtml(order.upstreamError)}</i>\n` : "");
 
   const keyboard = [];
-  if (order.upstreamStatus === "FAILED" || order.upstreamStatus === "PENDING_UPSTREAM") {
+  if (order.upstreamStatus === "FAILED" || order.upstreamStatus === "PENDING_UPSTREAM" || order.upstreamStatus === "AWAITING_SUPPLIER_PAYMENT") {
     keyboard.push([
-      { text: "🔄 Thử lại cấp phát ngay", callback_data: `retry_order:${order.orderCode}` },
+      { text: "🔄 Thử lại cấp phát", callback_data: `retry_order:${order.orderCode}` },
+      { text: "⏳ Chuyển Đang đợi", callback_data: `pending_manual:${order.orderCode}` },
     ]);
   }
   keyboard.push([{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]);
@@ -469,12 +470,67 @@ async function handleViewOrder(orderCode) {
   return { success: true, text, keyboard: { inline_keyboard: keyboard } };
 }
 
+async function handleSetOrderPendingManual(orderCodeOrHint) {
+  const hint = (orderCodeOrHint || "").trim();
+  const explicitMatch = hint.toUpperCase().match(/ORD[A-Z0-9]{4,}/);
+
+  let order;
+  if (explicitMatch) {
+    order = await prisma.order.findFirst({
+      where: { orderCode: explicitMatch[0] },
+      include: { orderItems: { include: { product: true } }, deliveredItems: true },
+    });
+  } else {
+    order = await prisma.order.findFirst({
+      where: {
+        status: "PAID",
+        upstreamStatus: { not: "COMPLETED" },
+      },
+      orderBy: { createdAt: "desc" },
+      include: { orderItems: { include: { product: true } }, deliveredItems: true },
+    });
+  }
+
+  if (!order) {
+    return explicitMatch
+      ? `❌ Không tìm thấy đơn hàng <code>${escapeHtml(explicitMatch[0])}</code>.`
+      : "❌ Không tìm thấy đơn hàng đã thanh toán nào đang chờ xử lý.";
+  }
+
+  if (order.status !== "PAID") {
+    return `⚠️ Đơn <code>${order.orderCode}</code> chưa thanh toán (trạng thái: ${order.status}).`;
+  }
+
+  await prisma.order.update({
+    where: { id: order.id },
+    data: {
+      upstreamStatus: "PENDING_MANUAL",
+      upstreamError: null,
+      reconciliationNote: order.reconciliationNote
+        ? `${order.reconciliationNote} - [Đang đợi xử lý thủ công]`
+        : "[Đang đợi xử lý thủ công]",
+    },
+  });
+
+  const prodTitle = order.orderItems?.[0]?.product?.title || "Sản phẩm";
+  return (
+    `⏳ <b>ĐÃ CHUYỂN SANG TRẠNG THÁI ĐANG ĐỢI!</b>\n\n` +
+    `• Mã đơn: <code>${order.orderCode}</code>\n` +
+    `• Sản phẩm: <b>${escapeHtml(prodTitle)}</b>\n` +
+    `• Khách hàng: <code>${escapeHtml(order.customerEmail || "Khách vãng lai")}</code>\n` +
+    `• Trạng thái mới: <b>PENDING_MANUAL (Đang đợi xử lý)</b>\n\n` +
+    `<i>Khách hàng sẽ thấy màn hình đang đợi xử lý thay vì thông báo lỗi hoàn tiền.</i>`
+  );
+}
+
 async function handleRetryOrder(orderCode) {
   const APP_PORT = process.env.PORT || "3000";
   try {
+    const headers = { "Content-Type": "application/json" };
+    if (CRON_SECRET) headers["x-internal-secret"] = CRON_SECRET;
     const res = await fetch(`http://127.0.0.1:${APP_PORT}/api/admin/orders/${orderCode}/retry-upstream`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
     });
     const data = await res.json();
     if (data.success) {
@@ -909,6 +965,16 @@ const TOOLS_DECLARATION = [
         },
       },
       {
+        name: "set_order_pending_manual",
+        description: "Chuyển đơn hàng (hoặc đơn mới nhất / đơn mail / gói đang lỗi) sang trạng thái Đang đợi xử lý (PENDING_MANUAL) thay vì lỗi hoàn tiền",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            order_code: { type: "STRING", description: "Mã đơn hàng ORD... hoặc để trống nếu chỉ nói 'đơn mới nhất' / 'gói đó'" },
+          },
+        },
+      },
+      {
         name: "trigger_supplier_sync",
         description: "Đồng bộ tồn kho và giá từ các bot Telegram nhà cung cấp",
         parameters: { type: "OBJECT", properties: {} },
@@ -931,6 +997,7 @@ Hãy phân tích yêu cầu của Chủ shop và gọi đúng Function Call phù
 - Xem doanh thu, đơn hàng: get_revenue_report
 - Xem tồn kho: handle_stock_summary
 - Tra cứu đơn hàng ORD...: lookup_order
+- Chuyển đơn sang trạng thái đang đợi / chờ xử lý / không phải lỗi hoàn tiền: set_order_pending_manual
 - Đồng bộ nguồn: trigger_supplier_sync
 - Xem số dư nhà cung cấp, ví bot nguồn: get_supplier_balances
 Nếu là câu hỏi thông thường, hãy trả lời ngắn gọn, lịch sự, dùng emoji thân thiện.
@@ -987,6 +1054,9 @@ async function callGeminiAI(userText) {
       if (fnName === "lookup_order") {
         const result = await handleViewOrder(args.order_code);
         return result.text || result.message;
+      }
+      if (fnName === "set_order_pending_manual") {
+        return await handleSetOrderPendingManual(args.order_code);
       }
       if (fnName === "trigger_supplier_sync") {
         return "⏳ Đã gửi yêu cầu đồng bộ nhà cung cấp. Bấm nút 'Sync' trên menu để kiểm tra tiến độ!";
@@ -1125,6 +1195,11 @@ async function tryFastRegex(text) {
   // 4. Revenue: "Doanh thu", "Hôm nay bán được bao nhiêu"
   if (/^(?:doanh\s*thu|dt|tiền\s*về|hôm\s*nay\s*bán\s*được\s*bao\s*nhiêu)/i.test(t)) {
     return await handleRevenue("today");
+  }
+
+  // 4b. Switch order to waiting (PENDING_MANUAL): "chuyển đơn ORD... sang đang đợi" or "chuyển thành đang đợi"
+  if (/(?:chuyển|đổi|xử\s*l[ií]).*(?:đang\s*đợi|chờ\s*xử\s*l[yý]|pending)/i.test(t) || /đang\s*đợi.*(?:fml|family|hoàn\s*tiền)/i.test(t)) {
+    return await handleSetOrderPendingManual(t);
   }
 
   // 5. Order check: "ORD..." or "Đơn ORD..."
@@ -1377,6 +1452,13 @@ async function pollUpdates() {
               await sendMessage(cb.message.chat.id, `⏳ Đang thử lại cấp phát cho đơn <code>${orderCode}</code>...`);
               const retryMsg = await handleRetryOrder(orderCode);
               await sendMessage(cb.message.chat.id, retryMsg, getMainKeyboard());
+              continue;
+            }
+
+            if (dataStr.startsWith("pending_manual:")) {
+              const orderCode = dataStr.replace("pending_manual:", "");
+              const resMsg = await handleSetOrderPendingManual(orderCode);
+              await sendMessage(cb.message.chat.id, resMsg, getMainKeyboard());
               continue;
             }
 

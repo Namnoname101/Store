@@ -67,13 +67,15 @@ export default function ProductDetailTabs({
 
   const isCapCut = slugLower.includes("capcut") || titleLower.includes("capcut");
   const isCapCut7D = isCapCut && (slugLower.includes("7-ngay") || titleLower.includes("7 day") || titleLower.includes("7 ngày"));
+  const isCapCut6M = isCapCut && (slugLower.includes("6-thang") || titleLower.includes("6 tháng"));
+  const isCapCutDualDevice = isCapCut6M || titleLower.includes("2 thiết bị");
   const isSingleDeviceApp =
     isCapCut ||
     slugLower.includes("meitu") ||
     slugLower.includes("wink") ||
     slugLower.includes("xingtu");
   const singleDeviceAppName = isCapCut
-    ? `CapCut Pro (${isCapCut7D ? "7 ngày" : "30 ngày"})`
+    ? `CapCut Pro (${isCapCut7D ? "7 ngày" : isCapCut6M ? "6 tháng" : "30 ngày"})`
     : slugLower.includes("xingtu")
     ? "Xingtu VIP (30 ngày)"
     : slugLower.includes("meitu")
@@ -203,7 +205,7 @@ console.log(res.choices[0].message.content);`,
                 <span>Quy định bảo hành {singleDeviceAppName}</span>
               </div>
               <ul className="text-xs sm:text-sm text-muted-foreground space-y-1.5 list-disc list-inside">
-                <li>Chỉ đăng nhập trên <strong>1 thiết bị duy nhất</strong>.</li>
+                <li>Chỉ đăng nhập trên <strong>{isCapCutDualDevice ? "tối đa 2 thiết bị (1 ĐT + 1 PC)" : "1 thiết bị duy nhất"}</strong>.</li>
                 <li>Không bấm đăng xuất (Logout) và không xóa ứng dụng trong thời gian sử dụng.</li>
                 <li>Bảo hành 1 đổi 1 suốt thời hạn nếu mất VIP / Pro khi dùng đúng quy định trên.</li>
               </ul>

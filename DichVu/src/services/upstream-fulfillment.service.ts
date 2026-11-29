@@ -12,7 +12,21 @@ import {
   notifyFulfillmentSuccess,
   notifyFulfillmentFailure,
   notifyInsufficientSupplierBalance,
+  notifyPendingManualUpgrade,
 } from "@/services/telegram-assistant/notification-dispatcher";
+
+function isMailUpgradeSlotProduct(product?: { slug?: string | null; title?: string | null }): boolean {
+  const slug = (product?.slug || "").toLowerCase();
+  const title = (product?.title || "").toLowerCase();
+  return (
+    slug.includes("gemini-pro-5tb") ||
+    slug.includes("slot-chinh-chu") ||
+    slug.includes("up-gemini") ||
+    slug.includes("youtube") ||
+    title.includes("nâng mail chính chủ") ||
+    title.includes("up pro 5tb")
+  );
+}
 
 export interface UpstreamFulfillmentResult {
   success: boolean;
@@ -368,6 +382,41 @@ export async function fulfillOrderViaUpstream(
       const amountNeeded = Math.max(10000, quantityNeeded * (mapping.supplierPrice || item.price || 20000));
 
       if (isBalanceIssue && process.env.NODE_ENV !== "test" && !process.env.VITEST) {
+        if (isMailUpgradeSlotProduct(item.product)) {
+          const manualNote = `Chờ xử lý thủ công (NCC ${primarySupplier.name} thiếu số dư): Đã chuyển đơn sang trạng thái Đang đợi.`;
+          await prisma.order.update({
+            where: { id: order.id },
+            data: {
+              upstreamStatus: UpstreamStatus.PENDING_MANUAL,
+              upstreamError: null,
+              reconciliationNote: order.reconciliationNote
+                ? `${order.reconciliationNote} - [Đang đợi xử lý thủ công]`
+                : "[Đang đợi xử lý thủ công]",
+            },
+          });
+
+          notifyPendingManualUpgrade(
+            order.orderCode,
+            item.product?.title || "Sản phẩm",
+            order.customerEmail,
+            manualNote
+          ).catch((e) => console.error("[TelegramAssistant] notify pending manual err:", e));
+
+          notifyInsufficientSupplierBalance({
+            orderCode: order.orderCode,
+            orderId: order.id,
+            productTitle: item.product?.title || "Sản phẩm",
+            supplier: primarySupplier,
+            amountNeeded,
+          }).catch((e) => console.error("[TelegramAssistant] notify insufficient balance err:", e));
+
+          return {
+            success: false,
+            status: UpstreamStatus.PENDING_MANUAL,
+            error: manualNote,
+          };
+        }
+
         const waitingErrorMsg = `Chờ nạp tiền NCC: Số dư ví ${primarySupplier.name} không đủ. Đã gửi ảnh VietQR nạp tiền tới Telegram Chủ sở hữu.`;
         await prisma.order.update({
           where: { id: order.id },
@@ -389,6 +438,33 @@ export async function fulfillOrderViaUpstream(
           success: false,
           status: UpstreamStatus.AWAITING_SUPPLIER_PAYMENT,
           error: waitingErrorMsg,
+        };
+      }
+
+      if (isMailUpgradeSlotProduct(item.product)) {
+        const manualReason = lastError || "Đang đợi hệ thống / Admin xử lý thủ công";
+        await prisma.order.update({
+          where: { id: order.id },
+          data: {
+            upstreamStatus: UpstreamStatus.PENDING_MANUAL,
+            upstreamError: null,
+            reconciliationNote: order.reconciliationNote
+              ? `${order.reconciliationNote} - [Đang đợi xử lý thủ công]`
+              : "[Đang đợi xử lý thủ công]",
+          },
+        });
+
+        notifyPendingManualUpgrade(
+          order.orderCode,
+          item.product?.title || "Sản phẩm",
+          order.customerEmail,
+          manualReason
+        ).catch((e) => console.error("[TelegramAssistant] notify pending manual err:", e));
+
+        return {
+          success: false,
+          status: UpstreamStatus.PENDING_MANUAL,
+          error: manualReason,
         };
       }
 

@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { ArrowRight, Eye, Clock } from "lucide-react";
 import type { Product } from "@prisma/client";
-import { formatVND, getProductTypeInfo, getProductBadgeLabel, isSmmServiceTitleOrSlug } from "@/lib/product-types";
+import { formatVND, getProductTypeInfo, getProductBadgeLabel } from "@/lib/product-types";
 import { resolveProductThumbnail } from "@/lib/catalog-grouping";
 
 export interface ProductCardProps {
@@ -28,11 +28,13 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
   });
   const TypeIcon = typeInfo.icon;
 
-  const isSMM = isSmmServiceTitleOrSlug({
-    categorySlug: product.category?.slug,
-    title,
-    slug,
-  });
+  const isSMM =
+    product.category?.slug === "dich-vu-mxh" ||
+    title.toLowerCase().includes("tiktok") ||
+    title.toLowerCase().includes("facebook") ||
+    title.toLowerCase().includes("tim") ||
+    title.toLowerCase().includes("like") ||
+    title.toLowerCase().includes("follow");
 
   const isApiKey =
     product.category?.slug === "ai-api" ||
@@ -43,39 +45,28 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
     title.toLowerCase().includes("token") ||
     title.toLowerCase().includes("key");
 
+  const hideExactStock = isSMM || isApiKey || stockCount >= 99999;
+  const inStock = hideExactStock || stockCount > 0;
+
   const titleLower = (title || "").toLowerCase();
   const slugLower = (slug || "").toLowerCase();
-
-  const isYoutube = !isSMM && (slugLower.includes("youtube") || titleLower.includes("youtube"));
-
-  const isAccountUpgrade =
-    !isYoutube &&
-    (slugLower.includes("up-gemini") ||
-    titleLower.includes("up pro"));
-
-  const hideExactStock = isSMM || isApiKey || isYoutube || isAccountUpgrade || stockCount >= 99999;
-  const inStock = hideExactStock || stockCount > 0;
   let durationBadge: string | null = null;
-  if (!isSMM) {
-    if (titleLower.includes("2 năm") || slugLower.includes("2-nam")) {
-      durationBadge = "HẠN 2 NĂM";
-    } else if (titleLower.includes("18 tháng") || slugLower.includes("18-thang")) {
-      durationBadge = "18 THÁNG";
-    } else if (titleLower.includes("1 năm") || titleLower.includes("12 tháng") || slugLower.includes("1-nam") || slugLower.includes("12-thang")) {
-      durationBadge = "1 NĂM";
-    } else if (titleLower.includes("6 tháng") || slugLower.includes("6-thang")) {
-      durationBadge = "6 THÁNG";
-    } else if (titleLower.includes("3 tháng") || slugLower.includes("3-thang")) {
-      durationBadge = "3 THÁNG";
-    } else if (titleLower.includes("30 ngày") || titleLower.includes("1 tháng") || slugLower.includes("1-thang") || slugLower.includes("30-ngay")) {
-      durationBadge = "30 NGÀY";
-    } else if (titleLower.includes("7 ngày") || slugLower.includes("7-ngay")) {
-      durationBadge = "7 NGÀY";
-    } else if (titleLower.includes("3 ngày") || slugLower.includes("3-ngay")) {
-      durationBadge = "3 NGÀY";
-    } else if (titleLower.includes("vĩnh viễn") || slugLower.includes("vinh-vien")) {
-      durationBadge = "VĨNH VIỄN";
-    }
+  if (titleLower.includes("2 năm") || slugLower.includes("2-nam")) {
+    durationBadge = "HẠN 2 NĂM";
+  } else if (titleLower.includes("18 tháng") || slugLower.includes("18-thang")) {
+    durationBadge = "18 THÁNG";
+  } else if (titleLower.includes("1 năm") || titleLower.includes("12 tháng") || slugLower.includes("1-nam") || slugLower.includes("12-thang")) {
+    durationBadge = "1 NĂM";
+  } else if (titleLower.includes("6 tháng") || slugLower.includes("6-thang")) {
+    durationBadge = "6 THÁNG";
+  } else if (titleLower.includes("3 tháng") || slugLower.includes("3-thang")) {
+    durationBadge = "3 THÁNG";
+  } else if (titleLower.includes("30 ngày") || titleLower.includes("1 tháng") || slugLower.includes("1-thang") || slugLower.includes("30-ngay")) {
+    durationBadge = "30 NGÀY";
+  } else if (titleLower.includes("7 ngày") || slugLower.includes("7-ngay")) {
+    durationBadge = "7 NGÀY";
+  } else if (titleLower.includes("vĩnh viễn") || slugLower.includes("vinh-vien")) {
+    durationBadge = "VĨNH VIỄN";
   }
 
   const discountPercent =
@@ -97,15 +88,10 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
   }, [resolvedThumbnail]);
 
   return (
-    <div className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card text-card-foreground transition-all duration-200 hover:-translate-y-1 hover:border-primary/50 hover:shadow-xl hover:shadow-primary/5">
+    <div className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.06] bg-[#0c1424] text-zinc-200 p-3.5 sm:p-4 transition-all duration-200 hover:-translate-y-1 hover:border-blue-500/30 hover:shadow-xl hover:shadow-blue-500/5">
       <div>
-        {/* Full-bleed 16:10 Product Media (No nested box-in-box border) */}
-        <Link
-          href={`/products/${slug}`}
-          tabIndex={-1}
-          aria-hidden="true"
-          className="relative block aspect-[16/10] w-full overflow-hidden border-b border-border/70 bg-secondary/40"
-        >
+        {/* Aspect Ratio Product Image */}
+        <div className="relative mb-3 flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-xl bg-slate-900/80">
           <img
             key={resolvedThumbnail}
             ref={imgRef}
@@ -119,19 +105,11 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
 
-          {/* Type Badge */}
-          <div className="pointer-events-none absolute top-2 left-2">
-            <span className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-zinc-950/75 px-2 py-0.5 text-xs font-semibold text-zinc-100 shadow-sm backdrop-blur-md whitespace-nowrap">
-              <TypeIcon aria-hidden="true" className="h-3.5 w-3.5 text-zinc-300 shrink-0" />
-              {typeInfo.shortLabel}
-            </span>
-          </div>
-
           {/* Duration Pill at bottom-left */}
           {durationBadge && (
-            <div className="pointer-events-none absolute bottom-2 left-2">
-              <span className="inline-flex items-center gap-1 rounded-lg bg-zinc-950/80 border border-amber-400/40 px-2 py-0.5 text-xs font-bold font-mono text-amber-300 shadow-sm backdrop-blur-md whitespace-nowrap">
-                <Clock aria-hidden="true" className="h-3 w-3 text-amber-400 shrink-0" />
+            <div className="absolute bottom-2.5 left-2.5">
+              <span className="inline-flex items-center gap-1 rounded-md bg-black/75 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold font-mono text-amber-300 backdrop-blur-md">
+                <Clock className="h-3 w-3 text-amber-400 shrink-0" />
                 {durationBadge}
               </span>
             </div>
@@ -139,47 +117,41 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
 
           {/* Discount Badge */}
           {discountPercent > 0 && (
-            <div className="pointer-events-none absolute top-2 right-2">
-              <span className="inline-flex items-center rounded-lg bg-rose-600/90 border border-rose-400/40 px-2 py-0.5 text-xs font-bold font-mono text-white shadow-sm backdrop-blur-md whitespace-nowrap">
+            <div className="absolute top-2.5 right-2.5">
+              <span className="rounded-md bg-rose-500/20 border border-rose-500/30 px-1.5 py-0.5 text-[10px] font-bold font-mono text-rose-300 backdrop-blur-md">
                 -{discountPercent}%
               </span>
             </div>
           )}
-        </Link>
-
-        {/* Card Content Body */}
-        <div className="px-3.5 pt-3.5 sm:px-4 sm:pt-4">
-          {/* Category Label */}
-          <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground truncate">
-            {getProductBadgeLabel(product)}
-          </p>
-
-          {/* Product Title */}
-          <Link
-            href={`/products/${slug}`}
-            className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <h3 className="line-clamp-2 text-sm font-semibold text-foreground group-hover:text-primary transition-colors leading-snug min-h-[2.5rem]">
-              {title}
-            </h3>
-          </Link>
         </div>
+
+        {/* Category Label */}
+        <p className="mb-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500 truncate">
+          {getProductBadgeLabel(product)}
+        </p>
+
+        {/* Product Title */}
+        <Link href={`/products/${slug}`} className="block">
+          <h3 className="line-clamp-2 text-sm font-medium text-zinc-100 group-hover:text-blue-400 transition-colors leading-snug min-h-[2.5rem]">
+            {title}
+          </h3>
+        </Link>
       </div>
 
-      <div className="mx-3.5 mb-3.5 sm:mx-4 sm:mb-4 mt-3.5 pt-3 border-t border-border">
+      <div className="mt-3.5 pt-3 border-t border-white/[0.06]">
         {/* Price & Stock Row */}
         <div className="flex items-center justify-between gap-1 mb-3">
           <div className="min-w-0">
-            <div className="text-sm sm:text-base font-bold text-foreground tracking-tight whitespace-nowrap font-mono">
+            <div className="text-sm sm:text-base font-bold text-white tracking-tight whitespace-nowrap font-mono">
               {formatVND(price)}
               {isSMM && (
-                <span className="text-xs font-normal text-muted-foreground ml-1 font-sans">
+                <span className="text-xs font-normal text-zinc-400 ml-1 font-sans">
                   /lượt
                 </span>
               )}
             </div>
             {originalPrice && originalPrice > price && (
-              <div className="text-xs text-muted-foreground line-through font-mono">
+              <div className="text-xs text-zinc-500 line-through font-mono">
                 {formatVND(originalPrice)}
               </div>
             )}
@@ -188,13 +160,13 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
           {/* 3-Tier Live Stock Indicator */}
           <div className="shrink-0">
             {hideExactStock ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent font-mono">
-                <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
-                {isYoutube ? "Gia hạn 24/7" : isAccountUpgrade ? "Nhận nâng 24/7" : "Sẵn hàng"}
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium text-emerald-400 font-mono">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                Sẵn hàng
               </span>
             ) : stockCount > 5 ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent font-mono">
-                <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium text-emerald-400 font-mono">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 Sẵn hàng ({stockCount})
               </span>
             ) : stockCount > 0 ? (
@@ -210,13 +182,13 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
           </div>
         </div>
 
-        {/* Action Buttons with >= 44px Touch Targets */}
+        {/* Action Buttons with >= 40px Touch Targets */}
         <div className="flex items-center gap-2">
           {onQuickView ? (
             <button
               type="button"
               onClick={() => onQuickView(product)}
-              className="flex min-h-[44px] min-w-[44px] h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-secondary-foreground hover:bg-secondary/80 focus-visible:ring-2 focus-visible:ring-ring transition-all"
+              className="flex min-h-[40px] min-w-[40px] h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-all"
               title="Xem nhanh"
               aria-label={`Xem nhanh ${title}`}
             >
@@ -225,7 +197,7 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
           ) : (
             <Link
               href={`/products/${slug}`}
-              className="flex min-h-[44px] min-w-[44px] h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-secondary-foreground hover:bg-secondary/80 focus-visible:ring-2 focus-visible:ring-ring transition-all"
+              className="flex min-h-[40px] min-w-[40px] h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-all"
               title="Chi tiết"
               aria-label={`Xem chi tiết ${title}`}
             >
@@ -236,17 +208,17 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
           {inStock ? (
             <Link
               href={`/products/${slug}`}
-              className="flex min-h-[44px] h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 px-3 text-xs sm:text-sm font-bold shadow-sm shadow-primary/25 transition-all duration-150 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-[40px] h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white px-3 text-xs sm:text-sm font-semibold shadow-md shadow-blue-600/20 transition-all duration-150 active:scale-[0.98]"
             >
-              <span>{isAccountUpgrade ? "Nâng cấp ngay" : "Mua ngay"}</span>
+              <span>Mua ngay</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           ) : (
             <button
               disabled
-              className="flex min-h-[44px] h-11 flex-1 items-center justify-center rounded-xl bg-muted text-muted-foreground text-xs sm:text-sm font-medium cursor-not-allowed"
+              className="flex min-h-[40px] h-10 flex-1 items-center justify-center rounded-xl bg-white/[0.05] text-zinc-500 text-xs sm:text-sm font-medium cursor-not-allowed"
             >
-              Hết hàng
+              Tạm hết hàng
             </button>
           )}
         </div>

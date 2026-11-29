@@ -68,33 +68,18 @@ export const XOAINON_KNOWN_PRODUCTS: Record<
   },
   "37": {
     name: "Chatgpt Plus pay Apple Gmail 1 thg - BH 24H",
-    price: 104000,
-    inStock: 63,
-  },
-  "67": {
-    name: "ChatGPT Plus 1 tháng riêng tư mail Gmail UPI- BH24H",
-    price: 89000,
-    inStock: 35,
+    price: 109000,
+    inStock: 49,
   },
   "1": {
     name: "ChatGPT Plus 1 tháng riêng tư - BHF",
-    price: 168000,
-    inStock: 48,
+    price: 188000,
+    inStock: 18,
   },
   "75": {
-    name: "Tài khoản MUSE AI 2 TỶ TOKEN KBH",
-    price: 2900,
-    inStock: 229,
-  },
-  "78": {
-    name: "Grok Premium+ Cursor 14 - 24 ngày (BH 1D)",
-    price: 105000,
-    inStock: 3,
-  },
-  "85": {
-    name: "Gói Gemini AI Plus & Drive 400GB chính chủ",
-    price: 18800,
-    inStock: 18,
+    name: "MUSE AI 1 TỶ TOKEN KBH",
+    price: 2000,
+    inStock: 195,
   },
   "76": {
     name: "MUSE AI 31 TỶ TOKEN KBH",
@@ -150,30 +135,6 @@ export const DKEY_KNOWN_PRODUCTS: Record<
     price: 215000,
     inStock: 92,
     categoryCode: "products_category::d7b2a409b7ed08d2",
-  },
-  "6acf7db4452526529250f06e": {
-    name: "[Slot] Netflix 4K Premium 1 tháng BHF",
-    price: 60000,
-    inStock: 32,
-    categoryCode: "Netflix",
-  },
-  "6ad0f16102296012a312bc0e": {
-    name: "Slot Youtube Pre 3 Tháng BHF",
-    price: 100000,
-    inStock: 99,
-    categoryCode: "YouTube",
-  },
-  "6ac8e568fac0129822284756": {
-    name: "Youtube Premium slot chính chủ 6 tháng-BHF",
-    price: 220000,
-    inStock: 99,
-    categoryCode: "YouTube",
-  },
-  "6a8e9a355bc0bcbeecc9aadb": {
-    name: "Wink Vip 90D BHF",
-    price: 220000,
-    inStock: 2,
-    categoryCode: "Wink",
   },
 };
 
@@ -627,7 +588,7 @@ export class TelegramBotAdapter implements ISupplierAdapter {
 
     const sessionString =
       creds.apiKey?.trim() || process.env.TELEGRAM_USER_SESSION?.trim() || "";
-    const botUsername = (creds.baseUrl || "")
+    const botUsername = (creds.baseUrl || "shopxoainon_bot")
       .replace(/^@/, "")
       .replace(/\/+$/, "");
 
@@ -655,8 +616,7 @@ export class TelegramBotAdapter implements ISupplierAdapter {
     const client = await this.getClient(creds);
 
     if (botUsername.includes("xoainon")) {
-      console.warn("[TelegramBotAdapter] shopxoainon_bot is deprecated. Use XOAINON_API REST adapter instead.");
-      return 0;
+      return this.checkXoaiNonBalance(client, botUsername);
     }
     if (botUsername.includes("KhoMMO") || botUsername.includes("khommo")) {
       return this.checkKhoMmoBalance(client, botUsername);
@@ -1102,8 +1062,61 @@ export class TelegramBotAdapter implements ISupplierAdapter {
     }
 
     if (botUsername.includes("xoainon")) {
-      console.warn(`[TelegramBotAdapter] Skipping Telegram message to @${botUsername}. Use XOAINON_API REST adapter instead.`);
-      return {};
+      try {
+        const client = await this.getClient(creds);
+        await client.sendMessage(botUsername, { message: "/buy" });
+        await new Promise((r) => setTimeout(r, 2000));
+
+        const msgs = await client.getMessages(botUsername, { limit: 1 });
+        const msg = msgs[0];
+        const parsedProducts: Record<string, CachedBotProduct> = {};
+
+        if (msg?.replyMarkup && (msg.replyMarkup as any).rows) {
+          for (const row of (msg.replyMarkup as any).rows) {
+            for (const b of row.buttons) {
+              const dataStr = b.data ? Buffer.from(b.data).toString("utf-8") : "";
+              const btnText = b.text || "";
+
+              let code: string | null = null;
+              const codeMatch = dataStr.match(/product:view:(\d+)/);
+              if (codeMatch) {
+                code = codeMatch[1];
+              } else {
+                for (const [kCode] of Object.entries(XOAINON_KNOWN_PRODUCTS)) {
+                  if (matchesProductStrictly(kCode, btnText)) {
+                    code = kCode;
+                    break;
+                  }
+                }
+              }
+
+              if (code) {
+                const price = this.parsePrice(btnText);
+                const stock = this.parseStock(btnText);
+                const fallbackName = XOAINON_KNOWN_PRODUCTS[code]?.name || btnText.split("•")[0].trim();
+                if (price !== null) {
+                  parsedProducts[code] = {
+                    code,
+                    name: fallbackName,
+                    price,
+                    inStock: stock,
+                  };
+                }
+              }
+            }
+          }
+        }
+
+        if (Object.keys(parsedProducts).length > 0) {
+          telegramCatalogCache.set(botUsername, {
+            timestamp: now,
+            products: parsedProducts,
+          });
+          return parsedProducts;
+        }
+      } catch (err) {
+        console.warn(`[TelegramBotAdapter] Live catalog fetch failed for @${botUsername}, using fallback dictionary:`, err);
+      }
     }
 
     return {};
@@ -1240,13 +1253,6 @@ export class TelegramBotAdapter implements ISupplierAdapter {
     const client = extra?.mockClient || (await this.getClient(creds));
 
     if (botUsername.includes("xoainon")) {
-      if (!extra?.mockClient && !creds?.isMock) {
-        return {
-          success: false,
-          deliveredKeys: [],
-          error: "Shop Xoài Non đã chuyển hoàn toàn sang REST API (XOAINON_API). Đã chặn gửi tin nhắn Telegram tự động.",
-        };
-      }
       return this.buyXoaiNon(client, botUsername, supplierProductCode, quantity, orderCode, expectedPrice);
     }
     if (botUsername.includes("dkey")) {

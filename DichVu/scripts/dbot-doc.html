@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hướng Dẫn Tích Hợp Sales API - DBot System</title>
+    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #090d16;
+            --bg-card: #111827;
+            --bg-code: #0b0f19;
+            --primary: #6366f1;
+            --primary-glow: rgba(99, 102, 241, 0.15);
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --border: rgba(255, 255, 255, 0.08);
+            --font-main: 'Plus Jakarta Sans', sans-serif;
+            --font-title: 'Lexend', sans-serif;
+        }
+
+        body {
+            font-family: var(--font-main);
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            line-height: 1.7;
+            margin: 0;
+            padding: 0;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 50px 20px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 50px;
+            padding-bottom: 30px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        header h1 {
+            font-family: var(--font-title);
+            font-size: 34px;
+            margin: 0 0 12px 0;
+            background: linear-gradient(135deg, #a5b4fc 0%, #818cf8 50%, #6366f1 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            font-weight: 800;
+        }
+
+        header p {
+            color: var(--text-muted);
+            font-size: 16px;
+            margin: 0;
+        }
+
+        .section-title {
+            font-family: var(--font-title);
+            font-size: 22px;
+            color: #fff;
+            margin-top: 40px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 28px;
+            margin-bottom: 25px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+        }
+
+        h3 {
+            font-family: var(--font-title);
+            font-size: 18px;
+            margin-top: 0;
+            margin-bottom: 12px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        p {
+            margin: 0 0 16px 0;
+            color: #cbd5e1;
+            font-size: 15px;
+        }
+
+        ul, ol {
+            margin: 0 0 20px 0;
+            padding-left: 24px;
+            color: #cbd5e1;
+        }
+
+        li {
+            margin-bottom: 10px;
+            font-size: 15px;
+        }
+
+        .highlight-box {
+            background: rgba(99, 102, 241, 0.08);
+            border-left: 4px solid var(--primary);
+            padding: 18px;
+            border-radius: 4px 12px 12px 4px;
+            margin-bottom: 20px;
+        }
+
+        .warning-box {
+            background: rgba(245, 158, 11, 0.08);
+            border-left: 4px solid var(--warning);
+            padding: 18px;
+            border-radius: 4px 12px 12px 4px;
+            margin-bottom: 20px;
+        }
+
+        .success-box {
+            background: rgba(16, 185, 129, 0.08);
+            border-left: 4px solid var(--success);
+            padding: 18px;
+            border-radius: 4px 12px 12px 4px;
+            margin-bottom: 20px;
+        }
+
+        code {
+            font-family: "SFMono-Regular", Consolas, Menlo, monospace;
+            background-color: rgba(255, 255, 255, 0.06);
+            color: #fb7185;
+            padding: 3px 7px;
+            border-radius: 6px;
+            font-size: 13.5px;
+        }
+
+        pre {
+            background-color: var(--bg-code);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 18px;
+            overflow-x: auto;
+            margin: 0;
+        }
+
+        pre code {
+            background-color: transparent;
+            color: #e2e8f0;
+            padding: 0;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        .api-item {
+            margin-bottom: 30px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            padding-bottom: 25px;
+        }
+
+        .api-item:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+            margin-bottom: 0;
+        }
+
+        .api-badge {
+            display: inline-block;
+            font-family: monospace;
+            font-weight: 800;
+            font-size: 11px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            color: #fff;
+            text-transform: uppercase;
+        }
+
+        .badge-get { background-color: var(--success); }
+        .badge-post { background-color: var(--primary); }
+
+        .api-path {
+            font-family: monospace;
+            font-weight: 700;
+            font-size: 16px;
+            color: #fff;
+            margin-left: 8px;
+            vertical-align: middle;
+        }
+
+        .lang-tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            padding-bottom: 10px;
+        }
+
+        .tab-btn {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            padding: 8px 18px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .tab-btn.active {
+            background-color: var(--primary);
+            color: #fff;
+            border-color: var(--primary);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
+        }
+
+        .code-container {
+            position: relative;
+        }
+
+        .copy-btn {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: var(--text-main);
+            padding: 5px 12px;
+            border-radius: 6px;
+            font-size: 11px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .copy-btn:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .table-responsive {
+            overflow-x: auto;
+            margin-top: 15px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        th, td {
+            text-align: left;
+            padding: 14px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            background-color: rgba(255, 255, 255, 0.02);
+            color: #fff;
+            font-weight: 600;
+        }
+
+        td {
+            color: #cbd5e1;
+        }
+
+        .field-name {
+            font-family: monospace;
+            color: #f472b6;
+            font-weight: 600;
+        }
+
+        .field-type {
+            font-family: monospace;
+            color: #60a5fa;
+            font-size: 12px;
+        }
+
+        .footer {
+            text-align: center;
+            margin-top: 60px;
+            color: var(--text-muted);
+            font-size: 13px;
+            border-top: 1px solid var(--border);
+            padding-top: 25px;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .container { padding: 25px 15px; }
+            header h1 { font-size: 26px; }
+            .card { padding: 18px; }
+            th, td { padding: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>🔌 HƯỚNG DẪN KẾT NỐI SALES API</h1>
+        <p>Tài liệu tích hợp tự động mua hàng dành cho Đại lý & Đối tác kinh doanh</p>
+    </header>
+
+    <!-- KHÁI NIỆM CƠ BẢN -->
+    <div class="card">
+        <h2 style="margin-top: 0; color: #818cf8;">🌟 1. API là gì? Giải thích siêu dễ hiểu</h2>
+        <p>Nếu bạn không phải là lập trình viên chuyên nghiệp, hãy tưởng tượng thế này:</p>
+        <div class="highlight-box" style="margin-bottom: 15px;">
+            <p><strong>Ví dụ thực tế:</strong> Bạn vào nhà hàng ăn tối.</p>
+            <ul>
+                <li><strong>Nhà bếp (Hệ thống của chúng tôi):</strong> Nơi lưu trữ tất cả các tài khoản (Netflix, Spotify, Key phần mềm...).</li>
+                <li><strong>Món ăn (Sản phẩm):</strong> Các loại tài khoản bạn muốn mua.</li>
+                <li><strong>Người phục vụ (API):</strong> Người nhận yêu cầu của bạn, chạy vào bếp lấy món ăn đem ra cho bạn. Bạn không cần biết nhà bếp hoạt động thế nào, bạn chỉ việc gọi phục vụ.</li>
+                <li><strong>Thẻ thành viên của bạn (API Key):</strong> Dùng để xác định bạn là ai, ví tiền của bạn còn bao nhiêu để tự động trừ tiền khi gọi món.</li>
+            </ul>
+        </div>
+        <p>Nói ngắn gọn, <strong>Sales API</strong> giúp website bán hàng của bạn tự động liên kết với kho hàng của chúng tôi. Khi có khách mua hàng trên web của bạn, hệ thống của bạn sẽ tự động gửi yêu cầu qua API để mua tài khoản từ chúng tôi và giao cho khách của bạn ngay lập tức (chưa đầy 2 giây), bạn không cần phải làm tay.</p>
+    </div>
+
+    <!-- BƯỚC 1: LẤY API KEY -->
+    <div class="card">
+        <h2>🔑 2. Cách lấy API Key để kết nối</h2>
+        <p>Để bắt đầu gọi món (kết nối API), bạn cần có một chiếc <strong>API Key</strong>. Mã này đại diện cho tài khoản và ví tiền của bạn:</p>
+        <ol>
+            <li>Mở <strong>Telegram Bot</strong> của cửa hàng.</li>
+            <li>Bấm nút <strong>💰 Ví</strong> ở menu dưới cùng (hoặc gõ lệnh <code>/menu</code> và bấm nút Ví).</li>
+            <li>Tại giao diện Ví, bấm nút <strong>🔑 Tạo/Xem API Key</strong>.</li>
+            <li>Bot sẽ gửi lại một tin nhắn chứa mã bảo mật có dạng: <code>dbot_c0866505...</code>. Đây chính là API Key của bạn.</li>
+        </ol>
+        <div class="warning-box">
+            <strong>⚠️ CẢNH BÁO BẢO MẬT:</strong> Mã API Key này có quyền hạn tương đương với ví tiền của bạn. Tuyệt đối không gửi mã này cho bất kỳ ai. Nếu nghi ngờ mã bị lộ, hãy vào Bot bấm nút <strong>🔑 Tạo/Xem API Key</strong> -> chọn <strong>🔄 Làm mới API Key</strong> để hủy mã cũ và nhận mã mới ngay lập tức.
+        </div>
+    </div>
+
+    <!-- CẤU HÌNH CHUNG -->
+    <div class="card">
+        <h2>🛜 3. Cấu hình chung cho lập trình viên</h2>
+        <p>Khi viết mã nguồn để kết nối, trang web của bạn cần gửi yêu cầu đến địa chỉ sau:</p>
+        <div class="highlight-box">
+            <p><strong>Địa chỉ gốc (Base URL):</strong> <code>https://dbot.pro.vn</code></p>
+            <p><strong>Cấu hình Header (Bắt buộc):</strong> Bạn phải gửi kèm mã API Key trong phần Header của mỗi lượt gọi API theo định dạng sau:</p>
+            <pre><code>X-API-Key: MÃ_API_KEY_CỦA_BẠN</code></pre>
+            <p style="margin-top: 10px; font-size: 13px; color: var(--text-muted);">Hoặc bạn có thể dùng: <code>Authorization: Bearer MÃ_API_KEY_CỦA_BẠN</code></p>
+        </div>
+    </div>
+
+    <!-- CHI TIẾT ENDPOINTS -->
+    <div class="card">
+        <h2>📚 4. Các chức năng API chính</h2>
+        <p>Hệ thống hỗ trợ 3 chức năng chính sau để website của bạn tự động vận hành:</p>
+
+        <!-- LẤY SẢN PHẨM -->
+        <div class="api-item">
+            <h3>1. Lấy danh sách sản phẩm & Giá bán thực tế</h3>
+            <p>Gửi yêu cầu đến địa chỉ này để lấy danh sách sản phẩm, tồn kho và giá bán (Giá này đã được <strong>tự động trừ chiết khấu VIP</strong> dành riêng cho bạn).</p>
+            <div style="margin-bottom: 12px;">
+                <span class="api-badge badge-get">GET</span>
+                <span class="api-path">/public-api/v1/products</span>
+            </div>
+            
+            <p><strong>Kết quả trả về mẫu (JSON):</strong></p>
+            <div class="code-container">
+                <button class="copy-btn" onclick="copyCode('res-products')">Copy</button>
+                <pre><code id="res-products">{
+  "success": true,
+  "products": [
+    {
+      "id": "netflix_1m_premium",
+      "name": "Netflix Premium 1 Tháng (Xem riêng)",
+      "emoji": "🎬",
+      "price": 65000,
+      "discount_price": 61750,
+      "stock": 18,
+      "category": "Giải trí",
+      "is_dropship": false,
+      "is_preorder": false,
+      "description": "Tài khoản xem phim chất lượng 4K UltraHD..."
+    }
+  ]
+}</code></pre>
+            </div>
+
+            <p style="margin-top: 15px;"><strong>Giải thích chi tiết các trường dữ liệu:</strong></p>
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Tên trường</th>
+                            <th>Kiểu dữ liệu</th>
+                            <th>Ý nghĩa</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="field-name">id</td>
+                            <td class="field-type">string</td>
+                            <td>Mã sản phẩm (Dùng mã này khi đặt hàng ở Bước 2).</td>
+                        </tr>
+                        <tr>
+                            <td class="field-name">name</td>
+                            <td class="field-type">string</td>
+                            <td>Tên hiển thị của sản phẩm.</td>
+                        </tr>
+                        <tr>
+                            <td class="field-name">price</td>
+                            <td class="field-type">number</td>
+                            <td>Giá gốc của sản phẩm khi chưa giảm giá.</td>
+                        </tr>
+                        <tr>
+                            <td class="field-name">discount_price</td>
+                            <td class="field-type">number</td>
+                            <td><strong>Giá thực tế bạn phải trả</strong> (Đã trừ chiết khấu VIP). Hệ thống sẽ trừ đúng số tiền này trong ví của bạn.</td>
+                        </tr>
+                        <tr>
+                            <td class="field-name">stock</td>
+                            <td class="field-type">number</td>
+                            <td>Số lượng sản phẩm còn lại trong kho.</td>
+                        </tr>
+                        <tr>
+                            <td class="field-name">is_dropship</td>
+                            <td class="field-type">boolean</td>
+                            <td>Nếu là <code>true</code>: Hàng này cần hệ thống đi mua/xử lý tầm 1-2 phút (Dropship/Preorder). Bạn cần lấy mã đơn hàng kiểm tra lại sau để nhận tài khoản. Nếu là <code>false</code>: Hàng cục bộ, mua xong nhận được thông tin tài khoản ngay lập tức.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- MUA HÀNG -->
+        <div class="api-item">
+            <h3>2. Đặt mua hàng tự động</h3>
+            <p>Gửi yêu cầu mua hàng. Hệ thống sẽ kiểm tra ví tiền của bạn, trừ tiền tương ứng với <code>discount_price</code> và trả về thông tin tài khoản.</p>
+            <div style="margin-bottom: 12px;">
+                <span class="api-badge badge-post">POST</span>
+                <span class="api-path">/public-api/v1/orders/create</span>
+            </div>
+            
+            <p><strong>Nội dung yêu cầu gửi lên (Body JSON):</strong></p>
+            <pre><code>{
+  "product_id": "netflix_1m_premium",
+  "qty": 1
+}</code></pre>
+
+            <p style="margin-top: 15px;"><strong>Kết quả trả về mẫu khi mua thành công (Hàng Cục Bộ - Có ngay tài khoản):</strong></p>
+            <div class="code-container">
+                <button class="copy-btn" onclick="copyCode('res-order-create-ok')">Copy</button>
+                <pre><code id="res-order-create-ok">{
+  "success": true,
+  "order_code": "DBOT884616A",
+  "product_id": "netflix_1m_premium",
+  "product_name": "Netflix Premium 1 Tháng (Xem riêng)",
+  "qty": 1,
+  "total_price": 61750,
+  "status": "completed",
+  "accounts": [
+    {
+      "email": "<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="533d3627353f3a2b0c2321363e3a263e0c26203621676113343e323a3f7d303c3e">[email&#160;protected]</a>",
+      "password": "superPassword99",
+      "note": "Profile 2 - Mã PIN: 1289"
+    }
+  ]
+}</code></pre>
+            </div>
+
+            <p style="margin-top: 15px;"><strong>Giải thích kết quả trả về:</strong></p>
+            <ul>
+                <li><code>status</code>: Trạng thái đơn hàng. <code>completed</code> nghĩa là đã hoàn thành và có sẵn tài khoản.</li>
+                <li><code>accounts</code>: Danh sách tài khoản nhận được. Gồm email, mật khẩu và ghi chú hướng dẫn sử dụng (như Profile, mã PIN...). Bạn chỉ cần lấy thông tin này hiển thị cho khách hàng trên website của bạn.</li>
+            </ul>
+
+            <div class="highlight-box" style="margin-top: 15px;">
+                <p><strong>💡 Lưu ý đối với hàng Dropship / Preorder:</strong></p>
+                <p>Nếu bạn mua hàng Dropship, kết quả trả về sẽ có <code>status: "processing"</code> và danh sách <code>accounts</code> sẽ tạm thời trống. Lúc này, bạn chỉ cần lưu lại <code>order_code</code> (Mã đơn hàng), đợi tầm 1-2 phút rồi gọi API số 3 dưới đây để lấy tài khoản sau khi hệ thống xử lý xong.</p>
+            </div>
+        </div>
+
+        <!-- KIỂM TRA ĐƠN HÀNG -->
+        <div class="api-item">
+            <h3>3. Kiểm tra thông tin & Trạng thái đơn hàng</h3>
+            <p>Dùng để lấy thông tin tài khoản của một đơn hàng cũ, hoặc kiểm tra xem đơn hàng Dropship đã xử lý xong chưa.</p>
+            <div style="margin-bottom: 12px;">
+                <span class="api-badge badge-get">GET</span>
+                <span class="api-path">/public-api/v1/orders/{order_code}</span>
+            </div>
+            <p style="font-size: 13px; color: var(--text-muted);">Thay <code>{order_code}</code> bằng mã đơn hàng (ví dụ: <code>/public-api/v1/orders/DBOT884616A</code>).</p>
+        </div>
+
+    </div>
+
+    <!-- CODE MẪU -->
+    <div class="card">
+        <h2>🛠️ Mã nguồn mẫu (Chỉ cần Copy & Chạy thử)</h2>
+        <p>Chọn ngôn ngữ lập trình của website bạn để lấy mã nguồn kết nối mẫu:</p>
+        
+        <div class="lang-tabs">
+            <button class="tab-btn active" onclick="switchLang('php')">PHP</button>
+            <button class="tab-btn" onclick="switchLang('python')">Python</button>
+            <button class="tab-btn" onclick="switchLang('nodejs')">Node.js</button>
+        </div>
+
+        <!-- PHP -->
+        <div id="code-php" class="lang-code-block">
+            <div class="code-container">
+                <button class="copy-btn" onclick="copyCode('snippet-php')">Copy PHP</button>
+                <pre><code id="snippet-php">&lt;?php
+// Điền mã API Key bạn lấy từ Bot Telegram vào đây
+$apiKey = "ĐIỀN_API_KEY_CỦA_BẠN_VÀO_ĐÂY";
+$baseUrl = "https://dbot.pro.vn";
+
+// Hàm gọi API chuẩn
+function callApi($method, $endpoint, $data = null) {
+    global $apiKey, $baseUrl;
+    $url = $baseUrl . $endpoint;
+    $ch = curl_init();
+    
+    curl_setopt($ch, CURLOPT_URL, $url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, [
+        "X-API-Key: " . $apiKey,
+        "Content-Type: application/json"
+    ]);
+    
+    if ($data) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
+    }
+    
+    $response = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    
+    if ($httpCode !== 200) {
+        return ["success" => false, "message" => "Lỗi HTTP: " . $httpCode, "data" => json_decode($response, true)];
+    }
+    
+    return json_decode($response, true);
+}
+
+// 1. THỬ LẤY DANH SÁCH SẢN PHẨM
+$result = callApi("GET", "/public-api/v1/products");
+echo "Danh sách sản phẩm:\n";
+print_r($result);
+
+// 2. THỬ ĐẶT MUA HÀNG (Bỏ dấu ghi chú bên dưới để chạy thử)
+/*
+$orderData = [
+    "product_id" => "netflix_1m_premium", // Mã ID sản phẩm lấy từ danh sách trên
+    "qty" => 1
+];
+$orderResult = callApi("POST", "/public-api/v1/orders/create", $orderData);
+print_r($orderResult);
+*/
+?></code></pre>
+            </div>
+        </div>
+
+        <!-- PYTHON -->
+        <div id="code-python" class="lang-code-block" style="display: none;">
+            <div class="code-container">
+                <button class="copy-btn" onclick="copyCode('snippet-python')">Copy Python</button>
+                <pre><code id="snippet-python">import requests
+
+API_KEY = "ĐIỀN_API_KEY_CỦA_BẠN_VÀO_ĐÂY"
+BASE_URL = "https://dbot.pro.vn"
+
+headers = {
+    "X-API-Key": API_KEY,
+    "Content-Type": "application/json"
+}
+
+# 1. Lấy danh sách sản phẩm
+response = requests.get(f"{BASE_URL}/public-api/v1/products", headers=headers)
+print("Sản phẩm:", response.json())
+
+# 2. Đặt mua hàng (Ví dụ)
+# order_data = {
+#     "product_id": "netflix_1m_premium",
+#     "qty": 1
+# }
+# order_res = requests.post(f"{BASE_URL}/public-api/v1/orders/create", json=order_data, headers=headers)
+# print("Đơn hàng:", order_res.json())</code></pre>
+            </div>
+        </div>
+
+        <!-- NODEJS -->
+        <div id="code-nodejs" class="lang-code-block" style="display: none;">
+            <div class="code-container">
+                <button class="copy-btn" onclick="copyCode('snippet-nodejs')">Copy Node.js</button>
+                <pre><code id="snippet-nodejs">const apiKey = 'ĐIỀN_API_KEY_CỦA_BẠN_VÀO_ĐÂY';
+const baseUrl = 'https://dbot.pro.vn';
+
+// 1. Lấy danh sách sản phẩm
+fetch(`${baseUrl}/public-api/v1/products`, {
+    headers: {
+        'X-API-Key': apiKey,
+        'Content-Type': 'application/json'
+    }
+})
+.then(res => res.json())
+.then(data => {
+    console.log('Sản phẩm nhận được:', data);
+})
+.catch(err => console.error('Lỗi kết nối:', err));</code></pre>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- HƯỚNG DẪN TÍCH HỢP CHO WEB DỊCH VỤ -->
+    <div class="card">
+        <h2>🛠️ 5. Hướng dẫn tích hợp cho Web dịch vụ (Subgiare, WordPress, Shop bán clone...)</h2>
+        <p>Nếu website của bạn được mua code dựng sẵn (như các bộ code bán thẻ cào, shop subgiare, shop clone mạng xã hội...), bạn chỉ cần cấu hình trong trang Admin của website bạn:</p>
+        <ol>
+            <li>Vào trang Quản trị (Admin Dashboard) của website bạn.</li>
+            <li>Tìm mục <strong>Cấu hình API đại lý / Kết nối nguồn hàng</strong> (hoặc cấu hình Cron/Provider).</li>
+            <li>Chọn thêm nhà cung cấp mới, điền:
+                <ul>
+                    <li><strong>API URL:</strong> <code>https://dbot.pro.vn/public-api/v1/</code></li>
+                    <li><strong>API Key:</strong> Điền mã <code>dbot_c08665...</code> bạn lấy từ Bot Telegram.</li>
+                </ul>
+            </li>
+            <li><strong>Map sản phẩm:</strong> Copy mã <code>id</code> sản phẩm từ danh sách sản phẩm của chúng tôi (ví dụ: <code>netflix_1m_premium</code>) dán vào ô <strong>Mã liên kết nguồn / Product Link Code</strong> trên website của bạn.</li>
+        </ol>
+        <div class="success-box">
+            <strong>💡 Mẹo:</strong> Hệ thống tự động xử lý mua hàng và trả về tài khoản tức thì, nên website của bạn chỉ cần đọc trường <code>accounts</code> trong kết quả trả về để hiển thị ra màn hình hoặc gửi email cho khách của bạn là xong!
+        </div>
+    </div>
+
+    <!-- CÁC LỖI THƯỜNG GẶP -->
+    <div class="card">
+        <h2>❌ 6. Bảng mã lỗi & Cách khắc phục nhanh</h2>
+        <p>Nếu trong quá trình tích hợp hệ thống của bạn nhận được thông báo lỗi, hãy đối chiếu bảng dưới đây:</p>
+        
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>HTTP Status</th>
+                        <th>Nội dung thông báo lỗi (JSON)</th>
+                        <th>Nguyên nhân & Cách xử lý</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>401 Unauthorized</code></td>
+                        <td><code>{"success": false, "message": "API Key không hợp lệ..."}</code></td>
+                        <td>Mã API Key bạn cấu hình trên website bị sai, thiếu ký tự, hoặc bạn vừa bấm <strong>🔄 Làm mới API Key</strong> trên Bot khiến mã cũ bị hủy. Hãy kiểm tra và copy lại mã mới nhất từ Bot.</td>
+                    </tr>
+                    <tr>
+                        <td><code>400 Bad Request</code></td>
+                        <td><code>{"success": false, "message": "Số dư tài khoản không đủ"}</code></td>
+                        <td>Số dư ví của bạn trong Bot không đủ để thanh toán cho sản phẩm này. Hãy vào Bot bấm nạp tiền qua ACB ngân hàng để tiếp tục kết nối.</td>
+                    </tr>
+                    <tr>
+                        <td><code>400 Bad Request</code></td>
+                        <td><code>{"success": false, "message": "Sản phẩm tạm thời hết hàng"}</code></td>
+                        <td>Kho hàng của sản phẩm này trên hệ thống chính đang hết. Hệ thống của bạn cần báo hết hàng cho khách mua. Hãy đợi admin chính cập nhật thêm kho.</td>
+                    </tr>
+                    <tr>
+                        <td><code>403 Forbidden</code></td>
+                        <td><code>{"success": false, "message": "Tính năng API đã bị Admin tắt."}</code></td>
+                        <td>Tính năng cổng kết nối API đang bị tắt trên Web Admin. Hãy liên hệ với Admin chính để kích hoạt lại cổng API cho đại lý.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="footer">
+        <p>Tài liệu tích hợp Sales API tự động hóa - DBot System</p>
+    </div>
+</div>
+
+<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script>
+    function switchLang(lang) {
+        document.querySelectorAll('.lang-code-block').forEach(el => el.style.display = 'none');
+        document.getElementById('code-' + lang).style.display = 'block';
+        
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        event.currentTarget.classList.add('active');
+    }
+
+    function copyCode(elementId) {
+        const codeElement = document.getElementById(elementId);
+        const text = codeElement.innerText;
+        navigator.clipboard.writeText(text).then(() => {
+            alert('Đã sao chép mã nguồn vào bộ nhớ tạm!');
+        }).catch(err => {
+            console.error('Lỗi khi copy:', err);
+            alert('Không thể tự động copy, vui lòng chọn bôi đen và copy tay.');
+        });
+    }
+</script>
+</body>
+</html>

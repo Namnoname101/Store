@@ -115,24 +115,60 @@ export function getSmmLinkMeta(
   };
 }
 
-export function getProductTypeInfo(
-  type: string,
-  context?: { categorySlug?: string; title?: string }
-) {
-  const cat = context?.categorySlug?.toLowerCase() || "";
-  const title = context?.title?.toLowerCase() || "";
+export function isSmmServiceTitleOrSlug(context?: {
+  categorySlug?: string | null;
+  title?: string | null;
+  slug?: string | null;
+}): boolean {
+  const cat = (context?.categorySlug || "").toLowerCase();
+  const title = (context?.title || "").toLowerCase();
+  const slug = (context?.slug || "").toLowerCase();
 
   if (
     cat === "dich-vu-mxh" ||
     cat === "mxh" ||
+    cat === "mang-xa-hoi" ||
     cat === "tiktok" ||
-    cat === "facebook" ||
+    cat === "facebook"
+  ) {
+    return true;
+  }
+
+  if (slug.startsWith("tang-") || slug.includes("cam-xuc")) {
+    return true;
+  }
+
+  return (
     title.includes("tiktok") ||
+    title.includes("douyin") ||
     title.includes("facebook") ||
     title.includes("like bài viết") ||
+    title.includes("like video") ||
+    title.includes("tăng like") ||
+    title.includes("cảm xúc") ||
+    title.includes("reaction") ||
     title.includes("tăng follower") ||
-    title.includes("tăng tim")
-  ) {
+    title.includes("tăng follow") ||
+    title.includes("tăng member") ||
+    title.includes("tăng thành viên") ||
+    title.includes("tăng tim") ||
+    title.includes("thả tim") ||
+    title.includes("tăng view") ||
+    title.includes("tăng mắt") ||
+    title.includes("tăng chia sẻ") ||
+    title.includes("tăng share") ||
+    title.includes("pk battle") ||
+    title.includes("bot start")
+  );
+}
+
+export function getProductTypeInfo(
+  type: string,
+  context?: { categorySlug?: string; title?: string; slug?: string }
+) {
+  const title = context?.title?.toLowerCase() || "";
+
+  if (isSmmServiceTitleOrSlug(context)) {
     return {
       label: "Dịch Vụ MXH",
       shortLabel: "Dịch vụ MXH",

@@ -1,81 +1,54 @@
 "use client";
 
-import Link from "next/link";
-import { Search } from "lucide-react";
-import { AI_FRONTIER_MODELS } from "@/lib/constants/ai-models";
+import React from "react";
 
 interface HeroProps {
   initialSearch?: string;
   totalProductsCount?: number;
 }
 
-export default function Hero({ initialSearch = "" }: HeroProps) {
+export default function Hero({ initialSearch }: HeroProps = {}) {
   return (
-    <section className="relative overflow-hidden pt-6 sm:pt-10 pb-8 sm:pb-10 border-b border-border bg-gradient-to-b from-primary/5 via-background to-background">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 relative">
-        <div className="flex flex-col items-center text-center max-w-2xl mx-auto space-y-4">
-          {/* Live Status Pill */}
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] sm:text-xs font-semibold text-emerald-600 dark:text-emerald-400 shadow-2xs backdrop-blur-md">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            </span>
-            <span className="whitespace-nowrap">Hệ thống tự động 24/7 • Bàn giao tức thì</span>
+    <section className="relative overflow-hidden py-10 sm:py-14 md:py-16 border-b border-white/[0.06] bg-[#060a12]">
+      {/* Subtle Ambient Radial Lighting */}
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center -z-10">
+        <div className="w-[600px] h-[300px] rounded-full bg-gradient-to-b from-blue-600/10 via-indigo-600/5 to-transparent blur-3xl opacity-70" />
+      </div>
+
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 relative text-center">
+        <div className="flex flex-col items-center max-w-3xl mx-auto space-y-3.5">
+          {/* Studio Category Tag */}
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-[11px] font-semibold text-zinc-400 tracking-wider uppercase">
+            <span>Thương Mại Số &amp; Bản Quyền Chính Chủ</span>
           </div>
 
-          {/* Headline - Punchy & Impactful */}
-          <h1 className="text-2xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-foreground leading-[1.15]">
-            Kho Bản Quyền &amp;{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-400 dark:to-indigo-400">
-              Tài Nguyên AI
+          {/* Display Headline */}
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white leading-[1.15]">
+            Tài Nguyên MMO{" "}
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-sky-300 to-indigo-400">
+              Giá Cả Siêu Rẻ
             </span>
           </h1>
 
-          {/* Subtitle - 1-Line Value Proposition with Frontier SSOT Models */}
-          <p className="text-xs sm:text-sm text-muted-foreground max-w-lg leading-relaxed">
-            API thế hệ mới (Claude 5.5/5.6, OpenAI GPT-6, Gemini 4 Argon) &amp; bản quyền số tự động 24/7.
+          {/* Subtitle */}
+          <p className="text-xs sm:text-sm md:text-base text-zinc-400 max-w-2xl mx-auto leading-relaxed font-normal">
+            Cung cấp API thế hệ mới (Claude 5.5/5.6, OpenAI GPT-6, Gemini 4 Argon) và tài khoản bản quyền chính chủ. Giao hàng tự động 24/7.
           </p>
 
-          {/* Primary Search Bar */}
-          <form
-            action="/#catalog"
-            method="GET"
-            className="w-full max-w-lg relative flex items-center group pt-1"
-          >
-            <div className="relative w-full flex items-center rounded-2xl border border-border bg-card shadow-sm transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
-              <Search className="absolute left-4 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-              <input
-                type="text"
-                name="search"
-                defaultValue={initialSearch}
-                placeholder="Tìm kiếm gói API, key bản quyền, tài khoản..."
-                className="w-full bg-transparent py-3 pl-11 pr-24 text-xs sm:text-sm text-foreground placeholder-muted-foreground focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="absolute right-1.5 min-h-[44px] sm:min-h-[36px] rounded-xl bg-primary hover:bg-primary/90 px-4 py-1.5 text-xs font-semibold text-primary-foreground transition-all shadow-xs active:scale-[0.98] flex items-center justify-center"
-              >
-                Tìm kiếm
-              </button>
+          {/* 3 Core Pillars (Clean Typography, Micro-dots, Zero Emoji Noise) */}
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 pt-3">
+            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.08] text-xs font-medium text-zinc-300 shadow-sm backdrop-blur-md">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+              <span>Kích hoạt tức thì (&lt;30s)</span>
             </div>
-          </form>
-
-          {/* Compact Trust Highlights & Developer Access */}
-          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 text-[11px] sm:text-xs text-muted-foreground font-medium pt-1">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="text-emerald-500 font-bold">⚡</span>
-              <span>Nhận key &lt; 30s</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="text-blue-500 font-bold">🛡️</span>
-              <span>Bảo hành theo gói</span>
-            </span>
-            <Link
-              href="/check-usage"
-              className="inline-flex items-center gap-1 text-primary hover:underline font-semibold min-h-[44px] sm:min-h-0 py-2 sm:py-0"
-            >
-              <span>Kiểm tra Quota Key →</span>
-            </Link>
+            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.08] text-xs font-medium text-zinc-300 shadow-sm backdrop-blur-md">
+              <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
+              <span>Bảo hành chuẩn theo từng gói</span>
+            </div>
+            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.08] text-xs font-medium text-zinc-300 shadow-sm backdrop-blur-md">
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0" />
+              <span>Tự động nạp ví &amp; thanh toán VietQR</span>
+            </div>
           </div>
         </div>
       </div>

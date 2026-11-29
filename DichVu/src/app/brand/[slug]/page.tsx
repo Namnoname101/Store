@@ -38,7 +38,6 @@ export default async function BrandPage({ params, searchParams }: BrandPageProps
   const categories = await getCategoriesWithProducts();
 
   // Flatten and match products strictly belonging to this brand
-  const allBrandProducts: any[] = [];
   const matchedProducts: any[] = [];
   categories.forEach((cat) => {
     cat.products.forEach((prod) => {
@@ -50,7 +49,6 @@ export default async function BrandPage({ params, searchParams }: BrandPageProps
         },
       };
       if (matchProductBrand(flattened, brandSlug)) {
-        allBrandProducts.push(flattened);
         // If sub-type requested (e.g. account vs api)
         if (searchParams?.type === "account") {
           const t = prod.title.toLowerCase();
@@ -63,9 +61,6 @@ export default async function BrandPage({ params, searchParams }: BrandPageProps
       }
     });
   });
-
-  // Fallback to allBrandProducts if sub-type filter resulted in 0 items (e.g. /brand/claude?type=account)
-  const displayProducts = matchedProducts.length > 0 ? matchedProducts : allBrandProducts;
 
   const displayName = brandItem ? brandItem.name : brandSlug.toUpperCase();
 
@@ -92,45 +87,45 @@ export default async function BrandPage({ params, searchParams }: BrandPageProps
         </Link>
       </div>
 
-      {/* 2. Sleek Dedicated Brand Header Card (NO Giant Generic Home Hero!) */}
-      <div className="relative overflow-hidden rounded-3xl border border-slate-200 dark:border-white/10 bg-gradient-to-br from-slate-900 via-[#0a1020] to-slate-950 p-6 sm:p-8 text-white shadow-xl">
+      {/* 2. Sleek Dedicated Brand Header Card */}
+      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0c1424] p-6 sm:p-8 text-white shadow-lg">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4 sm:gap-5">
             {/* Brand Emblem */}
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-md flex items-center justify-center shadow-lg shrink-0">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/[0.04] border border-white/[0.08] backdrop-blur-md flex items-center justify-center shadow-md shrink-0">
               <BrandLogo brandName={brandItem ? brandItem.iconKey : brandSlug} className="w-8 h-8 sm:w-9 sm:h-9" size={36} />
             </div>
 
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
-                <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-white">
+                <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-white">
                   {displayName}
                 </h1>
                 {brandItem?.badge && (
-                  <span className="px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-400 border border-blue-500/30 text-[10px] font-black uppercase tracking-wider">
+                  <span className="px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-400 border border-blue-500/30 text-[10px] font-semibold uppercase tracking-wider font-mono">
                     {brandItem.badge}
                   </span>
                 )}
               </div>
               <p className="text-xs sm:text-sm text-zinc-400 max-w-xl">
-                Tài khoản & gói dịch vụ {displayName} chính chủ, kích hoạt tự động 24/7 với chính sách bảo hành minh bạch theo từng gói.
+                Tài khoản &amp; gói dịch vụ {displayName} chính chủ, kích hoạt tự động 24/7 với chính sách bảo hành minh bạch theo từng gói.
               </p>
             </div>
           </div>
 
           {/* Value Badges */}
           <div className="flex flex-wrap sm:flex-col gap-2 shrink-0 text-xs text-zinc-300">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10">
-              <Zap className="w-3.5 h-3.5 text-zinc-400" />
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
               <span>Giao tự động &lt; 30s</span>
             </div>
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10">
-              <ShieldCheck className="w-3.5 h-3.5 text-zinc-400" />
-              <span>Bảo hành theo gói</span>
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+              <span>Bảo hành chuẩn theo gói</span>
             </div>
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10">
-              <PackageCheck className="w-3.5 h-3.5 text-zinc-400" />
-              <span>{displayProducts.length} dịch vụ sẵn có</span>
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">
+              <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
+              <span>{matchedProducts.length} dịch vụ sẵn có</span>
             </div>
           </div>
         </div>
@@ -144,14 +139,14 @@ export default async function BrandPage({ params, searchParams }: BrandPageProps
               Danh sách gói & tài khoản
             </h2>
             <span className="text-xs text-slate-500 dark:text-zinc-400">
-              ({displayProducts.length} sản phẩm)
+              ({matchedProducts.length} sản phẩm)
             </span>
           </div>
         </div>
 
-        {displayProducts.length > 0 ? (
+        {matchedProducts.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-            {displayProducts.map((product) => (
+            {matchedProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>

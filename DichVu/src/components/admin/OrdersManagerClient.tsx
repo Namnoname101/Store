@@ -226,6 +226,51 @@ export default function OrdersManagerClient({
     }
   };
 
+  const handleSetPendingManual = async (orderId: string) => {
+    try {
+      setRetryingOrderId(orderId);
+      setRetryMessage(null);
+      const res = await fetch(`/api/admin/orders/${orderId}/set-pending-manual`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: "Đang đợi xử lý / thêm vào Family" }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setRetryMessage({
+          id: orderId,
+          success: true,
+          text: data.message || "Đã chuyển đơn sang trạng thái Đang đợi!",
+        });
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.id === orderId
+              ? {
+                  ...o,
+                  upstreamStatus: "PENDING_MANUAL",
+                  upstreamError: null,
+                }
+              : o
+          )
+        );
+      } else {
+        setRetryMessage({
+          id: orderId,
+          success: false,
+          text: data.error || "Không thể chuyển sang trạng thái Đang đợi",
+        });
+      }
+    } catch (err: any) {
+      setRetryMessage({
+        id: orderId,
+        success: false,
+        text: err?.message || "Lỗi kết nối máy chủ",
+      });
+    } finally {
+      setRetryingOrderId(null);
+    }
+  };
+
   const handleRetryUpstream = async (orderId: string) => {
     try {
       setRetryingOrderId(orderId);
@@ -274,9 +319,16 @@ export default function OrdersManagerClient({
     switch (upstreamStatus) {
       case "PENDING_MANUAL":
         return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-2.5 py-0.5 text-xs font-bold text-rose-300 border border-rose-500/40 animate-pulse">
-            <AlertCircle className="h-3 w-3 text-rose-400" />
-            Cần cấp key thủ công (Hết kho)
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-bold text-amber-300 border border-amber-500/40 animate-pulse">
+            <Clock className="h-3 w-3 text-amber-400" />
+            Đang đợi xử lý (Thủ công)
+          </span>
+        );
+      case "AWAITING_SUPPLIER_PAYMENT":
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300 border border-amber-500/30">
+            <Clock className="h-3 w-3 text-amber-400" />
+            Đang đợi nạp ví NCC
           </span>
         );
       case "COMPLETED":
@@ -704,8 +756,22 @@ export default function OrdersManagerClient({
                                     </div>
                                   )}
 
-                                  {order.upstreamStatus === "FAILED" && (
+                                  {(order.upstreamStatus === "FAILED" ||
+                                    order.upstreamStatus === "PENDING_MANUAL" ||
+                                    order.upstreamStatus === "AWAITING_SUPPLIER_PAYMENT" ||
+                                    order.upstreamStatus === "PENDING_UPSTREAM") && (
                                     <div className="flex flex-wrap items-center gap-2 pt-1">
+                                      {order.upstreamStatus !== "PENDING_MANUAL" && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleSetPendingManual(order.id)}
+                                          disabled={retryingOrderId === order.id}
+                                          className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50 transition-all shadow-md shadow-amber-600/20"
+                                        >
+                                          <Clock className="h-3.5 w-3.5" />
+                                          <span>Chuyển Đang đợi</span>
+                                        </button>
+                                      )}
                                       <button
                                         onClick={() => handleRetryUpstream(order.id)}
                                         disabled={retryingOrderId === order.id}
@@ -916,6 +982,7 @@ export default function OrdersManagerClient({
                                     order.orderItems?.some(
                                       (i) =>
                                         i.product?.slug?.includes("up-gemini") ||
+                                        i.product?.slug?.includes("gemini-pro-5tb") ||
                                         i.product?.title?.toLowerCase().includes("up pro") ||
                                         i.product?.title?.toLowerCase().includes("chính chủ"))
                                     );

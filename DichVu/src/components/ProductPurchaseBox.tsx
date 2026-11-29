@@ -115,12 +115,6 @@ export default function ProductPurchaseBox({
     (slug || "").toLowerCase().includes("api") ||
     productTitle.toLowerCase().includes("api");
 
-  const effectiveMax = maxQuantity
-    ? Math.max(effectiveMin, maxQuantity)
-    : allowsManualFulfillment && stockCount === 0
-    ? 10
-    : stockCount;
-
   const [liveStock, setLiveStock] = useState<number>(stockCount);
   const [isLiveChecked, setIsLiveChecked] = useState<boolean>(false);
 
@@ -142,6 +136,12 @@ export default function ProductPurchaseBox({
   }, [slug]);
 
   const effectiveStock = isLiveChecked ? liveStock : stockCount;
+
+  const effectiveMax = maxQuantity
+    ? Math.max(effectiveMin, maxQuantity)
+    : allowsManualFulfillment && effectiveStock === 0
+    ? 10
+    : effectiveStock;
   const [quantity, setQuantity] = useState<number>(isCustomQuantity ? effectiveMin : 1);
   const [targetLink, setTargetLink] = useState<string>("");
   const [customerApiKey, setCustomerApiKey] = useState<string>("");
@@ -459,7 +459,7 @@ export default function ProductPurchaseBox({
       return;
     }
 
-    if (!isCustomQuantity && !allowsManualFulfillment && (!inStock || stockCount < quantity)) {
+    if (!isCustomQuantity && !allowsManualFulfillment && (!inStock || effectiveStock < quantity)) {
       setErrorMessage("Số lượng kho hiện không đủ.");
       return;
     }
@@ -555,7 +555,7 @@ export default function ProductPurchaseBox({
       return;
     }
 
-    if (!isCustomQuantity && !allowsManualFulfillment && (!inStock || stockCount < quantity)) {
+    if (!isCustomQuantity && !allowsManualFulfillment && (!inStock || effectiveStock < quantity)) {
       setErrorMessage("Số lượng sản phẩm trong kho không đủ.");
       return;
     }
