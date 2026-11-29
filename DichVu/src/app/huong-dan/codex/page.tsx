@@ -47,12 +47,13 @@ export default function CodexApiGuidePage() {
         {/* Action Badges & Quick Links */}
         <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 pt-2 text-xs">
           <a
-            href="/downloads/DaiTruong-helper.zip"
-            download="DaiTruong-helper.zip"
+            href="https://drive.google.com/file/d/1EFPr9X1KhcVAprzD9kQHYs8Ld5Zm2Ueh/view?usp=sharing"
+            target="_blank"
+            rel="noreferrer"
             className="min-h-[44px] inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-5 py-2.5 rounded-full font-bold transition shadow-xs"
           >
             <Download className="h-4 w-4" />
-            <span>Tải DaiTruong-helper (1-Click)</span>
+            <span>Tải DaiTruong-helper.exe (1-Click)</span>
           </a>
 
           <Link

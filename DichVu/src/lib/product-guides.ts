@@ -50,7 +50,7 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
         caption: "Bước 1: Tải và cài đặt phần mềm chính thức từ OpenAI",
       },
       {
-        text: "Bước 2: Tải công cụ cấu hình 1-Click DaiTruong-helper.zip (59 KB) tại trang cửa hàng. Giải nén và mở DaiTruong-helper.exe (không cần cài đặt).",
+        text: "Bước 2: Tải trực tiếp file DaiTruong-helper.exe (Windows) hoặc DaiTruong-helper.command (macOS) tại trang cửa hàng và mở lên (không cần cài đặt).",
         image: "/images/guides/codex/step-1-open.png",
         caption: "Bước 2: Khởi chạy DaiTruong-helper.exe trên máy tính",
       },
@@ -83,7 +83,7 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
         caption: "Bước 1: Tải và cài đặt phần mềm chính thức từ OpenAI",
       },
       {
-        text: "Bước 2: Tải công cụ cấu hình 1-Click DaiTruong-helper.zip (59 KB) tại trang cửa hàng. Giải nén và mở DaiTruong-helper.exe (không cần cài đặt).",
+        text: "Bước 2: Tải trực tiếp file DaiTruong-helper.exe (Windows) hoặc DaiTruong-helper.command (macOS) tại trang cửa hàng và mở lên (không cần cài đặt).",
         image: "/images/guides/codex/step-1-open.png",
         caption: "Bước 2: Khởi chạy DaiTruong-helper.exe trên máy tính",
       },
@@ -121,7 +121,7 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
         caption: "Tự động hóa lập trình trực tiếp trong Terminal của VS Code",
       },
       {
-        text: "2. Claude AI Desktop (1-Click DaiTruong Gateway): Tải DaiTruongGateway.exe (Google Drive) > Dán API Key > Bấm START. Tool tự động kiểm tra hạn mức, cấu hình và tự mở khóa tính năng Import chat từ Claude.ai. Xem hướng dẫn tại /huong-dan/api-claude.",
+        text: "2. Claude AI Desktop (1-Click DaiTruong-helper v3.0): Tải DaiTruong-helper.exe (Windows) hoặc DaiTruong-helper.command (macOS) > Chọn tab Claude Desktop > Dán API Key > Bấm Kích hoạt. Tool tự động kiểm tra hạn mức, cấu hình và tự mở khóa tính năng Import chat từ Claude.ai. Xem hướng dẫn tại /huong-dan/api-claude.",
         caption: "Ứng dụng desktop chính thức của Claude trên PC/Mac",
       },
       {
