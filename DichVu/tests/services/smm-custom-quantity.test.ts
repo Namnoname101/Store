@@ -181,4 +181,89 @@ describe("SMM Custom Quantity & Min/Max Validation", () => {
       where: { id: supplier.id },
     });
   });
+
+  it("should resolve accurate SMM unit labels and target link metadata across all TikTok and Facebook services", async () => {
+    const { getSmmUnitLabel, getSmmLinkMeta } = await import("@/lib/product-types");
+
+    expect(getSmmUnitLabel("Tăng Tim / Like TikTok Việt Nam (Siêu Tốc)")).toBe("tim");
+    expect(getSmmUnitLabel("Tăng Follower TikTok Việt Nam")).toBe("follow");
+    expect(getSmmUnitLabel("Tăng View Video TikTok (Không Tụt - Siêu Tốc)")).toBe("view");
+    expect(getSmmUnitLabel("Tăng Lưu / Yêu Thích Video TikTok (Có Bảo Hành)")).toBe("lượt");
+    expect(getSmmUnitLabel("Tăng Chia Sẻ (Share) Video TikTok (Có Bảo Hành)")).toBe("lượt");
+    expect(getSmmUnitLabel("Tăng Like + Follow Fanpage Facebook Việt Nam (BH 30 Ngày)")).toBe("lượt");
+    expect(getSmmUnitLabel("Tăng View Video / Reels Facebook (Không Tụt)")).toBe("view");
+    expect(getSmmUnitLabel("Tăng Thành Viên Group Facebook (Việt + Quốc Tế)")).toBe("thành viên");
+
+    expect(getSmmLinkMeta("Tăng Follower TikTok Việt Nam", "dich-vu-mxh").label).toContain("kênh TikTok");
+    expect(getSmmLinkMeta("Tăng View Video TikTok (Không Tụt - Siêu Tốc)", "dich-vu-mxh").label).toContain("video TikTok");
+    expect(getSmmLinkMeta("Tăng Thành Viên Group Facebook (Việt + Quốc Tế)", "dich-vu-mxh").placeholder).toContain("facebook.com/groups");
+    expect(getSmmLinkMeta("Tăng Like + Follow Fanpage Facebook Việt Nam (BH 30 Ngày)", "dich-vu-mxh").label).toContain("Fanpage");
+    expect(getSmmLinkMeta("Tăng View Video / Reels Facebook (Không Tụt)", "dich-vu-mxh").placeholder).toContain("facebook.com/reel");
+  });
+
+  it("should satisfy pricing, min-order floor, and CTV net profit safety across all 68 HackTim SMM catalog items", async () => {
+    const { HACKTIM_SMM_PRODUCTS } = await import("../../prisma/seed-hacktim");
+    const { getProductCommissionRate } = await import("@/services/affiliate.service");
+    const { getSmmLinkMeta, getSmmUnitLabel, validateSmmTargetLink } = await import("@/lib/product-types");
+    const { resolveProductInstruction } = await import("@/lib/product-guides");
+    const { getBuffServiceType, extractBuffServerBadges } = await import("@/lib/smm-buff");
+
+    expect(HACKTIM_SMM_PRODUCTS.length).toBe(85);
+
+    for (const item of HACKTIM_SMM_PRODUCTS) {
+      const ctvRate = getProductCommissionRate("Dịch Vụ MXH", 10, item.slug);
+      expect(ctvRate).toBe(20.0);
+
+      // Minimum order subtotal must be at least 1,000 VND
+      expect(item.minQuantity * item.price).toBeGreaterThanOrEqual(1000);
+
+      // Gross margin >= 50%
+      const grossProfit = item.price - item.supplierPrice;
+      expect(item.markupValue).toBe(grossProfit);
+      expect(grossProfit / item.price).toBeGreaterThanOrEqual(0.5);
+
+      // Shop Net Profit > CTV Commission (after 5% customer coupon & 20% CTV payout)
+      const netRevenue = item.price * 0.95;
+      const ctvCommission = netRevenue * (ctvRate / 100);
+      const shopNetProfit = netRevenue - item.supplierPrice - ctvCommission;
+      expect(shopNetProfit).toBeGreaterThan(ctvCommission);
+
+      // Guide resolution must map every SMM buff product (including Telegram & YouTube Buff) to SMM guide
+      const guide = resolveProductInstruction({ slug: item.slug, title: item.title, type: item.type });
+      expect(guide.title).toContain("Tăng tương tác MXH");
+    }
+
+    // Verify 6-platform link metadata and validation across rich service types
+    expect(getSmmLinkMeta("Tăng Follower Instagram Việt Nam", "dich-vu-mxh").placeholder).toContain("instagram.com");
+    expect(getSmmLinkMeta("Tăng Member Telegram Cao Cấp", "dich-vu-mxh").placeholder).toContain("t.me/");
+    expect(getSmmLinkMeta("Tăng Lượt Bot Start Telegram", "dich-vu-mxh").label).toContain("Bot Telegram");
+    expect(getSmmLinkMeta("Tăng View Video YouTube SEO", "dich-vu-mxh").placeholder).toContain("youtube.com");
+    expect(getSmmLinkMeta("Tăng Mắt Xem Shopee Live - 60 Phút", "dich-vu-mxh").placeholder).toContain("live.shopee.vn");
+
+    expect(validateSmmTargetLink("https://instagram.com/test", "Tăng Follower Instagram Việt Nam", "dich-vu-mxh")).toBeNull();
+    expect(validateSmmTargetLink("https://tiktok.com/@bad", "Tăng Follower Instagram Việt Nam", "dich-vu-mxh")).not.toBeNull();
+    expect(validateSmmTargetLink("https://t.me/mychannel", "Tăng Member Telegram", "dich-vu-mxh")).toBeNull();
+    expect(validateSmmTargetLink("https://www.youtube.com/watch?v=123", "Tăng View Video YouTube SEO", "dich-vu-mxh")).toBeNull();
+    expect(validateSmmTargetLink("https://shopee.vn/myshop", "Tăng Follow Shop Shopee Việt Nam", "dich-vu-mxh")).toBeNull();
+    expect(validateSmmTargetLink("https://shp.ee/live123", "Tăng Mắt Xem Shopee Live - 60 Phút", "dich-vu-mxh")).toBeNull();
+
+    expect(getSmmUnitLabel("Tăng Mắt Xem Shopee Live - 60 Phút")).toBe("mắt");
+    expect(getSmmUnitLabel("Tăng Điểm PK Battle Live TikTok")).toBe("điểm");
+    expect(getSmmUnitLabel("Thả Cảm Xúc Love ❤️ Bài Viết Facebook Việt Nam")).toBe("cảm xúc");
+
+    expect(getBuffServiceType("Tăng Like + Follow Fanpage Facebook", "tang-like-page-facebook-1000").key).toBe("page");
+    expect(getBuffServiceType("Tăng Lưu / Yêu Thích Video TikTok", "tang-yeu-thich-tiktok-1000").key).toBe("save");
+    expect(getBuffServiceType("Tăng Mắt Xem Live TikTok Việt Nam - 30 Phút", "tang-mat-live-tiktok-30p").key).toBe("live");
+    expect(getBuffServiceType("Tăng Tim Livestream TikTok", "tang-tim-livestream-tiktok").key).toBe("live_interact");
+    expect(getBuffServiceType("Tăng View Story Facebook", "tang-view-story-facebook").key).toBe("story");
+    expect(getBuffServiceType("Thả Cảm Xúc / Reaction Bài Viết Telegram", "tang-reaction-telegram-combo").key).toBe("reaction");
+    expect(getBuffServiceType("Thả Combo 7 Cảm Xúc Bài Viết Facebook VIP 👍❤️🤗😂😮😢😡", "tang-cam-xuc-combo-7-fb-vip").key).toBe("reaction");
+    expect(getBuffServiceType("Thả Cảm Xúc Phẫn Nộ 😡 Bài Viết Facebook Việt Nam (Hiếm Tụt)", "tang-cam-xuc-angry-fb-vn").key).toBe("reaction");
+    expect(getBuffServiceType("Thả Phẫn Nộ 😡 Story Facebook (Bảo Hành 30 Ngày)", "tang-story-angry-facebook").key).toBe("story");
+    expect(getBuffServiceType("Thả Cảm Xúc / Reaction Premium Tên Lửa 🚀 Telegram", "tang-reaction-rocket-telegram").key).toBe("reaction");
+    expect(getBuffServiceType("Tăng Điểm PK Battle Live TikTok", "tang-pk-battle-tiktok").key).toBe("pk");
+    expect(getBuffServiceType("Tăng Lượt Bot Start Telegram", "tang-bot-start-telegram").key).toBe("bot");
+    expect(extractBuffServerBadges("Tăng Mắt Xem Shopee Live - 120 Phút")).toContain("120 Phút");
+    expect(extractBuffServerBadges("Tăng View Video YouTube SEO (Bảo Hành Trọn Đời)")).toContain("BH Trọn Đời");
+  });
 });

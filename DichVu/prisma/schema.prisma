@@ -105,6 +105,8 @@ model Order {
   upstreamStatus      String               @default("NOT_APPLICABLE") // UpstreamStatus: NOT_APPLICABLE, PENDING_UPSTREAM, COMPLETED, FAILED, REFUNDED
   upstreamOrderId     String?
   upstreamError       String?
+  buffStartCount      Int?                 // Baseline public count captured at fulfillment or first live scan
+  buffBaselineSource  String?              // e.g. TIKTOK_LIVE, YOUTUBE_LIVE, TELEGRAM_LIVE, HACKTIM
   refundInfo          String?              // Bank account info for refunds
   refundStatus        String?              // REFUND_REQUESTED, REFUND_PENDING, REFUNDED
   refundProof         String?              // Bank transfer reference/txId or proof note

@@ -16,13 +16,13 @@ export const metadata: Metadata = {
   ],
   openGraph: {
     title: "Master Prompt Generator — KhoDEE",
-    description: "Biến 1 câu prompt đơn giản thành Master Prompt chuẩn quốc tế trong 3 giây.",
+    description: "Biến 1 câu prompt đơn giản thành Master Prompt chuẩn quốc tế trong vài giây.",
   },
 };
 
 export default function PromptMasterPage() {
   return (
-    <div className="min-h-screen bg-background text-foreground py-10 sm:py-16">
+    <div className="min-h-screen bg-background text-foreground py-6 sm:py-10 pb-24">
       <PromptMasterClient />
     </div>
   );

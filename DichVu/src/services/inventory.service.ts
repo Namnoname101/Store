@@ -1,5 +1,6 @@
 import { prisma, ItemStatus, FulfillmentType, OrderStatus } from "@/lib/prisma";
 import type { ProductItem } from "@prisma/client";
+import { isSlotEmailInviteProduct } from "@/lib/slot-invite";
 
 /**
  * Retries a database operation on transient lock/write conflicts (e.g. SQLite busy or P2034)
@@ -325,12 +326,18 @@ export async function getAvailableStockCount(
     return 0;
   }
 
-  // Account upgrade products handled manually by admin always have available capacity
+  // Account upgrade products handled manually by admin always have available capacity,
+  // whereas automated Canboso API slot products track live upstream stock.
+  const isAutomatedSlot = isSlotEmailInviteProduct({
+    slug: product.slug,
+    title: product.title,
+  });
   const isUpgrade =
-    product.slug?.toLowerCase().includes("up-gemini") ||
-    product.slug?.toLowerCase().includes("chinh-chu") ||
-    product.title?.toLowerCase().includes("chính chủ") ||
-    product.title?.toLowerCase().includes("up pro");
+    !isAutomatedSlot &&
+    (product.slug?.toLowerCase().includes("up-gemini") ||
+      product.slug?.toLowerCase().includes("chinh-chu") ||
+      product.title?.toLowerCase().includes("chính chủ") ||
+      product.title?.toLowerCase().includes("up pro"));
 
   if (isUpgrade) {
     return 999;

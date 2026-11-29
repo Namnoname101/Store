@@ -13,6 +13,7 @@ import ProductDetailTabs from "@/components/ProductDetailTabs";
 import { getProductTypeInfo, getSmmUnitLabel, isSmmServiceTitleOrSlug } from "@/lib/product-types";
 import { resolveProductInstruction } from "@/lib/product-guides";
 import { resolveProductThumbnail } from "@/lib/catalog-grouping";
+import { isSlotEmailInviteProduct } from "@/lib/slot-invite";
 
 interface ProductPageProps {
   params: {
@@ -93,7 +94,8 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
 
   const isCapCut = slugLower.includes("capcut") || titleLower.includes("capcut");
   const isCapCut7D = isCapCut && (slugLower.includes("7-ngay") || titleLower.includes("7 ngày"));
-  const isCapCut30D = isCapCut && !isCapCut7D;
+  const isCapCut6M = isCapCut && (slugLower.includes("6-thang") || titleLower.includes("6 tháng"));
+  const isCapCut30D = isCapCut && !isCapCut7D && !isCapCut6M;
 
   const isCodex =
     slugLower.includes("codex") ||
@@ -111,6 +113,15 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     titleLower.includes("api") ||
     product.category?.slug === "ai-api";
 
+  const isDeepSeek = slugLower.includes("deepseek") || titleLower.includes("deepseek");
+  const isGrokApi = isApiKeyProduct && (slugLower.includes("grok") || titleLower.includes("grok"));
+  const isElevenLabs = slugLower.includes("elevenlabs") || titleLower.includes("elevenlabs");
+  const isMiniMax = slugLower.includes("minimax") || titleLower.includes("minimax");
+  const isHiggsfield = slugLower.includes("higgsfield") || titleLower.includes("higgsfield");
+  const isZoom = slugLower.includes("zoom") || titleLower.includes("zoom");
+  const isILovePDF = slugLower.includes("ilovepdf") || titleLower.includes("ilovepdf");
+  const isGrammarly = slugLower.includes("grammarly") || titleLower.includes("grammarly");
+
   const isSuno = slugLower.includes("suno") || titleLower.includes("suno");
   const isHMA = slugLower.includes("hma") || titleLower.includes("hma");
   const isYoutube = !isSMM && (slugLower.includes("youtube") || titleLower.includes("youtube"));
@@ -121,26 +132,81 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     !isGeminiSlot;
   const isGeminiUpPro5TB = slugLower.includes("up-gemini-pro-5tb") || titleLower.includes("up pro 5tb");
   const isGeminiKBH = !isGeminiUpPro5TB && slugLower.includes("gemini") && (slugLower.includes("kbh") || titleLower.includes("kbh") || titleLower.includes("2 năm") || slugLower.includes("2-nam"));
+  const isMeitu = slugLower.includes("meitu") || titleLower.includes("meitu");
+  const isMeitu1Nam =
+    isMeitu &&
+    (slugLower.includes("1-nam") ||
+      slugLower.includes("12-thang") ||
+      titleLower.includes("1 năm") ||
+      titleLower.includes("3 thiết bị"));
+  const isMeitu30D =
+    isMeitu &&
+    !isMeitu1Nam &&
+    (slugLower.includes("1-thang") ||
+      slugLower.includes("30-ngay") ||
+      titleLower.includes("1 tháng") ||
+      titleLower.includes("30 ngày"));
+  const isWink = slugLower.includes("wink") || titleLower.includes("wink");
+  const isWink30D =
+    isWink &&
+    (slugLower.includes("30-ngay") ||
+      slugLower.includes("1-thang") ||
+      titleLower.includes("30 ngày") ||
+      titleLower.includes("1 tháng"));
+  const isSlotInvite = isSlotEmailInviteProduct({
+    slug: product.slug,
+    title: product.title,
+  });
+  const isOffice2Nam = slugLower.includes("office-365-2-nam");
+  const isOfficeVinhVien = slugLower.includes("office-365-vinh-vien");
+  const isWindowsKey =
+    slugLower.includes("key-windows") || slugLower.includes("windows-10-11-pro");
 
   const deliveryFormat = isSMM
     ? "Tự động chạy theo link"
     : isYoutube
     ? "Gửi thư mời vào Gmail chính chủ"
+    : isSlotInvite
+    ? "Gửi lời mời Add Slot vào Email chính chủ"
     : isGeminiUpPro5TB
     ? "Nâng trực tiếp trên Gmail của bạn"
     : isCodex
     ? "Cấp Key mới hoặc nạp Key cũ 24/7"
+    : isDeepSeek
+    ? "Cấp Code nạp CDK tại vibi.top 24/7"
+    : isGrokApi
+    ? "Cấp sẵn API Key vibi.top (Dùng ngay 24/7)"
+    : isElevenLabs && slugLower.includes("100k")
+    ? "Cấp mã Redeem GenVoice.pro (Miễn phí MiniMax/CapCut)"
+    : isElevenLabs
+    ? "Cấp mã Code nạp Credit tại vibi.pro 24/7"
+    : isMiniMax
+    ? "Cấp mã Redeem GenVoice.pro (Kèm ElevenLabs & CapCut)"
+    : isHiggsfield
+    ? "Cấp sẵn tài khoản (TK | MK | Link OTP)"
+    : isZoom
+    ? "Cấp sẵn tài khoản Zoom Pro (Email | Pass | Webmail OTP)"
+    : isILovePDF
+    ? "Cấp sẵn tài khoản iLovePDF Premium 1 Năm"
+    : isGrammarly
+    ? "Cấp sẵn tài khoản Grammarly AI Pro"
     : isChatGPTFree
     ? "Cấp sẵn Email | Pass (Đã xác minh SĐT)"
     : isChatGPTBusiness
     ? "Cấp sẵn tài khoản Workspace Business"
     : slugLower.includes("100-slots")
     ? "Cấp tài khoản Chủ Team (100 Slots)"
+    : isOffice2Nam || isOfficeVinhVien
+    ? "Cấp sẵn tài khoản (Dùng 5 thiết bị)"
     : slugLower.includes("netflix")
     ? "Cấp sẵn Tài khoản & Hồ sơ Slot riêng"
     : isChatGPT
     ? "Cấp sẵn tài khoản riêng (Email | Pass)"
-    : isCapCut || slugLower.includes("wink") || slugLower.includes("meitu")
+    : isMeitu1Nam
+    ? "Cấp sẵn tài khoản (Dùng tối đa 3 thiết bị)"
+    : isCapCut6M
+    ? "Cấp sẵn tài khoản (Dùng 1 ĐT + 1 PC)"
+    : isCapCut || isWink || isMeitu
     ? "Cấp sẵn tài khoản (Dùng 1 thiết bị)"
     : isGeminiSlot || slugLower.includes("gemini-ai-plus-400gb")
     ? "Cấp link nâng Gmail chính chủ 24/7"
@@ -149,7 +215,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     : isGeminiFamily
     ? "Cấp sẵn tài khoản Chủ Family 5TB"
     : titleLower.includes("locket")
-    ? "Cấp thông tin kích hoạt VIP / Chống thu hồi DNS"
+    ? "Cấp link hồ sơ DNS iOS theo Username (24/7)"
     : product.type === "LICENSE_KEY"
     ? "Nhận mã Key ngay sau thanh toán"
     : product.type === "ACCOUNT"
@@ -170,12 +236,24 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     ? "Không giới hạn thời hạn (Trừ theo Credit)"
     : isClaude
     ? "Tính theo hạn mức Credit đã chọn"
-    : isChatGPTFree || slugLower.includes("muse-ai")
+    : isDeepSeek || isGrokApi
+    ? "Hạn 30 ngày (1 tháng)"
+    : isElevenLabs && slugLower.includes("100k")
+    ? "Không giới hạn thời hạn (Trừ theo Credit)"
+    : isElevenLabs
+    ? "Credit không hết hạn (Vĩnh viễn)"
+    : isMiniMax
+    ? "Không giới hạn thời hạn (Trừ theo Credit)"
+    : isChatGPTFree || slugLower.includes("muse-ai") || isOfficeVinhVien || isWindowsKey
     ? "Sử dụng vĩnh viễn"
+    : slugLower.includes("28-ngay") || titleLower.includes("28 ngày")
+    ? "Hạn 28 ngày"
     : slugLower.includes("grok")
     ? "Hạn 14 – 24 ngày"
-    : isChatGPTBusiness || isChatGPTPlusBHF || isChatGPTPlus24H
+    : isHiggsfield || isGrammarly || isChatGPTBusiness || isChatGPTPlusBHF || isChatGPTPlus24H
     ? "Hạn 30 ngày (1 tháng)"
+    : isILovePDF
+    ? "Hạn 12 tháng (1 năm)"
     : isCapCut7D
     ? "Hạn 7 ngày"
     : isCapCut30D
@@ -202,8 +280,11 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     ? "Sử dụng vĩnh viễn"
     : "Theo thời hạn gói";
 
+  const isExplicitBHF365D =
+    isMeitu1Nam || slugLower.includes("canva-pro-12-thang");
+
   const isExplicitBHF180D =
-    slugLower.includes("youtube-premium-6-thang");
+    slugLower.includes("youtube-premium-6-thang") || isCapCut6M;
 
   const isExplicitBHF90D =
     slugLower.includes("youtube-premium-3-thang") ||
@@ -213,23 +294,40 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     isChatGPTBusiness ||
     isChatGPTPlusBHF ||
     isCapCut30D ||
+    isMeitu30D ||
+    isWink30D ||
+    isGrammarly ||
+    isDeepSeek ||
+    isGrokApi ||
     slugLower.includes("youtube-premium-1-thang") ||
     slugLower.includes("canva-pro-admin-100-slots") ||
     slugLower.includes("netflix") ||
     isHMA ||
     slugLower.includes("quizlet") ||
     slugLower.includes("xingtu") ||
-    slugLower.includes("adobe-full-apps");
+    slugLower.includes("adobe-full-apps") ||
+    slugLower.includes("adobe-all-apps-slot-1-thang");
+
+  const isExplicitBHF28D = isZoom || slugLower.includes("28-ngay");
 
   const isExplicitBHF7D =
+    !isExplicitBHF365D &&
+    !isExplicitBHF180D &&
     !isExplicitBHF90D &&
+    !isExplicitBHF30D &&
+    !isExplicitBHF28D &&
     (isCapCut7D ||
-      slugLower.includes("meitu") ||
-      slugLower.includes("wink") ||
+      isMeitu ||
+      isWink ||
       slugLower.includes("photoroom"));
 
   const isActivation24H =
     !isExplicitBHF30D &&
+    !isExplicitBHF28D &&
+    !isExplicitBHF365D &&
+    !isOffice2Nam &&
+    !isOfficeVinhVien &&
+    !isWindowsKey &&
     (slugLower.includes("duolingo") ||
       slugLower.includes("nordvpn") ||
       slugLower.includes("adobe-express") ||
@@ -237,6 +335,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       slugLower.includes("figma") ||
       slugLower.includes("canva") ||
       slugLower.includes("gemini-ai-plus-400gb") ||
+      isILovePDF ||
       slugLower.includes("grok"));
 
   const warrantyLabel = isSMM
@@ -247,6 +346,14 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       : "Bảo hành theo server"
     : isGeminiUpPro5TB
     ? "Bảo hành kích hoạt đủ 5TB (Gói KBH)"
+    : isDeepSeek || isGrokApi
+    ? "Bảo hành Full 30 ngày (BHF)"
+    : isElevenLabs || isMiniMax
+    ? "Bảo hành kích hoạt đủ Credit & lỗi hệ thống"
+    : isHiggsfield
+    ? "Bảo hành đăng nhập & Genjutsu 24H"
+    : isExplicitBHF28D
+    ? "Bảo hành Full 28 ngày (BHF)"
     : isApiKeyProduct
     ? "Bảo hành chuẩn số dư Credit"
     : isChatGPTFree || isChatGPTPlus24H
@@ -258,19 +365,17 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     : titleLower.includes("bh 3 tháng") || titleLower.includes("bảo hành 3 tháng")
     ? "Bảo hành 3 tháng"
     : titleLower.includes("locket")
-    ? titleLower.includes("vĩnh viễn") || titleLower.includes("1 năm")
-      ? "Chống thu hồi DNS • Bảo hành trọn đời"
-      : titleLower.includes("6 tháng")
-      ? "Chống thu hồi DNS • Bảo hành 6 tháng"
-      : titleLower.includes("3 tháng")
-      ? "Chống thu hồi DNS • Bảo hành 3 tháng"
-      : titleLower.includes("1 tháng")
-      ? "Chống thu hồi DNS • Bảo hành 1 tháng"
-      : "Chống thu hồi DNS • Bảo hành 3 ngày"
+    ? "Chỉ hỗ trợ iOS • Không bật VPN • Gói KBH"
     : titleLower.includes("bh 1 tuần") || titleLower.includes("bảo hành 1 tuần")
     ? "Bảo hành 7 ngày (1 tuần)"
     : isSuno
     ? "Bảo hành đăng nhập & Credit 24H"
+    : isOffice2Nam || isOfficeVinhVien
+    ? "Bảo hành Full 2 năm (1 đổi 1)"
+    : isWindowsKey
+    ? "Bảo hành kích hoạt 7 ngày"
+    : isExplicitBHF365D
+    ? "Bảo hành Full 12 tháng (BHF)"
     : isExplicitBHF180D
     ? "Bảo hành Full 6 tháng (BHF)"
     : isExplicitBHF90D

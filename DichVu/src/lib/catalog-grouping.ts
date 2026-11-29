@@ -30,7 +30,6 @@ export const BRAND_DEFINITIONS: BrandDef[] = [
   { key: "kling", name: "Kling AI Video", keywords: ["kling"] },
   { key: "muse", name: "MUSE AI", keywords: ["muse"] },
   { key: "adobe", name: "Adobe", keywords: ["adobe", "photoshop", "illustrator"] },
-  { key: "suno", name: "Suno AI", keywords: ["suno"] },
   { key: "quizlet", name: "Quizlet", keywords: ["quizlet"] },
 ];
 
@@ -40,8 +39,11 @@ export const BRAND_FALLBACK_IMAGES: Record<string, string> = {
   claude: "/images/brands/claude.svg",
   codex: "/images/brands/codex.svg",
   gemini: "/images/brands/gemini.svg",
-  grok: "/images/brands/default.svg",
+  grok: "/images/brands/grok.svg",
   deepseek: "/images/brands/deepseek.svg",
+  elevenlabs: "/images/brands/elevenlabs.svg",
+  minimax: "/images/brands/minimax.svg",
+  higgsfield: "/images/brands/higgsfield.svg",
   kimi: "/images/brands/default.svg",
   zhipu: "/images/brands/default.svg",
   kiro: "/images/brands/default.svg",
@@ -52,6 +54,9 @@ export const BRAND_FALLBACK_IMAGES: Record<string, string> = {
   canva: "/images/brands/canva.svg",
   locket: "/images/brands/locket.svg",
   microsoft: "/images/brands/microsoft.svg",
+  zoom: "/images/brands/zoom.svg",
+  ilovepdf: "/images/brands/ilovepdf.svg",
+  grammarly: "/images/brands/grammarly.svg",
   spotify: "/images/brands/spotify.svg",
   youtube: "/images/brands/youtube.svg",
   tiktok: "/images/brands/tiktok.svg",
@@ -107,19 +112,27 @@ export function resolveProductThumbnail(
   if (combined.includes("cursor")) return "/images/brands/cursor.svg";
   if (combined.includes("codex")) return "/images/brands/codex.svg";
   if (combined.includes("deepseek")) return "/images/brands/deepseek.svg";
+  if (combined.includes("grok") || combined.includes("xai")) return "/images/brands/grok.svg";
+  if (combined.includes("elevenlabs")) return "/images/brands/elevenlabs.svg";
+  if (combined.includes("minimax")) return "/images/brands/minimax.svg";
+  if (combined.includes("higgsfield")) return "/images/brands/higgsfield.svg";
   if (combined.includes("gemini") || combined.includes("google")) return "/images/brands/gemini.svg";
   if (combined.includes("openai") || combined.includes("chatgpt") || combined.includes("gpt")) return "/images/brands/chatgpt.svg";
   if (combined.includes("netflix")) return "/images/brands/netflix.svg";
   if (combined.includes("capcut")) return "/images/brands/capcut.svg";
   if (combined.includes("meitu")) return "/images/brands/meitu.svg";
   if (combined.includes("canva")) return "/images/brands/canva.svg";
+  if (combined.includes("zoom")) return "/images/brands/zoom.svg";
+  if (combined.includes("ilovepdf")) return "/images/brands/ilovepdf.svg";
+  if (combined.includes("grammarly")) return "/images/brands/grammarly.svg";
   if (combined.includes("locket")) return "/images/brands/locket.svg";
   if (combined.includes("office") || combined.includes("365") || combined.includes("microsoft")) return "/images/brands/microsoft.svg";
+  if (combined.includes("windows")) return "/images/products/windows-pro.svg";
   if (combined.includes("spotify")) return "/images/brands/spotify.svg";
   if (combined.includes("youtube")) return "/images/brands/youtube.svg";
   if (combined.includes("tiktok") || combined.includes("douyin")) return "/images/brands/tiktok.svg";
-  if (combined.includes("facebook") || combined.includes("fb")) return "/images/brands/facebook.svg";
-  if (combined.includes("instagram") || combined.includes("ig")) return "/images/brands/default.svg";
+  if (combined.includes("facebook") || /\bfb\b/.test(combined)) return "/images/brands/facebook.svg";
+  if (combined.includes("instagram") || /\big\b/.test(combined)) return "/images/brands/default.svg";
   if (combined.includes("duolingo")) return "/images/brands/duolingo.svg";
   if (combined.includes("nordvpn") || combined.includes("vpn")) return "/images/brands/nordvpn.svg";
   if (combined.includes("telegram")) return "/images/brands/default.svg";
@@ -223,7 +236,21 @@ export function isDisallowedShortTermApiPackage(product: {
     text.includes("instagram") ||
     text.includes("telegram") ||
     text.includes("shopee") ||
-    text.includes("locket")
+    text.includes("locket") ||
+    text.includes("windows") ||
+    text.includes("office") ||
+    text.includes("microsoft") ||
+    text.includes("canva") ||
+    text.includes("duolingo") ||
+    text.includes("quizlet") ||
+    text.includes("figma") ||
+    text.includes("grok") ||
+    text.includes("elevenlabs") ||
+    text.includes("minimax") ||
+    text.includes("higgsfield") ||
+    text.includes("ilovepdf") ||
+    text.includes("grammarly") ||
+    text.includes("deepseek")
   ) {
     return false;
   }

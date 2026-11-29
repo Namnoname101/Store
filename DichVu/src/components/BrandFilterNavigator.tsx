@@ -60,7 +60,7 @@ export default function BrandFilterNavigator({
         key={item.id}
         type="button"
         onClick={() => onSelectBrand(item.id, item.name)}
-        className={`group relative flex items-center justify-between gap-1.5 px-2.5 sm:px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold select-none transition-all duration-150 text-left active:scale-[0.98] w-full ${
+        className={`group relative flex items-center justify-between gap-1.5 px-2.5 sm:px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold select-none transition-transform duration-100 text-left active:scale-[0.98] w-full ${
           isItemActive
             ? "border border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/25 ring-2 ring-primary/30 font-bold"
             : isOutOfStock
@@ -68,7 +68,7 @@ export default function BrandFilterNavigator({
             : "border border-border bg-card hover:bg-secondary text-foreground hover:border-primary/40 shadow-2xs hover:shadow-xs"
         }`}
       >
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
           {item.id === "all" ? (
             <LayoutGrid className={`w-4 h-4 shrink-0 ${isItemActive ? "text-primary-foreground" : "text-primary"}`} />
           ) : (
@@ -76,8 +76,9 @@ export default function BrandFilterNavigator({
               <BrandLogo brandName={item.iconKey} className="w-4 h-4" size={16} />
             </div>
           )}
-          {/* Brand Name is never cut off, clear and legible */}
-          <span className="whitespace-nowrap text-xs font-semibold">{item.name}</span>
+          <span className="truncate text-[11.5px] sm:text-xs font-semibold" title={item.name}>
+            {item.name}
+          </span>
         </div>
 
         {/* Count or Badge */}
@@ -92,26 +93,52 @@ export default function BrandFilterNavigator({
             {totalCount}
           </span>
         ) : isOutOfStock ? (
-          <span
-            className={`text-[9px] font-medium tracking-tight px-1.5 py-0.5 rounded shrink-0 ml-1 ${
-              isItemActive
-                ? "bg-primary-foreground/20 text-primary-foreground"
-                : "bg-muted text-muted-foreground/70"
-            }`}
-          >
-            Sắp về
-          </span>
-        ) : item.badge ? (
-          <span
-            className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded shrink-0 ml-1 transition-colors ${
-              isItemActive
-                ? "bg-primary-foreground/20 text-primary-foreground"
-                : "bg-secondary text-muted-foreground group-hover:text-foreground"
-            }`}
-          >
-            {item.badge}
-          </span>
-        ) : null}
+          <>
+            <span
+              className={`sm:hidden text-[10px] font-medium px-1.5 py-0.5 rounded shrink-0 ml-1 ${
+                isItemActive
+                  ? "bg-primary-foreground/20 text-primary-foreground"
+                  : "bg-muted text-muted-foreground/70"
+              }`}
+            >
+              0
+            </span>
+            <span
+              className={`hidden sm:inline-block text-[9px] font-medium tracking-tight px-1.5 py-0.5 rounded shrink-0 ml-1 ${
+                isItemActive
+                  ? "bg-primary-foreground/20 text-primary-foreground"
+                  : "bg-muted text-muted-foreground/70"
+              }`}
+            >
+              Sắp về
+            </span>
+          </>
+        ) : (
+          <>
+            {typeof count === "number" && (
+              <span
+                className={`sm:hidden text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0 ml-1 ${
+                  isItemActive
+                    ? "bg-primary-foreground/20 text-primary-foreground font-bold"
+                    : "bg-secondary text-muted-foreground"
+                }`}
+              >
+                {count}
+              </span>
+            )}
+            {item.badge && (
+              <span
+                className={`hidden sm:inline-block text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded shrink-0 ml-1 ${
+                  isItemActive
+                    ? "bg-primary-foreground/20 text-primary-foreground"
+                    : "bg-secondary text-muted-foreground group-hover:text-foreground"
+                }`}
+              >
+                {item.badge}
+              </span>
+            )}
+          </>
+        )}
       </button>
     );
   };
@@ -137,11 +164,11 @@ export default function BrandFilterNavigator({
         </div>
 
         {/* Filter Feedback Status Badge */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {activeBrand && activeBrand.id !== "all" ? (
-            <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-primary/10 border border-primary/30 text-primary text-[11px] font-semibold">
-              <span className="truncate max-w-[120px] sm:max-w-none">
-                Đang lọc: <strong className="font-bold">{activeBrand.name}</strong>
+            <div className="flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full bg-primary/10 border border-primary/30 text-primary text-[11px] font-semibold whitespace-nowrap">
+              <span className="truncate max-w-[115px] sm:max-w-none">
+                Lọc: <strong className="font-bold">{activeBrand.name}</strong>
               </span>
               {typeof filteredCount === "number" && (
                 <span className="font-mono text-[10px] opacity-80">({filteredCount})</span>
@@ -149,7 +176,7 @@ export default function BrandFilterNavigator({
               <button
                 type="button"
                 onClick={() => onSelectBrand("all", "Tất cả")}
-                className="ml-1 p-1 rounded-full hover:bg-primary/20 text-primary transition-colors min-h-[44px] min-w-[44px] sm:min-h-[20px] sm:min-w-[20px] flex items-center justify-center -mr-1"
+                className="ml-0.5 p-1 rounded-full hover:bg-primary/20 text-primary transition-colors min-h-[44px] min-w-[44px] sm:min-h-[20px] sm:min-w-[20px] flex items-center justify-center -mr-1.5"
                 title="Bỏ lọc"
                 aria-label="Bỏ lọc"
               >
@@ -157,8 +184,8 @@ export default function BrandFilterNavigator({
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-secondary border border-border text-[11px] font-semibold text-muted-foreground">
-              <span>Đang chọn: <strong className="font-bold text-foreground">Tất cả</strong></span>
+            <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-secondary border border-border text-[11px] font-semibold text-muted-foreground whitespace-nowrap">
+              <span><span className="hidden sm:inline">Đang chọn: </span><strong className="font-bold text-foreground">Tất cả</strong></span>
               <span className="font-mono text-[10px] opacity-80">({totalCount})</span>
             </div>
           )}

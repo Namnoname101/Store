@@ -137,7 +137,7 @@ const PRODUCT_CONTENT_STANDARDS = [
   },
   {
     slug: 'nordvpn-premium-3-thang',
-    originalPrice: 139000,
+    originalPrice: 199000,
     description: `• Hình thức nhận: Cấp sẵn tài khoản hoặc mã kích hoạt NordVPN Premium 3 tháng tự động ngay sau khi thanh toán.
 • Quyền lợi: Mở khóa hơn 6.000+ máy chủ VPN siêu tốc tại 111 quốc gia, đổi IP an toàn, vượt tường lửa và chặn quảng cáo độc hại.
 • Quy định sử dụng: Kích hoạt và đăng nhập sử dụng ngay sau khi nhận đơn, không tự ý đổi mật khẩu hoặc thông tin tài khoản.

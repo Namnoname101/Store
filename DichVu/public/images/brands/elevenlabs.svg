@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 750" width="1200" height="750">
+  <defs>
+    <radialGradient id="b_el_bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#1b1333"/>
+      <stop offset="100%" stop-color="#05030a"/>
+    </radialGradient>
+    <radialGradient id="b_el_halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#8b5cf6" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#05030a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="b_el_corner" cx="88%" cy="88%" r="48%">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#05030a" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="b_el_grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#ffffff" stroke-width="1" stroke-opacity="0.032"/>
+    </pattern>
+    <linearGradient id="b_el_pillGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0.16"/>
+    </linearGradient>
+    <linearGradient id="b_el_vec" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#ddd6fe"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="750" fill="url(#b_el_bg)"/>
+  <rect width="1200" height="750" fill="url(#b_el_grid)"/>
+  <rect width="1200" height="750" fill="url(#b_el_corner)"/>
+
+  <circle cx="600" cy="240" r="295" fill="url(#b_el_halo)"/>
+
+  <g transform="translate(600, 240)">
+    <g transform="translate(-120, -120) scale(10)">
+      <path d="M4.6035 0v24h4.9317V0zm9.8613 0v24h4.9317V0z" fill="url(#b_el_vec)"/>
+    </g>
+  </g>
+
+  <g transform="translate(600, 470)" text-anchor="middle">
+    <text x="0" y="0" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="64" font-weight="900" letter-spacing="1.5">ELEVENLABS AI</text>
+    <g transform="translate(0, 62)">
+      <rect x="-340" y="-28" width="680" height="56" rx="28" fill="url(#b_el_pillGrad)" stroke="#a78bfa" stroke-opacity="0.52" stroke-width="1.75"/>
+      <text x="0" y="9" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="27" font-weight="800" letter-spacing="1">VOICE CLONING &amp; TTS • CHÍNH HÃNG</text>
+    </g>
+  </g>
+</svg>

@@ -181,7 +181,7 @@ export default function GroupedProductCard({
             </div>
             {activeVariant.originalPrice &&
               activeVariant.originalPrice > activeVariant.price && (
-                <div className="text-xs text-muted-foreground line-through font-mono">
+                <div className="text-xs text-muted-foreground line-through font-mono whitespace-nowrap">
                   {formatVND(activeVariant.originalPrice)}
                 </div>
               )}

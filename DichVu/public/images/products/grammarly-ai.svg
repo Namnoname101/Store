@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 750" width="1200" height="750">
+  <defs>
+    <radialGradient id="p_grm_bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#05261e"/>
+      <stop offset="100%" stop-color="#010705"/>
+    </radialGradient>
+    <radialGradient id="p_grm_halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#15C39A" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#2DD4BF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#010705" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="p_grm_corner" cx="88%" cy="88%" r="48%">
+      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#010705" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_grm_grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#ffffff" stroke-width="1" stroke-opacity="0.032"/>
+    </pattern>
+    <linearGradient id="p_grm_pillGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#15C39A" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0.16"/>
+    </linearGradient>
+    <linearGradient id="p_grm_vec" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34E6BC"/>
+      <stop offset="100%" stop-color="#11A683"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="750" fill="url(#p_grm_bg)"/>
+  <rect width="1200" height="750" fill="url(#p_grm_grid)"/>
+  <rect width="1200" height="750" fill="url(#p_grm_corner)"/>
+
+  <circle cx="600" cy="240" r="295" fill="url(#p_grm_halo)"/>
+
+  <g transform="translate(600, 240)">
+    <g transform="translate(-134, -134) scale(11.16)">
+      <path d="M12 24H.032V12c0-3.314 1.341-6.314 3.504-8.486C5.703 1.344 8.694 0 12 0c3.305 0 6.297 1.344 8.463 3.514 2.164 2.172 3.505 5.172 3.505 8.486s-1.338 6.314-3.505 8.486C18.297 22.656 15.305 24 12 24m2.889-13.137-1.271 2.205h4.418c-.505 2.882-3.018 5.078-6.036 5.078-3.38 0-6.132-2.757-6.132-6.146S8.618 5.854 12 5.854c1.821 0 3.458.801 4.584 2.069l1.143-1.988c-1.493-1.418-3.506-2.29-5.725-2.29-4.6 0-8.332 3.74-8.332 8.355s3.73 8.354 8.332 8.354c4.603 0 8.332-3.739 8.332-8.354 0-.387-.029-.765-.079-1.137z" fill="url(#p_grm_vec)"/>
+    </g>
+  </g>
+
+  <g transform="translate(600, 470)" text-anchor="middle">
+    <text x="0" y="0" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="56" font-weight="900" letter-spacing="1.5">GRAMMARLY AI PRO</text>
+    <g transform="translate(0, 62)">
+      <rect x="-340" y="-28" width="680" height="56" rx="28" fill="url(#p_grm_pillGrad)" stroke="#15C39A" stroke-opacity="0.52" stroke-width="1.75"/>
+      <text x="0" y="9" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="27" font-weight="800" letter-spacing="1">VIẾT TIẾNG ANH CHUẨN • BHF</text>
+    </g>
+  </g>
+</svg>

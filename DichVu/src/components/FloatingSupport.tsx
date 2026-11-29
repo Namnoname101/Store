@@ -24,23 +24,23 @@ export default function FloatingSupport() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Hide initial tooltip after 8 seconds
+  // Hide initial tooltip quickly so it never obscures page CTAs
   useEffect(() => {
     const timer = setTimeout(() => {
       setShowTooltip(false);
-    }, 8000);
+    }, 2500);
     return () => clearTimeout(timer);
   }, []);
 
-  // Automatically hide on admin routes (placed after hooks to respect Rules of Hooks)
-  if (pathname?.startsWith("/admin")) {
+  // Automatically hide on admin and /buff routes so checkout CTAs remain 100% unobstructed
+  if (pathname?.startsWith("/admin") || pathname?.startsWith("/buff")) {
     return null;
   }
 
   return (
     <div
       ref={containerRef}
-      className="fixed bottom-16 right-4 sm:bottom-6 sm:right-6 z-40 select-none print:hidden flex flex-col items-end"
+      className="fixed bottom-20 right-3 sm:bottom-5 sm:right-5 z-40 select-none print:hidden flex flex-col items-end"
     >
       {/* Expanded Support Card */}
       {isOpen && (
@@ -139,10 +139,8 @@ export default function FloatingSupport() {
             setShowTooltip(false);
           }}
           aria-label="Hỗ trợ trực tuyến"
-          className="relative group p-3.5 sm:p-4 rounded-full bg-gradient-to-tr from-indigo-600 via-indigo-500 to-blue-500 text-white shadow-xl shadow-indigo-500/30 hover:shadow-indigo-500/50 hover:scale-105 active:scale-95 transition-all duration-200"
+          className="relative group p-3 sm:p-3.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/25 hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         >
-          {/* Subtle Outer Pulse */}
-          <span className="absolute inset-0 rounded-full bg-indigo-500/30 animate-ping -z-10 opacity-75" />
 
           {isOpen ? (
             <X className="w-6 h-6 transition-transform rotate-0" />

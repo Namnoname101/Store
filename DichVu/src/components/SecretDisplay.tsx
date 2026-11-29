@@ -33,6 +33,7 @@ import GeminiProUpgradeCelebrationHub from "@/components/GeminiProUpgradeCelebra
 import YoutubePremiumCelebrationHub from "@/components/YoutubePremiumCelebrationHub";
 import { saveRecentOrder } from "@/lib/order-storage";
 import BuffProgressCard from "@/components/BuffProgressCard";
+import type { BuffProgressResult } from "@/services/buff-progress.service";
 import BrandLogo from "@/components/BrandLogo";
 import {
   InstructionGuide,
@@ -219,6 +220,7 @@ export interface SecretDisplayProps {
   upstreamStatus?: string;
   refundInfo?: string | null;
   accessToken?: string | null;
+  initialBuffProgress?: BuffProgressResult;
   deliveredItems: Array<{
     id: string;
     productId: string;
@@ -243,6 +245,7 @@ export default function SecretDisplay({
   upstreamStatus,
   refundInfo,
   accessToken,
+  initialBuffProgress,
   deliveredItems,
   orderItems,
   paidAt,
@@ -576,11 +579,53 @@ export default function SecretDisplay({
   };
 
   // CASE 1: PENDING_UPSTREAM (Progress alert with spinning loader)
+  // CASE 0: REFUNDED (Order refunded cleanly to wallet or bank)
+  if (currentUpstreamStatus === "REFUNDED") {
+    const primarySlug = orderItems?.[0]?.product?.slug;
+    const retryHref = primarySlug ? `/products/${primarySlug}` : "/#catalog";
+    return (
+      <div className="rounded-2xl border border-cyan-500/30 bg-card text-card-foreground p-6 sm:p-8 shadow-sm space-y-5">
+        <div className="flex items-start gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-600 dark:text-cyan-400">
+            <AlertCircle className="h-6 w-6" />
+          </div>
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center rounded-md bg-cyan-500/10 border border-cyan-500/20 px-2.5 py-0.5 text-xs font-semibold text-cyan-700 dark:text-cyan-300 font-mono">
+              ĐÃ HOÀN TIỀN ĐƠN HÀNG #{orderCode}
+            </span>
+            <h3 className="text-lg font-bold text-foreground">
+              Đơn hàng đã được hoàn tiền đầy đủ
+            </h3>
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+              Số tiền đơn hàng đã được hoàn lại vào <strong>Ví KhoDEE</strong> của tài khoản bạn (hoặc tài khoản thụ hưởng). Nếu đơn bị hủy do thiếu mã 2FA, bạn có thể kiểm tra số dư ví và đặt lại đơn ngay kèm đầy đủ Gmail, Mật khẩu và Mã 2FA thực tế.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <Link
+            href={retryHref}
+            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+          >
+            <span>Đặt lại đơn mới</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="/profile"
+            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-xs font-semibold text-foreground hover:bg-secondary/80 transition-colors"
+          >
+            <span>Kiểm tra số dư Ví &amp; Lịch sử</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (currentUpstreamStatus === "PENDING_UPSTREAM") {
     if (isBuffService) {
       return (
         <div className="space-y-6">
-          <BuffProgressCard orderCode={orderCode} />
+          <BuffProgressCard orderCode={orderCode} initialData={initialBuffProgress} />
         </div>
       );
     }
@@ -642,7 +687,7 @@ export default function SecretDisplay({
 
     return (
       <div className="space-y-6">
-        <BuffProgressCard orderCode={orderCode} />
+        <BuffProgressCard orderCode={orderCode} initialData={initialBuffProgress} />
 
         {/* State A: Refund already requested */}
         {currentRefundInfo || refundSuccessMsg ? (
@@ -928,7 +973,7 @@ export default function SecretDisplay({
   if (isYoutubeOrder && validDeliveredItems.length > 0) {
     return (
       <div className="space-y-6">
-        <BuffProgressCard orderCode={orderCode} />
+        <BuffProgressCard orderCode={orderCode} initialData={initialBuffProgress} />
         <YoutubePremiumCelebrationHub
           orderCode={orderCode}
           customerEmail={customerEmail}
@@ -942,7 +987,7 @@ export default function SecretDisplay({
   if (isGeminiUpgradeOrder && validDeliveredItems.length > 0) {
     return (
       <div className="space-y-6">
-        <BuffProgressCard orderCode={orderCode} />
+        <BuffProgressCard orderCode={orderCode} initialData={initialBuffProgress} />
         <GeminiProUpgradeCelebrationHub
           orderCode={orderCode}
           customerEmail={customerEmail}
@@ -955,7 +1000,7 @@ export default function SecretDisplay({
 
   return (
     <div className="space-y-6">
-      <BuffProgressCard orderCode={orderCode} />
+      <BuffProgressCard orderCode={orderCode} initialData={initialBuffProgress} />
 
       {/* Top action bar: Quick download & copy actions */}
       {validDeliveredItems.length > 0 && (

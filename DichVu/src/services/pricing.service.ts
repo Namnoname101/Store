@@ -109,11 +109,14 @@ export async function syncProductFromSupplier(
   let totalStock = Math.max(0, info.inStock);
   let effectiveSupplierPrice = info.price > 0 ? info.price : mapping.supplierPrice;
 
-  // Check alternative suppliers if primary supplier is out of stock
-  if (totalStock === 0 && mapping.customConfig) {
+  // Aggregate live stock from alternative HTTP API suppliers (and Telegram fallbacks when primary is 0)
+  if (mapping.customConfig) {
     try {
       const parsed = JSON.parse(mapping.customConfig);
       if (Array.isArray(parsed.alternativeSuppliers)) {
+        const seenAltKeys = new Set<string>([
+          `${mapping.supplierId}:${mapping.supplierProductCode}`,
+        ]);
         for (const alt of parsed.alternativeSuppliers) {
           const altSupplier = await prisma.supplier.findFirst({
             where: {
@@ -121,7 +124,16 @@ export async function syncProductFromSupplier(
               isActive: true,
             },
           });
-          if (altSupplier) {
+          if (!altSupplier) continue;
+          const altKey = `${altSupplier.id}:${alt.supplierProductCode}`;
+          if (seenAltKeys.has(altKey)) continue;
+          seenAltKeys.add(altKey);
+
+          if (altSupplier.type === "TELEGRAM_BOT" && totalStock > 0) {
+            continue;
+          }
+
+          try {
             const altAdapter = getSupplierAdapter(altSupplier.type);
             const altInfo = await altAdapter.fetchProductInfo(
               {
@@ -133,10 +145,12 @@ export async function syncProductFromSupplier(
             );
             if (altInfo.inStock > 0) {
               totalStock += altInfo.inStock;
-              if (effectiveSupplierPrice <= 0) {
+              if (effectiveSupplierPrice <= 0 && altInfo.price > 0) {
                 effectiveSupplierPrice = altInfo.price;
               }
             }
+          } catch {
+            // Skip flaky alternative supplier during stock aggregation
           }
         }
       }

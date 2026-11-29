@@ -1,0 +1,51 @@
+/**
+ * Helpers for supplier products that activate via customer email invite (`type: "slot"`),
+ * such as Canva Pro 12M Slot and Adobe All Apps 1M Slot (in addition to YouTube Family).
+ */
+
+const SLOT_INVITE_MARKER = "SLOT_EMAIL_INVITE";
+const YOUTUBE_INVITE_MARKER = "YOUTUBE_FAMILY_INVITE";
+const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
+
+export function isSlotEmailInviteProduct(params: {
+  slug?: string | null;
+  title?: string | null;
+}): boolean {
+  const slugLower = (params.slug || "").toLowerCase();
+  const titleLower = (params.title || "").toLowerCase();
+
+  return (
+    slugLower.includes("canva-pro-12-thang-slot") ||
+    slugLower.includes("adobe-all-apps-slot-1-thang") ||
+    (slugLower.includes("slot") &&
+      (slugLower.includes("canva") || titleLower.includes("canva")) &&
+      !slugLower.includes("100-slots")) ||
+    (slugLower.includes("slot") &&
+      (slugLower.includes("adobe") || titleLower.includes("adobe")))
+  );
+}
+
+export function extractInviteEmailFromNote(
+  customerNote?: string | null,
+  fallbackEmail?: string | null
+): string | undefined {
+  const trimmedNote = (customerNote || "").trim();
+  if (trimmedNote) {
+    const isInviteNote =
+      trimmedNote.startsWith(SLOT_INVITE_MARKER) ||
+      trimmedNote.startsWith(YOUTUBE_INVITE_MARKER) ||
+      /^[^\s@|]+@[^\s@|]+\.[^\s@|]+$/.test(trimmedNote);
+
+    if (isInviteNote) {
+      const matched = trimmedNote.match(EMAIL_REGEX);
+      if (matched?.[0]) return matched[0].trim();
+    }
+  }
+
+  const trimmedFallback = (fallbackEmail || "").trim();
+  if (trimmedFallback && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedFallback)) {
+    return trimmedFallback;
+  }
+
+  return undefined;
+}

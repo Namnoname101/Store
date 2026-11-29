@@ -67,18 +67,50 @@ export default function ProductDetailTabs({
 
   const isCapCut = slugLower.includes("capcut") || titleLower.includes("capcut");
   const isCapCut7D = isCapCut && (slugLower.includes("7-ngay") || titleLower.includes("7 day") || titleLower.includes("7 ngày"));
+  const isCapCut6M = isCapCut && (slugLower.includes("6-thang") || titleLower.includes("6 tháng"));
+  const isMeitu = slugLower.includes("meitu") || titleLower.includes("meitu");
+  const isMeitu30D =
+    isMeitu &&
+    (slugLower.includes("1-thang") ||
+      slugLower.includes("30-ngay") ||
+      titleLower.includes("1 tháng") ||
+      titleLower.includes("30 ngày"));
+  const isMeitu1Nam =
+    isMeitu &&
+    (slugLower.includes("1-nam") ||
+      slugLower.includes("12-thang") ||
+      titleLower.includes("1 năm") ||
+      titleLower.includes("3 thiết bị"));
+  const isWink30D =
+    (slugLower.includes("wink") || titleLower.includes("wink")) &&
+    (slugLower.includes("30-ngay") || slugLower.includes("1-thang") || titleLower.includes("30 ngày") || titleLower.includes("1 tháng"));
   const isSingleDeviceApp =
-    isCapCut ||
-    slugLower.includes("meitu") ||
+    (isCapCut && !isCapCut6M) ||
+    (isMeitu && !isMeitu1Nam) ||
     slugLower.includes("wink") ||
     slugLower.includes("xingtu");
   const singleDeviceAppName = isCapCut
     ? `CapCut Pro (${isCapCut7D ? "7 ngày" : "30 ngày"})`
     : slugLower.includes("xingtu")
     ? "Xingtu VIP (30 ngày)"
-    : slugLower.includes("meitu")
-    ? "Meitu VIP (7 ngày)"
+    : isMeitu
+    ? `Meitu VIP+ (${isMeitu30D ? "30 ngày" : "7 ngày"})`
+    : slugLower.includes("wink-vip-90-ngay")
+    ? "Wink VIP+ (90 ngày)"
+    : isWink30D
+    ? "Wink VIP+ (30 ngày - iOS)"
     : "Wink VIP+ (7 ngày)";
+
+  const isDeepSeekApi =
+    isApiKeyProduct &&
+    (slugLower.includes("deepseek") || titleLower.includes("deepseek"));
+  const isGrokApi =
+    isApiKeyProduct &&
+    (slugLower.includes("grok") || titleLower.includes("grok"));
+  const isVibiTopApi = isDeepSeekApi || isGrokApi;
+  const apiBaseUrl = isVibiTopApi
+    ? "https://vibi.top/v1"
+    : "https://daitruongstore.fly.dev/v1";
 
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -88,10 +120,16 @@ export default function ProductDetailTabs({
     }, 2000);
   };
 
-  const defaultModel = isCodex ? "gpt-5" : "claude-sonnet-5-5";
+  const defaultModel = isCodex
+    ? "gpt-5"
+    : isDeepSeekApi
+    ? "deepseek-v4-1-flash"
+    : isGrokApi
+    ? "grok-4.7"
+    : "claude-sonnet-5-5";
 
   const codeSnippets = {
-    curl: `curl https://daitruongstore.fly.dev/v1/chat/completions \\
+    curl: `curl ${apiBaseUrl}/chat/completions \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer sk-your-api-key" \\
   -d '{
@@ -101,7 +139,7 @@ export default function ProductDetailTabs({
     python: `from openai import OpenAI
 
 client = OpenAI(
-    base_url="https://daitruongstore.fly.dev/v1",
+    base_url="${apiBaseUrl}",
     api_key="sk-your-api-key"
 )
 
@@ -113,7 +151,7 @@ print(res.choices[0].message.content)`,
     typescript: `import OpenAI from "openai";
 
 const client = new OpenAI({
-  baseURL: "https://daitruongstore.fly.dev/v1",
+  baseURL: "${apiBaseUrl}",
   apiKey: "sk-your-api-key",
 });
 
@@ -130,53 +168,59 @@ console.log(res.choices[0].message.content);`,
       <div
         role="tablist"
         aria-label="Thông tin sản phẩm"
-        className="flex items-center gap-1.5 p-1 rounded-xl border border-border bg-secondary/40"
+        className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 p-1 rounded-xl border border-border bg-secondary/40"
       >
         <button
+          id="tab-info"
           type="button"
           role="tab"
           aria-selected={activeTab === "info"}
+          aria-controls="tabpanel-info"
           onClick={() => setActiveTab("info")}
-          className={`flex-1 min-h-[40px] px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all ${
+          className={`flex-1 min-h-[44px] sm:min-h-[40px] px-2 sm:px-3 py-2 rounded-lg text-[11px] sm:text-sm font-semibold flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition-all ${
             activeTab === "info"
               ? "bg-card text-foreground shadow-xs border border-border/60"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <BookOpen className="h-4 w-4 text-primary" />
+          <BookOpen className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-primary shrink-0" />
           <span>Chi tiết &amp; Lưu ý</span>
         </button>
 
         {hasGuideSteps && (
           <button
+            id="tab-guide"
             type="button"
             role="tab"
             aria-selected={activeTab === "guide"}
+            aria-controls="tabpanel-guide"
             onClick={() => setActiveTab("guide")}
-            className={`flex-1 min-h-[40px] px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 min-h-[44px] sm:min-h-[40px] px-2 sm:px-3 py-2 rounded-lg text-[11px] sm:text-sm font-semibold flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition-all ${
               activeTab === "guide"
                 ? "bg-card text-foreground shadow-xs border border-border/60"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <HelpCircle className="h-4 w-4 text-primary" />
+            <HelpCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-primary shrink-0" />
             <span>Hướng dẫn sử dụng</span>
           </button>
         )}
 
         {isApiKeyProduct && (
           <button
+            id="tab-api"
             type="button"
             role="tab"
             aria-selected={activeTab === "api"}
+            aria-controls="tabpanel-api"
             onClick={() => setActiveTab("api")}
-            className={`flex-1 min-h-[40px] px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 min-h-[44px] sm:min-h-[40px] px-2 sm:px-3 py-2 rounded-lg text-[11px] sm:text-sm font-semibold flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition-all ${
               activeTab === "api"
                 ? "bg-card text-foreground shadow-xs border border-border/60"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <Code2 className="h-4 w-4 text-primary" />
+            <Code2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-primary shrink-0" />
             <span>Kết nối API</span>
           </button>
         )}
@@ -184,7 +228,12 @@ console.log(res.choices[0].message.content);`,
 
       {/* TAB 1: Chi tiết & Lưu ý */}
       {activeTab === "info" && (
-        <div className="space-y-4 animate-in fade-in duration-150">
+        <div
+          id="tabpanel-info"
+          role="tabpanel"
+          aria-labelledby="tab-info"
+          className="space-y-4 animate-in fade-in duration-150"
+        >
           {/* 1. Main Product Description (Single Clean Card) */}
           <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
             <h2 className="text-sm font-bold text-foreground mb-3">
@@ -287,7 +336,12 @@ console.log(res.choices[0].message.content);`,
 
       {/* TAB 2: Hướng dẫn sử dụng từng bước */}
       {activeTab === "guide" && hasGuideSteps && guide && (
-        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-5 animate-in fade-in duration-150">
+        <div
+          id="tabpanel-guide"
+          role="tabpanel"
+          aria-labelledby="tab-guide"
+          className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-5 animate-in fade-in duration-150"
+        >
           <h2 className="text-sm sm:text-base font-bold text-foreground">
             {guide.title}
           </h2>
@@ -338,10 +392,15 @@ console.log(res.choices[0].message.content);`,
 
       {/* TAB 3: Kết nối API (Chỉ hiển thị cho sản phẩm API Key) */}
       {activeTab === "api" && isApiKeyProduct && (
-        <div className="space-y-4 animate-in fade-in duration-150">
+        <div
+          id="tabpanel-api"
+          role="tabpanel"
+          aria-labelledby="tab-api"
+          className="space-y-4 animate-in fade-in duration-150"
+        >
           {/* Quick Endpoint Info */}
           <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <h3 className="text-sm font-bold text-foreground">
                 Thông số kết nối nhanh (OpenAI Compatible)
               </h3>
@@ -365,6 +424,17 @@ console.log(res.choices[0].message.content);`,
                   <ExternalLink className="h-3 w-3" />
                 </Link>
               )}
+              {isVibiTopApi && (
+                <a
+                  href="https://vibi.top/docs-setup/vi"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-primary hover:underline inline-flex items-center gap-1 font-semibold"
+                >
+                  <span>Tài liệu Vibi.top</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -372,12 +442,12 @@ console.log(res.choices[0].message.content);`,
                 <div className="min-w-0">
                   <span className="text-muted-foreground block text-xs">Base URL</span>
                   <code className="font-mono text-foreground font-bold truncate block">
-                    https://daitruongstore.fly.dev/v1
+                    {apiBaseUrl}
                   </code>
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleCopy("base-url", "https://daitruongstore.fly.dev/v1")}
+                  onClick={() => handleCopy("base-url", apiBaseUrl)}
                   className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground shrink-0"
                   title="Sao chép Base URL"
                 >

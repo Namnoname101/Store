@@ -8,11 +8,13 @@ import {
 import { getSupplierAdapter } from "@/services/suppliers/adapter.registry";
 import { fulfillCodexCreditOrder, isCodexProduct } from "@/services/codex-fulfillment.service";
 import { releaseExpiredReservations } from "@/services/inventory.service";
+import { fetchLiveSocialMetric } from "@/services/social-metrics.service";
 import {
   notifyFulfillmentSuccess,
   notifyFulfillmentFailure,
   notifyInsufficientSupplierBalance,
 } from "@/services/telegram-assistant/notification-dispatcher";
+import { extractInviteEmailFromNote } from "@/lib/slot-invite";
 
 export interface UpstreamFulfillmentResult {
   success: boolean;
@@ -128,6 +130,12 @@ export async function fulfillOrderViaUpstream(
   }
 
   let lastUpstreamOrderId: string | null = order.upstreamOrderId || null;
+  let capturedBaselineCount: number | null =
+    typeof (order as any).buffStartCount === "number"
+      ? (order as any).buffStartCount
+      : null;
+  let capturedBaselineSource: string | null =
+    (order as any).buffBaselineSource || null;
   let totalKeysDelivered = 0;
   const MAX_RETRIES = 3;
 
@@ -254,7 +262,29 @@ export async function fulfillOrderViaUpstream(
       order.customerNote ||
       undefined;
 
-    // 1. Gather all candidate suppliers for this product
+    // Kick off non-blocking baseline scan in parallel (up to 700ms inline, continues async in DB if slower)
+    const baselineScanPromise =
+      capturedBaselineCount === null && targetLink
+        ? fetchLiveSocialMetric({
+            targetLink,
+            productTitle: item.product?.title,
+            productSlug: item.product?.slug,
+            maxWaitMs: 700,
+            onResolved: async (metric) => {
+              await prisma.order
+                .updateMany({
+                  where: { id: order.id, buffStartCount: null },
+                  data: {
+                    buffStartCount: metric.count,
+                    buffBaselineSource: metric.source,
+                  },
+                })
+                .catch(() => {});
+            },
+          }).catch(() => null)
+        : Promise.resolve(null);
+
+    // 1. Gather all candidate suppliers for this product (deduplicated)
     interface CandidateSupplier {
       supplier: {
         id: string;
@@ -268,16 +298,34 @@ export async function fulfillOrderViaUpstream(
       };
       supplierProductCode: string;
       supplierPrice: number;
+      liveInStock: number | null;
     }
 
     const candidates: CandidateSupplier[] = [];
+    const seenCandidates = new Set<string>();
+
+    const addCandidate = (
+      supplierObj: CandidateSupplier["supplier"],
+      productCode: string,
+      price: number
+    ) => {
+      const key = `${supplierObj.id}:${productCode}`;
+      if (seenCandidates.has(key)) return;
+      seenCandidates.add(key);
+      candidates.push({
+        supplier: supplierObj,
+        supplierProductCode: productCode,
+        supplierPrice: price,
+        liveInStock: null,
+      });
+    };
 
     // Primary mapping supplier
-    candidates.push({
-      supplier: mapping.supplier,
-      supplierProductCode: mapping.supplierProductCode,
-      supplierPrice: mapping.supplierPrice,
-    });
+    addCandidate(
+      mapping.supplier,
+      mapping.supplierProductCode,
+      mapping.supplierPrice
+    );
 
     // Check customConfig for alternative suppliers
     if (mapping.customConfig) {
@@ -295,11 +343,11 @@ export async function fulfillOrderViaUpstream(
               },
             });
             if (altSupplier) {
-              candidates.push({
-                supplier: altSupplier,
-                supplierProductCode: alt.supplierProductCode,
-                supplierPrice: alt.supplierPrice || alt.lastPrice || 999999999,
-              });
+              addCandidate(
+                altSupplier,
+                alt.supplierProductCode,
+                alt.supplierPrice || alt.lastPrice || 999999999
+              );
             }
           }
         }
@@ -308,13 +356,61 @@ export async function fulfillOrderViaUpstream(
       }
     }
 
-    // 2. Sort candidates by supplierPrice ascending (Best-Price Routing: cheapest first)
-    candidates.sort((a, b) => a.supplierPrice - b.supplierPrice);
+    // 2. When multiple suppliers exist, probe live stock & live price for HTTP API suppliers
+    // so the cheapest IN-STOCK supplier is tried first and out-of-stock suppliers are skipped immediately.
+    if (candidates.length > 1) {
+      await Promise.allSettled(
+        candidates.map(async (candidate) => {
+          if (candidate.supplier.type === "TELEGRAM_BOT") return;
+          const adapter = getSupplierAdapter(candidate.supplier.type);
+          if (typeof adapter.fetchProductInfo !== "function") return;
+          try {
+            const infoPromise = adapter.fetchProductInfo(
+              {
+                baseUrl: candidate.supplier.baseUrl,
+                apiKey: candidate.supplier.apiKey,
+                apiSecret: candidate.supplier.apiSecret,
+              },
+              candidate.supplierProductCode
+            );
+            const info = await Promise.race([
+              infoPromise,
+              new Promise<null>((resolve) =>
+                setTimeout(() => resolve(null), 2500)
+              ),
+            ]);
+            if (info) {
+              candidate.liveInStock = Math.max(0, Number(info.inStock ?? 0));
+              if (typeof info.price === "number" && info.price > 0) {
+                candidate.supplierPrice = info.price;
+              }
+            }
+          } catch {
+            // Keep configured fallback price & unknown live stock on transient probe errors
+          }
+        })
+      );
+    }
+
+    // Rank candidates:
+    //   Bucket 0: confirmed liveInStock >= quantityNeeded (in-stock first)
+    //   Bucket 1: liveInStock === null (unprobed / Telegram / probe timeout)
+    //   Bucket 2: confirmed liveInStock < quantityNeeded (out of stock -> tried only as last resort)
+    // Within each bucket, sort strictly by supplierPrice ascending (cheapest first).
+    const getStockRank = (c: CandidateSupplier): number => {
+      if (c.liveInStock === null) return 1;
+      return c.liveInStock >= quantityNeeded ? 0 : 2;
+    };
+    candidates.sort((a, b) => {
+      const rankDiff = getStockRank(a) - getStockRank(b);
+      if (rankDiff !== 0) return rankDiff;
+      return a.supplierPrice - b.supplierPrice;
+    });
 
     let purchaseResult: any = null;
     let lastError: string | null = null;
 
-    // 3. Try candidates in order from cheapest to most expensive
+    // 3. Try candidates in ranked order (cheapest in-stock first, automatic failover if out of stock)
     for (const candidate of candidates) {
       const adapter = getSupplierAdapter(candidate.supplier.type);
 
@@ -324,6 +420,11 @@ export async function fulfillOrderViaUpstream(
           await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
         }
         try {
+          const itemCustomerNote = (item as any).customerNote || order.customerNote || undefined;
+          const resolvedCustomerEmail = extractInviteEmailFromNote(
+            itemCustomerNote,
+            order.customerEmail
+          );
           purchaseResult = await adapter.buyProduct(
             {
               baseUrl: candidate.supplier.baseUrl,
@@ -335,7 +436,8 @@ export async function fulfillOrderViaUpstream(
             `${order.orderCode}_${item.id.slice(-4)}_${attempt}`,
             {
               link: targetLink,
-              customerNote: (item as any).customerNote || order.customerNote || undefined,
+              customerNote: itemCustomerNote,
+              customerEmail: resolvedCustomerEmail,
               expectedPrice: candidate.supplierPrice,
               supplierPrice: candidate.supplierPrice,
             }
@@ -347,6 +449,15 @@ export async function fulfillOrderViaUpstream(
           }
 
           lastError = purchaseResult?.error || "Giao dịch không thành công";
+          // Fail over immediately if supplier explicitly reports out-of-stock
+          if (
+            typeof lastError === "string" &&
+            /(?:hết\s*hàng|out\s*of\s*stock|sold\s*out|không\s*đủ\s*(?:hàng|số\s*lượng|tồn)|product\s*not\s*found)/i.test(
+              lastError
+            )
+          ) {
+            break;
+          }
         } catch (err: any) {
           lastError = err?.message || "Lỗi kết nối máy chủ cấp phát";
         }
@@ -418,6 +529,12 @@ export async function fulfillOrderViaUpstream(
       lastUpstreamOrderId = purchaseResult.upstreamOrderId;
     }
 
+    const scannedBaseline = await baselineScanPromise;
+    if (scannedBaseline && capturedBaselineCount === null) {
+      capturedBaselineCount = scannedBaseline.count;
+      capturedBaselineSource = scannedBaseline.source;
+    }
+
     if (
       purchaseResult.deliveredKeys &&
       purchaseResult.deliveredKeys.length > 0
@@ -461,6 +578,12 @@ export async function fulfillOrderViaUpstream(
       upstreamStatus: UpstreamStatus.COMPLETED,
       upstreamOrderId: lastUpstreamOrderId,
       upstreamError: null,
+      ...(capturedBaselineCount !== null
+        ? {
+            buffStartCount: capturedBaselineCount,
+            buffBaselineSource: capturedBaselineSource,
+          }
+        : {}),
     },
   });
 

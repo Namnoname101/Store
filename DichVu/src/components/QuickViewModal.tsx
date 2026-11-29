@@ -21,20 +21,25 @@ import {
   Check,
   Ticket,
   ChevronDown,
-  HelpCircle,
+  Search,
 } from "lucide-react";
 import type { ProductCardProps } from "@/components/ProductCard";
-import { formatVND, getProductTypeInfo } from "@/lib/product-types";
+import { formatVND, getProductTypeInfo, getSmmUnitLabel, getSmmLinkMeta, isSmmServiceTitleOrSlug } from "@/lib/product-types";
 import { useCart } from "@/contexts/CartContext";
 import { resolveProductThumbnail } from "@/lib/catalog-grouping";
-
-interface ParsedUpgradeAccount {
-  line: string;
-  user: string;
-  pass: string;
-  twoFa: string;
-  isValid: boolean;
-}
+import AccountUpgradeInput from "@/components/AccountUpgradeInput";
+import {
+  isAccountUpgradeProduct,
+  validateUpgradeAccountsInput,
+} from "@/lib/account-upgrade";
+import { isSlotEmailInviteProduct } from "@/lib/slot-invite";
+import LocketUsernameVerifier from "@/components/LocketUsernameVerifier";
+import {
+  isLocketDnsProduct,
+  verifyLocketUsernameClient,
+  LOCKET_USERNAME_MARKER,
+  type LocketVerifiedProfile,
+} from "@/lib/locket-username";
 
 interface QuickViewModalProps {
   product: ProductCardProps["product"] | null;
@@ -55,12 +60,11 @@ export default function QuickViewModal({
 
   const isSMM =
     Boolean(product) &&
-    (product?.category?.slug === "dich-vu-mxh" ||
-      product?.title.toLowerCase().includes("tiktok") ||
-      product?.title.toLowerCase().includes("facebook") ||
-      product?.title.toLowerCase().includes("tim") ||
-      product?.title.toLowerCase().includes("like") ||
-      product?.title.toLowerCase().includes("follow"));
+    isSmmServiceTitleOrSlug({
+      categorySlug: product?.category?.slug,
+      title: product?.title,
+      slug: product?.slug,
+    });
 
   const isCodexProduct =
     Boolean(product) &&
@@ -74,32 +78,56 @@ export default function QuickViewModal({
       (product?.slug || "").toLowerCase().startsWith("cla-") ||
       (product?.title || "").toLowerCase().includes("claude"));
 
+  const slugLower = (product?.slug || "").toLowerCase();
+  const titleLower = (product?.title || "").toLowerCase();
+
+  const isVoiceCreditPack =
+    slugLower.includes("elevenlabs") ||
+    slugLower.includes("minimax") ||
+    titleLower.includes("elevenlabs") ||
+    titleLower.includes("minimax");
+
   const isApiKey =
     Boolean(product) &&
+    !isVoiceCreditPack &&
     (isCodexProduct ||
       isClaudeProduct ||
       product?.category?.slug === "ai-api" ||
       product?.category?.slug === "ai" ||
-      product?.title.toLowerCase().includes("api") ||
-      product?.title.toLowerCase().includes("credit") ||
-      product?.title.toLowerCase().includes("token") ||
-      product?.title.toLowerCase().includes("key"));
-
-  const slugLower = (product?.slug || "").toLowerCase();
-  const titleLower = (product?.title || "").toLowerCase();
+      titleLower.includes("api") ||
+      titleLower.includes("codex") ||
+      titleLower.includes("credit") ||
+      titleLower.includes("token") ||
+      titleLower.includes("key"));
 
   const isYoutubeProduct =
     Boolean(product) &&
+    !isSMM &&
     (slugLower.includes("youtube") || titleLower.includes("youtube"));
+
+  const isSlotEmailInvite =
+    Boolean(product) &&
+    !isSMM &&
+    !isYoutubeProduct &&
+    isSlotEmailInviteProduct({ slug: product?.slug, title: product?.title });
+
+  const isLocketDns =
+    Boolean(product) &&
+    !isSMM &&
+    !isYoutubeProduct &&
+    !isSlotEmailInvite &&
+    isLocketDnsProduct({ slug: product?.slug, title: product?.title });
 
   const isAccountUpgrade =
     Boolean(product) &&
-    !isYoutubeProduct &&
-    (slugLower.includes("up-gemini") || titleLower.includes("up pro"));
+    !isSlotEmailInvite &&
+    !isLocketDns &&
+    isAccountUpgradeProduct({ slug: product?.slug, title: product?.title });
 
   const isLinkRedeemSlot =
     Boolean(product) &&
     !isYoutubeProduct &&
+    !isSlotEmailInvite &&
     !isAccountUpgrade &&
     (slugLower.includes("gemini-pro-5tb-1-nam-slot") ||
       slugLower.includes("gemini-ai-plus-400gb") ||
@@ -111,6 +139,7 @@ export default function QuickViewModal({
   const isPremadeSlotAccount =
     Boolean(product) &&
     !isYoutubeProduct &&
+    !isSlotEmailInvite &&
     !isAccountUpgrade &&
     !isLinkRedeemSlot &&
     (slugLower.includes("slot-chatgpt-business") ||
@@ -127,16 +156,12 @@ export default function QuickViewModal({
 
   const hideExactStock = isSMM || isApiKey || isYoutubeProduct || isAccountUpgrade || (product?.stockCount ?? 0) >= 99999;
 
-  const unitLabel = product?.title.toLowerCase().includes("follow")
-    ? "follow"
-    : product?.title.toLowerCase().includes("tim")
-    ? "tim"
-    : product?.title.toLowerCase().includes("like")
-    ? "like"
-    : "lượt";
+  const unitLabel = getSmmUnitLabel(product?.title);
 
   const effectiveMin = Math.max(1, product?.minQuantity || (isSMM ? 50 : 1));
-  const effectiveMax = product?.maxQuantity
+  const effectiveMax = isSlotEmailInvite || isLocketDns
+    ? 1
+    : product?.maxQuantity
     ? Math.max(effectiveMin, product.maxQuantity)
     : isSMM
     ? 100000
@@ -148,12 +173,33 @@ export default function QuickViewModal({
   const [targetLink, setTargetLink] = useState<string>("");
   const [upgradeAccountsRaw, setUpgradeAccountsRaw] = useState<string>("");
   const [youtubeEmailInput, setYoutubeEmailInput] = useState<string>("");
+  const [locketUsernameInput, setLocketUsernameInput] = useState<string>("");
+  const [locketVerifiedProfile, setLocketVerifiedProfile] =
+    useState<LocketVerifiedProfile | null>(null);
+  const [isCheckingLocket, setIsCheckingLocket] = useState<boolean>(false);
+
+  const handleVerifyLocket = async () => {
+    setErrorMessage(null);
+    setIsCheckingLocket(true);
+    try {
+      const res = await verifyLocketUsernameClient(locketUsernameInput);
+      if (!res.ok || !res.profile) {
+        setLocketVerifiedProfile(null);
+        setErrorMessage(res.error || "Không tìm thấy tài khoản Locket này.");
+        return;
+      }
+      setLocketUsernameInput(res.profile.username);
+      setLocketVerifiedProfile(res.profile);
+      setQuantity(1);
+    } finally {
+      setIsCheckingLocket(false);
+    }
+  };
   const [codexMode, setCodexMode] = useState<"new" | "topup">("new");
   const [customerApiKey, setCustomerApiKey] = useState<string>("");
   const [customerKeyUsername, setCustomerKeyUsername] = useState<string>("");
   const [showKeyNameInput, setShowKeyNameInput] = useState<boolean>(false);
   const [showCouponInput, setShowCouponInput] = useState<boolean>(false);
-  const [showSafetyTip, setShowSafetyTip] = useState<boolean>(false);
 
   const [isVerifyingKey, setIsVerifyingKey] = useState<boolean>(false);
   const [verifiedKeyData, setVerifiedKeyData] = useState<{
@@ -176,21 +222,10 @@ export default function QuickViewModal({
       }));
   }, [youtubeEmailInput]);
 
-  const parsedUpgradeAccounts = React.useMemo<ParsedUpgradeAccount[]>(() => {
-    if (!upgradeAccountsRaw.trim()) return [];
-    const lines = upgradeAccountsRaw
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-    return lines.map((line) => {
-      const parts = line.split("|").map((p) => p.trim());
-      const user = parts[0] || "";
-      const pass = parts[1] || "";
-      const twoFa = parts.slice(2).join(" | ");
-      const isValid = Boolean(user && pass);
-      return { line, user, pass, twoFa, isValid };
-    });
-  }, [upgradeAccountsRaw]);
+  const upgradeValidation = React.useMemo(
+    () => (isAccountUpgrade ? validateUpgradeAccountsInput(upgradeAccountsRaw, quantity) : null),
+    [isAccountUpgrade, upgradeAccountsRaw, quantity]
+  );
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -233,6 +268,9 @@ export default function QuickViewModal({
       setTargetLink("");
       setUpgradeAccountsRaw("");
       setYoutubeEmailInput("");
+      setLocketUsernameInput("");
+      setLocketVerifiedProfile(null);
+      setIsCheckingLocket(false);
       setCodexMode("new");
       setCustomerApiKey("");
       setCustomerKeyUsername("");
@@ -240,7 +278,6 @@ export default function QuickViewModal({
       setVerifiedKeyData(null);
       setKeyVerifyError(null);
       setShowCouponInput(false);
-      setShowSafetyTip(false);
       setErrorMessage(null);
       setAppliedCoupon(null);
       setCouponCode("");
@@ -295,37 +332,16 @@ export default function QuickViewModal({
     ? Math.max(1000, totalPrice - appliedCoupon.discountAmount)
     : totalPrice;
 
-  const isTikTok =
-    product.title.toLowerCase().includes("tiktok") ||
-    product.category?.slug?.toLowerCase() === "tiktok";
-  const isFacebook =
-    product.title.toLowerCase().includes("facebook") ||
-    product.category?.slug?.toLowerCase() === "facebook";
-  const isFollower =
-    product.title.toLowerCase().includes("follow") ||
-    product.title.toLowerCase().includes("kênh") ||
-    product.title.toLowerCase().includes("trang") ||
-    product.title.toLowerCase().includes("page");
-
-  const targetLinkLabel = isTikTok
-    ? isFollower
-      ? "Link kênh TikTok nhận Follow"
-      : "Link video TikTok nhận Tim / View"
-    : isFacebook
-    ? isFollower
-      ? "Link Facebook nhận Follow"
-      : "Link bài viết Facebook nhận Like"
-    : "Đường link cần tăng tương tác";
-
-  const targetLinkPlaceholder = isTikTok
-    ? isFollower
-      ? "https://www.tiktok.com/@username"
-      : "https://www.tiktok.com/@username/video/..."
-    : isFacebook
-    ? isFollower
-      ? "https://www.facebook.com/username"
-      : "https://www.facebook.com/username/posts/..."
-    : "https://...";
+  const {
+    isTikTok,
+    isFacebook,
+    isInstagram,
+    isTelegram,
+    isYoutube: isSmmYoutube,
+    isShopee,
+    label: targetLinkLabel,
+    placeholder: targetLinkPlaceholder,
+  } = getSmmLinkMeta(product.title, product.category?.slug);
 
   const validateTargetLink = (link: string): string | null => {
     const trimmed = link.trim();
@@ -344,6 +360,18 @@ export default function QuickViewModal({
       !lower.includes("fb.com")
     ) {
       return "Vui lòng dán đúng link Facebook.";
+    }
+    if (isInstagram && !lower.includes("instagram.com")) {
+      return "Vui lòng dán đúng link Instagram.";
+    }
+    if (isTelegram && !lower.includes("t.me") && !lower.includes("telegram.me")) {
+      return "Vui lòng dán đúng link Telegram (https://t.me/...).";
+    }
+    if (isSmmYoutube && !lower.includes("youtube.com") && !lower.includes("youtu.be")) {
+      return "Vui lòng dán đúng link video YouTube.";
+    }
+    if (isShopee && !lower.includes("shopee.vn") && !lower.includes("shope.ee") && !lower.includes("shp.ee")) {
+      return "Vui lòng dán đúng link Shop hoặc Shopee Live.";
     }
     return null;
   };
@@ -452,28 +480,35 @@ export default function QuickViewModal({
       return;
     }
 
-    if (isYoutubeProduct) {
+    if (isYoutubeProduct || isSlotEmailInvite) {
       if (parsedYoutubeEmails.length === 0) {
-        setErrorMessage("Vui lòng nhập Gmail nhận lời mời YouTube Family.");
+        setErrorMessage(
+          isYoutubeProduct
+            ? "Vui lòng nhập Gmail nhận lời mời YouTube Family."
+            : "Vui lòng nhập Email nhận lời mời nâng cấp Slot."
+        );
         return;
       }
       const invalid = parsedYoutubeEmails.find((a) => !a.isValid);
       if (invalid) {
-        setErrorMessage(`"${invalid.email}" chưa đúng định dạng Gmail.`);
+        setErrorMessage(`"${invalid.email}" chưa đúng định dạng Email.`);
         return;
       }
-      if (parsedYoutubeEmails.length !== quantity) {
+      if (isYoutubeProduct && parsedYoutubeEmails.length !== quantity) {
         setErrorMessage(`Bạn chọn số lượng ${quantity} nhưng nhập ${parsedYoutubeEmails.length} Gmail.`);
         return;
       }
-    } else if (isAccountUpgrade) {
-      if (parsedUpgradeAccounts.length === 0) {
-        setErrorMessage("Vui lòng nhập tài khoản cần nâng cấp (Gmail|MậtKhẩu|2FA).");
+    } else if (isLocketDns) {
+      if (!locketVerifiedProfile) {
+        await handleVerifyLocket();
         return;
       }
-      const invalid = parsedUpgradeAccounts.find((a: ParsedUpgradeAccount) => !a.isValid);
-      if (invalid) {
-        setErrorMessage(`Dòng "${invalid.line}" thiếu mật khẩu (ngăn cách bằng dấu |).`);
+    } else if (isAccountUpgrade) {
+      if (!upgradeValidation?.valid) {
+        setErrorMessage(
+          upgradeValidation?.errorMessage ||
+            "Vui lòng nhập đầy đủ Gmail, Mật khẩu và Mã 2FA bắt buộc."
+        );
         return;
       }
     }
@@ -533,6 +568,13 @@ export default function QuickViewModal({
         : isCodexProduct && codexMode === "topup" && customerApiKey.trim()
         ? customerApiKey.trim()
         : undefined,
+      customerNote: isSlotEmailInvite && parsedYoutubeEmails[0]
+        ? `SLOT_EMAIL_INVITE\n${parsedYoutubeEmails[0].email}`
+        : isLocketDns && locketVerifiedProfile
+        ? `${LOCKET_USERNAME_MARKER}\n${locketVerifiedProfile.username}`
+        : isAccountUpgrade
+        ? upgradeValidation?.formattedNote
+        : undefined,
     });
 
     onClose();
@@ -547,28 +589,35 @@ export default function QuickViewModal({
 
     setErrorMessage(null);
 
-    if (isYoutubeProduct) {
+    if (isYoutubeProduct || isSlotEmailInvite) {
       if (parsedYoutubeEmails.length === 0) {
-        setErrorMessage("Vui lòng nhập Gmail nhận lời mời YouTube Family.");
+        setErrorMessage(
+          isYoutubeProduct
+            ? "Vui lòng nhập Gmail nhận lời mời YouTube Family."
+            : "Vui lòng nhập Email nhận lời mời nâng cấp Slot."
+        );
         return;
       }
       const invalid = parsedYoutubeEmails.find((a) => !a.isValid);
       if (invalid) {
-        setErrorMessage(`"${invalid.email}" chưa đúng định dạng Gmail.`);
+        setErrorMessage(`"${invalid.email}" chưa đúng định dạng Email.`);
         return;
       }
-      if (parsedYoutubeEmails.length !== quantity) {
+      if (isYoutubeProduct && parsedYoutubeEmails.length !== quantity) {
         setErrorMessage(`Bạn chọn số lượng ${quantity} nhưng nhập ${parsedYoutubeEmails.length} Gmail.`);
         return;
       }
-    } else if (isAccountUpgrade) {
-      if (parsedUpgradeAccounts.length === 0) {
-        setErrorMessage("Vui lòng nhập tài khoản cần nâng cấp (Gmail|MậtKhẩu|2FA).");
+    } else if (isLocketDns) {
+      if (!locketVerifiedProfile) {
+        await handleVerifyLocket();
         return;
       }
-      const invalid = parsedUpgradeAccounts.find((a: ParsedUpgradeAccount) => !a.isValid);
-      if (invalid) {
-        setErrorMessage(`Dòng "${invalid.line}" thiếu mật khẩu (ngăn cách bằng dấu |).`);
+    } else if (isAccountUpgrade) {
+      if (!upgradeValidation?.valid) {
+        setErrorMessage(
+          upgradeValidation?.errorMessage ||
+            "Vui lòng nhập đầy đủ Gmail, Mật khẩu và Mã 2FA bắt buộc."
+        );
         return;
       }
     }
@@ -612,11 +661,12 @@ export default function QuickViewModal({
     try {
       const finalCustomerNote = isYoutubeProduct
         ? `YOUTUBE_FAMILY_INVITE\n` + parsedYoutubeEmails.map((e) => e.email).join("\n")
+        : isSlotEmailInvite && parsedYoutubeEmails[0]
+        ? `SLOT_EMAIL_INVITE\n${parsedYoutubeEmails[0].email}`
+        : isLocketDns && locketVerifiedProfile
+        ? `${LOCKET_USERNAME_MARKER}\n${locketVerifiedProfile.username}`
         : isAccountUpgrade
-        ? `UPGRADE_ACCOUNT\n` +
-          parsedUpgradeAccounts
-            .map((a: ParsedUpgradeAccount) => (a.twoFa ? `${a.user}|${a.pass}|${a.twoFa}` : `${a.user}|${a.pass}`))
-            .join("\n")
+        ? upgradeValidation?.formattedNote
         : isSMM
         ? targetLink.trim()
         : isCodexProduct
@@ -631,7 +681,7 @@ export default function QuickViewModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          customerEmail: isYoutubeProduct && parsedYoutubeEmails.length > 0 ? parsedYoutubeEmails[0].email : null,
+          customerEmail: (isYoutubeProduct || isSlotEmailInvite) && parsedYoutubeEmails.length > 0 ? parsedYoutubeEmails[0].email : null,
           customerNote: finalCustomerNote,
           couponCode: isAccountUpgrade ? undefined : appliedCoupon?.code || undefined,
           items: [
@@ -757,7 +807,7 @@ export default function QuickViewModal({
                   <span className="text-xs text-muted-foreground">/ 1 {unitLabel}</span>
                 )}
                 {product.originalPrice && product.originalPrice > product.price && (
-                  <span className="text-xs text-muted-foreground line-through font-mono">
+                  <span className="text-xs text-muted-foreground line-through font-mono whitespace-nowrap">
                     {formatVND(product.originalPrice)}
                   </span>
                 )}
@@ -827,7 +877,12 @@ export default function QuickViewModal({
                       key={chip}
                       type="button"
                       disabled={isLoading}
-                      onClick={() => setQuantity((prev) => (prev || 0) + chip)}
+                      onClick={() =>
+                        setQuantity((prev) => {
+                          const next = (prev || 0) + chip;
+                          return effectiveMax && next > effectiveMax ? effectiveMax : next;
+                        })
+                      }
                       className="rounded-lg border border-border bg-secondary/40 px-2.5 py-1 text-xs font-medium text-foreground hover:border-primary hover:text-primary transition-colors"
                     >
                       +{chip.toLocaleString("vi-VN")}
@@ -866,40 +921,68 @@ export default function QuickViewModal({
               </div>
             ) : null}
 
-            {/* YouTube Family Invite Email Box */}
-            {isYoutubeProduct && (
+            {/* YouTube Family & Official Slot Email Invite Box */}
+            {(isYoutubeProduct || isSlotEmailInvite) && (
               <div className="space-y-2 rounded-xl border border-border bg-secondary/30 p-3">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                    <Play className="h-3.5 w-3.5 text-red-500 fill-current" />
-                    <span>Gmail nhận lời mời YouTube</span>
+                    {isYoutubeProduct ? (
+                      <Play className="h-3.5 w-3.5 text-red-500 fill-current" />
+                    ) : (
+                      <Globe className="h-3.5 w-3.5 text-primary" />
+                    )}
+                    <span>
+                      {isYoutubeProduct
+                        ? "Gmail nhận lời mời YouTube"
+                        : "Email nhận nâng cấp Slot chính chủ"}
+                    </span>
                   </label>
                   <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
                     Không cần mật khẩu
                   </span>
                 </div>
-                <textarea
-                  rows={Math.min(3, Math.max(2, parsedYoutubeEmails.length || 1))}
-                  required
-                  value={youtubeEmailInput}
-                  disabled={isLoading}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setYoutubeEmailInput(val);
-                    if (errorMessage) setErrorMessage(null);
-                    const lines = val
-                      .split("\n")
-                      .map((l) => l.trim())
-                      .filter(Boolean);
-                    if (lines.length > 0) {
-                      setQuantity(lines.length);
-                    }
-                  }}
-                  placeholder="Nhập địa chỉ @gmail.com của bạn..."
-                  className="w-full rounded-xl border border-border bg-background py-2 px-3 text-xs sm:text-sm font-mono text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
-                />
+                {isSlotEmailInvite ? (
+                  <input
+                    type="email"
+                    required
+                    value={youtubeEmailInput}
+                    disabled={isLoading}
+                    onChange={(e) => {
+                      setYoutubeEmailInput(e.target.value);
+                      setQuantity(1);
+                      if (errorMessage) setErrorMessage(null);
+                    }}
+                    placeholder="Nhập Email / Gmail tài khoản cần nâng cấp..."
+                    className="w-full rounded-xl border border-border bg-background py-2 px-3 text-xs sm:text-sm font-mono text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+                  />
+                ) : (
+                  <textarea
+                    rows={Math.min(3, Math.max(2, parsedYoutubeEmails.length || 1))}
+                    required
+                    value={youtubeEmailInput}
+                    disabled={isLoading}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setYoutubeEmailInput(val);
+                      if (errorMessage) setErrorMessage(null);
+                      const lines = val
+                        .split("\n")
+                        .map((l) => l.trim())
+                        .filter(Boolean);
+                      if (lines.length > 0) {
+                        setQuantity(lines.length);
+                      }
+                    }}
+                    placeholder="Nhập địa chỉ @gmail.com của bạn..."
+                    className="w-full rounded-xl border border-border bg-background py-2 px-3 text-xs sm:text-sm font-mono text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+                  />
+                )}
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>Shop gửi thư mời Family vào Gmail này</span>
+                  <span>
+                    {isYoutubeProduct
+                      ? "Shop gửi thư mời Family vào Gmail này"
+                      : "Hệ thống gửi lời mời Add Slot vào Email này"}
+                  </span>
                   {currentUser?.email && (
                     <button
                       type="button"
@@ -914,6 +997,29 @@ export default function QuickViewModal({
                   )}
                 </div>
               </div>
+            )}
+
+            {/* Locket Gold iOS DNS Username Verifier (2-Step Flow) */}
+            {isLocketDns && (
+              <LocketUsernameVerifier
+                compact
+                usernameInput={locketUsernameInput}
+                onUsernameInputChange={(val) => {
+                  setLocketUsernameInput(val);
+                  setLocketVerifiedProfile(null);
+                  setQuantity(1);
+                  if (errorMessage) setErrorMessage(null);
+                }}
+                verifiedProfile={locketVerifiedProfile}
+                onResetProfile={() => {
+                  setLocketVerifiedProfile(null);
+                  setLocketUsernameInput("");
+                  if (errorMessage) setErrorMessage(null);
+                }}
+                onTriggerCheck={handleVerifyLocket}
+                isChecking={isCheckingLocket}
+                disabled={isLoading}
+              />
             )}
 
             {/* Link Redeem / Auto Slot Activation Notice */}
@@ -964,55 +1070,18 @@ export default function QuickViewModal({
               </div>
             )}
 
-            {/* Account Upgrade Inputs */}
+            {/* Account Upgrade Inputs (Mandatory 2FA) */}
             {isAccountUpgrade && (
-              <div className="space-y-2 rounded-xl border border-border bg-secondary/30 p-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-foreground">
-                    Tài khoản Google cần nâng cấp 5TB
-                  </label>
-                  {parsedUpgradeAccounts.length > 0 && (
-                    <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                      <Check className="h-3 w-3" />
-                      {parsedUpgradeAccounts.filter((a) => a.isValid).length} tài khoản
-                    </span>
-                  )}
-                </div>
-                <textarea
-                  rows={Math.min(4, Math.max(2, parsedUpgradeAccounts.length || 2))}
-                  required
-                  value={upgradeAccountsRaw}
-                  disabled={isLoading}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setUpgradeAccountsRaw(val);
-                    if (errorMessage) setErrorMessage(null);
-                    const lines = val
-                      .split("\n")
-                      .map((l) => l.trim())
-                      .filter(Boolean);
-                    setQuantity(Math.max(1, lines.length));
-                  }}
-                  placeholder="email@gmail.com|MatKhau|Ma2FA"
-                  className="w-full rounded-xl border border-border bg-background py-2 px-3 text-xs font-mono text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
-                />
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>Cú pháp: <code className="font-mono text-foreground">Gmail|MậtKhẩu|2FA</code></span>
-                  <button
-                    type="button"
-                    onClick={() => setShowSafetyTip(!showSafetyTip)}
-                    className="text-primary hover:underline font-medium inline-flex items-center gap-1"
-                  >
-                    <HelpCircle className="h-3 w-3" />
-                    <span>Mẹo dùng Gmail phụ</span>
-                  </button>
-                </div>
-                {showSafetyTip && (
-                  <p className="rounded-lg bg-primary/5 border border-primary/20 p-2 text-xs text-muted-foreground leading-relaxed">
-                    Bạn có thể đưa <strong>Gmail phụ</strong> để shop nâng 5TB, sau đó tự tạo nhóm Family và mời Gmail chính vào dùng chung hoàn toàn bảo mật.
-                  </p>
-                )}
-              </div>
+              <AccountUpgradeInput
+                compact
+                value={upgradeAccountsRaw}
+                disabled={isLoading}
+                onChange={(nextRaw, nextQty) => {
+                  setUpgradeAccountsRaw(nextRaw);
+                  setQuantity(Math.max(1, nextQty));
+                  if (errorMessage) setErrorMessage(null);
+                }}
+              />
             )}
 
             {/* Target Link for SMM */}
@@ -1214,35 +1283,67 @@ export default function QuickViewModal({
 
             {/* Submit CTAs */}
             {canPurchase ? (
-              <div className="flex gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={handleAddToCart}
-                  disabled={isLoading}
-                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-border bg-secondary/70 hover:bg-secondary text-foreground px-4 text-xs sm:text-sm font-semibold transition-all"
-                >
-                  <ShoppingBag className="h-4 w-4" />
-                  <span>Thêm giỏ</span>
-                </button>
+              isLocketDns && !locketVerifiedProfile ? (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={handleVerifyLocket}
+                    disabled={isLoading || isCheckingLocket}
+                    className="w-full flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 py-2.5 px-4 text-xs sm:text-sm font-extrabold shadow-sm disabled:opacity-60 transition-all cursor-pointer"
+                  >
+                    {isCheckingLocket ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Đang kiểm tra tài khoản Locket...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Search className="h-4 w-4" />
+                        <span>Kiểm tra tài khoản để mua</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleAddToCart}
+                    disabled={isLoading}
+                    className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-border bg-secondary/70 hover:bg-secondary text-foreground px-4 text-xs sm:text-sm font-semibold transition-all cursor-pointer"
+                  >
+                    <ShoppingBag className="h-4 w-4" />
+                    <span>Thêm giỏ</span>
+                  </button>
 
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="flex-1 flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 py-2.5 px-4 text-xs sm:text-sm font-bold shadow-sm disabled:opacity-60 transition-all"
-                >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Đang tạo mã QR...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Zap className="h-4 w-4 fill-current" />
-                      <span>Mua ngay • {formatVND(netTotal)}</span>
-                    </>
-                  )}
-                </button>
-              </div>
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className={`flex-1 flex min-h-[46px] items-center justify-center gap-2 rounded-xl py-2.5 px-4 text-xs sm:text-sm font-bold shadow-sm disabled:opacity-60 transition-all cursor-pointer ${
+                      isLocketDns
+                        ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+                        : "bg-primary text-primary-foreground hover:bg-primary/90"
+                    }`}
+                  >
+                    {isLoading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Đang tạo mã QR...</span>
+                      </>
+                    ) : isLocketDns ? (
+                      <>
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>Đúng nick này • Mua ngay {formatVND(netTotal)}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="h-4 w-4 fill-current" />
+                        <span>Mua ngay • {formatVND(netTotal)}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )
             ) : (
               <button
                 type="button"

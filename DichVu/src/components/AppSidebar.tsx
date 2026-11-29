@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useRouter, usePathname } from "next/navigation";
 import { useSidebar } from "@/contexts/SidebarContext";
 import {
@@ -24,39 +23,8 @@ import {
   Terminal,
   Activity,
   Database,
+  Share2,
 } from "lucide-react";
-import BrandLogo from "@/components/BrandLogo";
-
-const BUFF_SIDEBAR_GROUPS = [
-  {
-    key: "tiktok" as const,
-    label: "TikTok Buff",
-    brandKey: "tiktok",
-    iconClass: "w-[18px] h-[18px] text-[#00f2fe] shrink-0",
-    items: [
-      { label: "Tất cả gói TikTok", href: "/brand/tiktok" },
-      { label: "Tăng Tim / Like Video", href: "/products/tang-tim-tiktok-1000" },
-      { label: "Tăng Follower Kênh VN", href: "/products/tang-follow-tiktok-1000" },
-      { label: "Tăng View Video (Không tụt)", href: "/products/tang-view-tiktok-1000" },
-      { label: "Tăng Lưu / Yêu Thích Video", href: "/products/tang-yeu-thich-tiktok-1000" },
-      { label: "Tăng Chia Sẻ (Share) Video", href: "/products/tang-chia-se-tiktok-1000" },
-    ],
-  },
-  {
-    key: "facebook" as const,
-    label: "Facebook Buff",
-    brandKey: "facebook",
-    iconClass: "w-[18px] h-[18px] shrink-0",
-    items: [
-      { label: "Tất cả gói Facebook", href: "/brand/facebook" },
-      { label: "Tăng Like Bài Viết VN", href: "/products/tang-like-facebook-1000" },
-      { label: "Tăng Follower Profile/Page", href: "/products/tang-follow-facebook-1000" },
-      { label: "Tăng Like + Follow Fanpage", href: "/products/tang-like-page-facebook-1000" },
-      { label: "Tăng View Video / Reels", href: "/products/tang-view-facebook-1000" },
-      { label: "Tăng Thành Viên Group", href: "/products/tang-member-group-facebook-1000" },
-    ],
-  },
-];
 
 interface UserProfile {
   id: string;
@@ -72,13 +40,13 @@ export default function AppSidebar() {
   const [openTrees, setOpenTrees] = useState<{
     chatgpt: boolean;
     claude: boolean;
-    tiktok: boolean;
-    facebook: boolean;
+    quota: boolean;
+    devGuides: boolean;
   }>({
     chatgpt: true,
     claude: true,
-    tiktok: true,
-    facebook: true,
+    quota: false,
+    devGuides: false,
   });
   const pathname = usePathname();
   const router = useRouter();
@@ -108,7 +76,7 @@ export default function AppSidebar() {
     return null;
   }
 
-  const toggleTree = (key: "chatgpt" | "claude" | "tiktok" | "facebook") => {
+  const toggleTree = (key: "chatgpt" | "claude" | "quota" | "devGuides") => {
     setOpenTrees((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
@@ -307,10 +275,10 @@ export default function AppSidebar() {
 
       {/* 3. Scrollable Navigation Menu */}
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4 text-xs scrollbar-thin scrollbar-thumb-white/10">
-        {/* Section: General Management & Useful Guides */}
+        {/* Section 1: Primary Storefront & Core Flows */}
         <div>
           <div className="px-2 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-            Quản lý chung
+            Khám phá &amp; Mua sắm
           </div>
           <div className="space-y-0.5">
             {/* 1. Tất cả sản phẩm */}
@@ -320,7 +288,7 @@ export default function AppSidebar() {
               className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg font-medium transition-colors ${
                 pathname === "/"
                   ? "bg-blue-600/15 text-blue-400 border border-blue-500/20"
-                  : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
+                  : "text-zinc-300 hover:text-white hover:bg-white/[0.06]"
               }`}
             >
               <div className="flex items-center gap-2.5">
@@ -332,7 +300,26 @@ export default function AppSidebar() {
               </span>
             </Link>
 
-            {/* 2. Kiếm tiền CTV (0đ Vốn) */}
+            {/* 2. Trung tâm Buff MXH */}
+            <Link
+              href="/buff"
+              onClick={() => handleNavClick("/buff")}
+              className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg font-medium transition-colors ${
+                pathname === "/buff"
+                  ? "bg-pink-600/20 text-pink-300 border border-pink-500/30"
+                  : "text-zinc-200 bg-white/[0.03] hover:text-white hover:bg-white/[0.08]"
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <Share2 className="w-4 h-4 text-pink-400 shrink-0" />
+                <span>Trung tâm Buff MXH</span>
+              </div>
+              <span className="text-[10px] bg-pink-500/20 text-pink-300 border border-pink-500/30 px-1.5 py-0.5 rounded-md font-bold">
+                6 Kênh
+              </span>
+            </Link>
+
+            {/* 3. Kiếm tiền CTV (0đ Vốn) */}
             <Link
               href={user?.isAffiliate ? "/dashboard/affiliate" : "/ctv"}
               onClick={() => handleNavClick(user?.isAffiliate ? "/dashboard/affiliate" : "/ctv")}
@@ -350,75 +337,31 @@ export default function AppSidebar() {
                 0đ Vốn
               </span>
             </Link>
+          </div>
+        </div>
 
-            {/* 3. Master Prompt AI */}
+        {/* Section 2: Dedicated Free Tools */}
+        <div>
+          <div className="px-2 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400/90">
+            Công cụ miễn phí
+          </div>
+          <div className="space-y-0.5">
             <Link
               href="/tools/prompt-master"
               onClick={() => handleNavClick("/tools/prompt-master")}
-              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition-colors ${
+              className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-colors ${
                 pathname === "/tools/prompt-master"
-                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
-                  : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
+                  ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-medium"
+                  : "text-zinc-300 hover:text-white hover:bg-white/[0.06]"
               }`}
             >
-              <Sparkles className={`w-4 h-4 ${pathname === "/tools/prompt-master" ? "text-blue-400" : "text-zinc-400"}`} />
-              <span>Prompt AI Master</span>
-            </Link>
-
-            {/* 4. Cấu hình API Claude */}
-            <Link
-              href="/huong-dan/api-claude"
-              onClick={() => handleNavClick("/huong-dan/api-claude")}
-              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition-colors ${
-                pathname === "/huong-dan/api-claude"
-                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
-                  : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
-              }`}
-            >
-              <BookOpen className={`w-4 h-4 ${pathname === "/huong-dan/api-claude" ? "text-blue-400" : "text-zinc-400"}`} />
-              <span>Cấu Hình API Claude</span>
-            </Link>
-
-            {/* 5. Kích hoạt App ChatGPT */}
-            <Link
-              href="/huong-dan/codex"
-              onClick={() => handleNavClick("/huong-dan/codex")}
-              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition-colors ${
-                pathname === "/huong-dan/codex"
-                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
-                  : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
-              }`}
-            >
-              <Terminal className={`w-4 h-4 ${pathname === "/huong-dan/codex" ? "text-blue-400" : "text-zinc-400"}`} />
-              <span>Kích Hoạt App ChatGPT</span>
-            </Link>
-
-            {/* 6. Kiểm tra dung lượng Claude / Cursor */}
-            <Link
-              href="/check-usage"
-              onClick={() => handleNavClick("/check-usage")}
-              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition-colors ${
-                pathname === "/check-usage"
-                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
-                  : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
-              }`}
-            >
-              <Activity className={`w-4 h-4 ${pathname === "/check-usage" ? "text-blue-400" : "text-zinc-400"}`} />
-              <span>Check Quota Claude / Cursor</span>
-            </Link>
-
-            {/* 7. Check Quota Codex */}
-            <Link
-              href="/developer/usage"
-              onClick={() => handleNavClick("/developer/usage")}
-              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition-colors ${
-                pathname === "/developer/usage"
-                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
-                  : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
-              }`}
-            >
-              <Database className={`w-4 h-4 ${pathname === "/developer/usage" ? "text-blue-400" : "text-zinc-400"}`} />
-              <span>Check Quota Codex</span>
+              <div className="flex items-center gap-2.5">
+                <Sparkles className={`w-4 h-4 ${pathname === "/tools/prompt-master" ? "text-emerald-400" : "text-emerald-400/80"}`} />
+                <span>Prompt AI Master</span>
+              </div>
+              <span className="text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded-md font-bold">
+                Free
+              </span>
             </Link>
           </div>
         </div>
@@ -553,13 +496,105 @@ export default function AppSidebar() {
               </div>
               <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
             </Link>
+
+            {/* DeepSeek API Link */}
+            <Link
+              href="/brand/deepseek"
+              onClick={() => handleNavClick("/brand/deepseek")}
+              className={`flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors ${
+                pathname === "/brand/deepseek"
+                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
+                  : "text-zinc-300 hover:text-white hover:bg-white/[0.06]"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="shrink-0">
+                  <path
+                    d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 011.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306 0 01.415-.287.302.302 0 01.2.288.306.306 0 01-.31.307.303.303 0 01-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 01-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 01.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 01-.254-.078c-.11-.054-.2-.19-.114-.358.028-.054.16-.186.192-.21.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z"
+                    fill="#4D6BFE"
+                  />
+                </svg>
+                <span className="text-xs font-medium">API DeepSeek V4</span>
+              </div>
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
+            </Link>
+
+            {/* ElevenLabs AI Link */}
+            <Link
+              href="/brand/elevenlabs"
+              onClick={() => handleNavClick("/brand/elevenlabs")}
+              className={`flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors ${
+                pathname === "/brand/elevenlabs"
+                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
+                  : "text-zinc-300 hover:text-white hover:bg-white/[0.06]"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="shrink-0">
+                  <rect width="24" height="24" rx="5" fill="#18122B" />
+                  <path
+                    d="M4.6035 0v24h4.9317V0zm9.8613 0v24h4.9317V0z"
+                    fill="#A78BFA"
+                    transform="translate(4.5, 4.5) scale(0.625)"
+                  />
+                </svg>
+                <span className="text-xs font-medium">ElevenLabs Voice AI</span>
+              </div>
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
+            </Link>
+
+            {/* MiniMax AI Link */}
+            <Link
+              href="/brand/minimax"
+              onClick={() => handleNavClick("/brand/minimax")}
+              className={`flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors ${
+                pathname === "/brand/minimax"
+                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
+                  : "text-zinc-300 hover:text-white hover:bg-white/[0.06]"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="shrink-0">
+                  <path
+                    d="M11.43 3.92a.86.86 0 1 0-1.718 0v14.236a1.999 1.999 0 0 1-3.997 0V9.022a.86.86 0 1 0-1.718 0v3.87a1.999 1.999 0 0 1-3.997 0V11.49a.57.57 0 0 1 1.139 0v1.404a.86.86 0 0 0 1.719 0V9.022a1.999 1.999 0 0 1 3.997 0v9.134a.86.86 0 0 0 1.719 0V3.92a1.998 1.998 0 1 1 3.996 0v11.788a.57.57 0 1 1-1.139 0zm10.572 3.105a2 2 0 0 0-1.999 1.997v7.63a.86.86 0 0 1-1.718 0V3.923a1.999 1.999 0 0 0-3.997 0v16.16a.86.86 0 0 1-1.719 0V18.08a.57.57 0 1 0-1.138 0v2a1.998 1.998 0 0 0 3.996 0V3.92a.86.86 0 0 1 1.719 0v12.73a1.999 1.999 0 0 0 3.996 0V9.023a.86.86 0 1 1 1.72 0v6.686a.57.57 0 0 0 1.138 0V9.022a2 2 0 0 0-1.998-1.997"
+                    fill="#F43F5E"
+                  />
+                </svg>
+                <span className="text-xs font-medium">MiniMax Speech AI</span>
+              </div>
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
+            </Link>
+
+            {/* Higgsfield AI Link */}
+            <Link
+              href="/brand/higgsfield"
+              onClick={() => handleNavClick("/brand/higgsfield")}
+              className={`flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors ${
+                pathname === "/brand/higgsfield"
+                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
+                  : "text-zinc-300 hover:text-white hover:bg-white/[0.06]"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" className="shrink-0">
+                  <rect width="20" height="20" rx="4.5" fill="#141C04" />
+                  <path
+                    d="M18.3498 9.83713L18.3339 9.65759C18.1831 7.93447 17.0963 4.69261 14.0816 4.69261C11.8445 4.69261 10.1545 6.97097 8.66311 8.97967C7.47302 10.5883 6.4419 11.9683 5.3073 11.9683C5.00574 11.9357 4.61708 11.7805 4.3792 11.4294C4.16497 11.1108 4.10948 10.7026 4.22046 10.2126C4.39489 9.43684 5.39463 8.7182 6.44963 7.95063C7.02864 7.54238 7.6238 7.10955 8.03634 6.69311C9.22643 5.5091 9.82932 4.65164 9.82932 3.2717C9.82932 1.89176 9.09157 1.20565 8.47276 0.911636C7.23514 0.323844 5.41851 0.666781 4.26026 1.69583C4.08583 1.85922 3.91117 2.01418 3.75243 2.16119C2.58622 3.23097 1.80094 3.95781 0 3.40232V5.63972C2.38791 6.72588 4.39512 4.65164 5.15675 3.69633C5.74372 3.06758 6.36253 2.70006 6.82283 2.70006H6.84671C7.05298 2.70825 7.22741 2.78995 7.35454 2.93696C7.56081 3.18204 7.64018 3.46786 7.60038 3.78622C7.51305 4.45594 6.83875 5.23967 5.60113 6.09713C4.14928 7.10159 1.7218 8.78374 1.53122 10.8987C1.3884 12.4177 2.15003 13.9365 3.34012 14.5243C6.11669 15.8798 7.80665 13.5444 9.5994 11.0783C10.9719 9.1756 12.273 7.37103 14.0818 7.37103C15.7081 7.37103 16.311 8.75916 16.311 9.63301V9.80459L16.1523 9.83713C12.2095 10.5558 10.0595 14.3611 10.0595 16.1167C10.0595 17.8724 11.5034 19.375 13.2804 19.375C15.359 19.375 17.9293 17.5458 18.3419 12.4013L18.3578 12.2136H20V9.83737H18.3498V9.83713ZM16.1998 12.4746C15.8826 15.5531 14.3513 16.9904 13.4232 16.9904C13.0027 16.9904 12.4158 16.631 12.4158 15.9615C12.4158 15.2104 13.5026 12.932 15.946 12.2543L16.2316 12.1808L16.1998 12.4748V12.4746Z"
+                    fill="#D2F801"
+                    transform="translate(2.5, 2.5) scale(0.75)"
+                  />
+                </svg>
+                <span className="text-xs font-medium">Higgsfield Video AI</span>
+              </div>
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
+            </Link>
           </div>
         </div>
 
         {/* Section: Apps & Tools */}
         <div>
           <div className="px-2 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-            Ứng dụng &amp; Công cụ
+            Ứng dụng Bản quyền
           </div>
           <div className="space-y-0.5">
             <Link
@@ -640,14 +675,13 @@ export default function AppSidebar() {
                   : "text-zinc-300 hover:text-white hover:bg-white/[0.06]"
               }`}
             >
-              <div className="w-5 h-5 relative rounded-[5px] overflow-hidden shrink-0 shadow-xs">
-                <Image
-                  src="/images/raw_logos/meitu.png"
-                  alt="Meitu VIP"
-                  fill
-                  className="object-cover"
-                />
-              </div>
+              <img
+                src="/images/raw_logos/meitu.png"
+                alt="Meitu VIP"
+                width={20}
+                height={20}
+                className="w-5 h-5 rounded-[5px] object-cover shrink-0 shadow-xs"
+              />
               <span className="font-medium text-xs">Meitu VIP</span>
             </Link>
             <Link
@@ -710,6 +744,20 @@ export default function AppSidebar() {
               <span className="font-medium text-xs">Microsoft 365</span>
             </Link>
             <Link
+              href="/brand/windows"
+              onClick={() => handleNavClick("/brand/windows")}
+              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md transition-colors ${
+                pathname === "/brand/windows"
+                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
+                  : "text-zinc-300 hover:text-white hover:bg-white/[0.06]"
+              }`}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="shrink-0">
+                <path d="M2.5 4.5L10.5 3.4V11.2H2.5V4.5ZM2.5 12.8H10.5V20.6L2.5 19.5V12.8ZM11.8 3.2L21.5 1.8V11.2H11.8V3.2ZM11.8 12.8H21.5V22.2L11.8 20.8V12.8Z" fill="#0078D7" />
+              </svg>
+              <span className="font-medium text-xs">Key Windows 10/11 Pro</span>
+            </Link>
+            <Link
               href="/brand/locket"
               onClick={() => handleNavClick("/brand/locket")}
               className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md transition-colors ${
@@ -725,65 +773,65 @@ export default function AppSidebar() {
               />
               <span className="font-medium text-xs">Locket Gold</span>
             </Link>
+            <Link
+              href="/brand/zoom"
+              onClick={() => handleNavClick("/brand/zoom")}
+              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md transition-colors ${
+                pathname === "/brand/zoom"
+                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
+                  : "text-zinc-300 hover:text-white hover:bg-white/[0.06]"
+              }`}
+            >
+              <img
+                src="/images/raw_logos/zoom.png"
+                alt="Zoom Pro"
+                width={18}
+                height={18}
+                className="w-[18px] h-[18px] rounded-[4px] object-cover shrink-0"
+              />
+              <span className="font-medium text-xs">Zoom Pro (100 Mem)</span>
+            </Link>
+            <Link
+              href="/brand/grammarly"
+              onClick={() => handleNavClick("/brand/grammarly")}
+              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md transition-colors ${
+                pathname === "/brand/grammarly"
+                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
+                  : "text-zinc-300 hover:text-white hover:bg-white/[0.06]"
+              }`}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="shrink-0">
+                <path
+                  d="M12 24H.032V12c0-3.314 1.341-6.314 3.504-8.486C5.703 1.344 8.694 0 12 0c3.305 0 6.297 1.344 8.463 3.514 2.164 2.172 3.505 5.172 3.505 8.486s-1.338 6.314-3.505 8.486C18.297 22.656 15.305 24 12 24m2.889-13.137-1.271 2.205h4.418c-.505 2.882-3.018 5.078-6.036 5.078-3.38 0-6.132-2.757-6.132-6.146S8.618 5.854 12 5.854c1.821 0 3.458.801 4.584 2.069l1.143-1.988c-1.493-1.418-3.506-2.29-5.725-2.29-4.6 0-8.332 3.74-8.332 8.355s3.73 8.354 8.332 8.354c4.603 0 8.332-3.739 8.332-8.354 0-.387-.029-.765-.079-1.137z"
+                  fill="#15C39A"
+                />
+              </svg>
+              <span className="font-medium text-xs">Grammarly AI Pro</span>
+            </Link>
+            <Link
+              href="/brand/ilovepdf"
+              onClick={() => handleNavClick("/brand/ilovepdf")}
+              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md transition-colors ${
+                pathname === "/brand/ilovepdf"
+                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/20 font-medium"
+                  : "text-zinc-300 hover:text-white hover:bg-white/[0.06]"
+              }`}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="shrink-0">
+                <path
+                  d="M15.374 2.094c-1.347.65-2.356 1.744-3.094 2.985C11.095 3.087 9.21 1.47 6.356 1.47 3.501 1.47 0 3.894 0 7.987c0 4.145 3.458 6.109 5.171 7.218 1.831 1.185 4.955 3.339 7.11 7.325 2.154-3.986 5.278-6.14 7.109-7.325 1.287-.834 3.56-2.151 4.61-4.514Zm-.104 8.832V3.138l7.788 7.788H15.27z"
+                  fill="#E5322D"
+                />
+              </svg>
+              <span className="font-medium text-xs">iLovePDF Premium</span>
+            </Link>
           </div>
         </div>
 
-        {/* Section: Social Media Buff Services */}
+        {/* Section: Help, Lookup & Collapsible Dev Utilities */}
         <div>
           <div className="px-2 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-            Buff Tương Tác MXH
-          </div>
-          <div className="space-y-1">
-            {BUFF_SIDEBAR_GROUPS.map((group) => {
-              const isOpen = openTrees[group.key];
-              return (
-                <div key={group.key}>
-                  <button
-                    type="button"
-                    onClick={() => toggleTree(group.key)}
-                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-zinc-300 font-medium hover:text-white hover:bg-white/[0.06] cursor-pointer transition-colors"
-                  >
-                    <div className="flex items-center gap-2">
-                      <BrandLogo brandName={group.brandKey} size={18} className={group.iconClass} />
-                      <span className="text-xs font-medium">{group.label}</span>
-                    </div>
-                    {isOpen ? (
-                      <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
-                    ) : (
-                      <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
-                    )}
-                  </button>
-                  {isOpen && (
-                    <div className="ml-4 pl-3 border-l border-white/10 space-y-0.5 mt-1">
-                      {group.items.map((item) => {
-                        const isActive = pathname === item.href;
-                        return (
-                          <Link
-                            key={item.href}
-                            href={item.href}
-                            onClick={() => handleNavClick(item.href)}
-                            className={`block py-1 px-2 rounded-md text-[11.5px] transition-colors ${
-                              isActive
-                                ? "text-blue-400 bg-blue-600/15 border border-blue-500/20 font-medium"
-                                : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
-                            }`}
-                          >
-                            {item.label}
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Section: Help & Support */}
-        <div>
-          <div className="px-2 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-            Hỗ trợ & Tra cứu
+            Hỗ trợ &amp; Tra cứu
           </div>
           <div className="space-y-0.5">
             <Link
@@ -798,6 +846,113 @@ export default function AppSidebar() {
               <Search className="w-3.5 h-3.5" />
               <span>Tra cứu đơn hàng</span>
             </Link>
+
+            {/* Collapsible: Check Quota API Key */}
+            <div>
+              <button
+                type="button"
+                onClick={() => toggleTree("quota")}
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors cursor-pointer ${
+                  pathname === "/check-usage" || pathname === "/developer/usage"
+                    ? "text-blue-400 font-medium bg-blue-600/10"
+                    : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Activity className="w-3.5 h-3.5" />
+                  <span>Check Quota API Key</span>
+                </div>
+                {openTrees.quota ||
+                pathname === "/check-usage" ||
+                pathname === "/developer/usage" ? (
+                  <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
+                )}
+              </button>
+              {(openTrees.quota ||
+                pathname === "/check-usage" ||
+                pathname === "/developer/usage") && (
+                <div className="ml-4 pl-3 border-l border-white/10 space-y-0.5 mt-1">
+                  <Link
+                    href="/check-usage"
+                    onClick={() => handleNavClick("/check-usage")}
+                    className={`flex items-center gap-2 px-2 py-1 rounded-md text-[11.5px] transition-colors ${
+                      pathname === "/check-usage"
+                        ? "text-blue-400 bg-blue-500/10 font-medium"
+                        : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <Activity className="w-3 h-3 shrink-0" />
+                    <span>Claude / Cursor</span>
+                  </Link>
+                  <Link
+                    href="/developer/usage"
+                    onClick={() => handleNavClick("/developer/usage")}
+                    className={`flex items-center gap-2 px-2 py-1 rounded-md text-[11.5px] transition-colors ${
+                      pathname === "/developer/usage"
+                        ? "text-blue-400 bg-blue-500/10 font-medium"
+                        : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <Database className="w-3 h-3 shrink-0" />
+                    <span>Codex &amp; Logs</span>
+                  </Link>
+                </div>
+              )}
+            </div>
+
+            {/* Collapsible: Hướng dẫn cài đặt AI */}
+            <div>
+              <button
+                type="button"
+                onClick={() => toggleTree("devGuides")}
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors cursor-pointer ${
+                  pathname?.startsWith("/huong-dan/")
+                    ? "text-blue-400 font-medium bg-blue-600/10"
+                    : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Hướng dẫn cài đặt AI</span>
+                </div>
+                {openTrees.devGuides || pathname?.startsWith("/huong-dan/") ? (
+                  <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
+                )}
+              </button>
+              {(openTrees.devGuides || pathname?.startsWith("/huong-dan/")) && (
+                <div className="ml-4 pl-3 border-l border-white/10 space-y-0.5 mt-1">
+                  <Link
+                    href="/huong-dan/api-claude"
+                    onClick={() => handleNavClick("/huong-dan/api-claude")}
+                    className={`flex items-center gap-2 px-2 py-1 rounded-md text-[11.5px] transition-colors ${
+                      pathname === "/huong-dan/api-claude"
+                        ? "text-blue-400 bg-blue-500/10 font-medium"
+                        : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <BookOpen className="w-3 h-3 shrink-0" />
+                    <span>Cấu hình API Claude</span>
+                  </Link>
+                  <Link
+                    href="/huong-dan/codex"
+                    onClick={() => handleNavClick("/huong-dan/codex")}
+                    className={`flex items-center gap-2 px-2 py-1 rounded-md text-[11.5px] transition-colors ${
+                      pathname === "/huong-dan/codex"
+                        ? "text-blue-400 bg-blue-500/10 font-medium"
+                        : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <Terminal className="w-3 h-3 shrink-0" />
+                    <span>Kích hoạt Codex (App &amp; IDE)</span>
+                  </Link>
+                </div>
+              )}
+            </div>
+
             <a
               href="https://t.me/daitruongkocode"
               target="_blank"
@@ -805,7 +960,7 @@ export default function AppSidebar() {
               className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Hỗ trợ & Bảo hành</span>
+              <span>Hỗ trợ &amp; Bảo hành</span>
             </a>
           </div>
         </div>

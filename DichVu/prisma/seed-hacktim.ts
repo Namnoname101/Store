@@ -2,131 +2,1709 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
-async function main() {
-  console.log("Seeding HackTim supplier and TikTok / Facebook products...");
+export const HACKTIM_SMM_PRODUCTS = [
+  // ================= TIKTOK (16 Server Tiers / 9 Service Types) =================
+  {
+    title: "Tăng Tim / Like TikTok Việt Nam (Siêu Tốc)",
+    slug: "tang-tim-tiktok-1000",
+    description: `• Hình thức chạy: Chỉ cần dán đường link video TikTok công khai và chọn số lượng tim muốn tăng, hệ thống tự động chạy ngay sau khi thanh toán.
+• Chất lượng: Tương tác từ người dùng Việt Nam tự nhiên, lên nhanh, an toàn tuyệt đối cho kênh và hỗ trợ đẩy video lên xu hướng.
+• Lưu ý: Hãy để video ở chế độ Công khai (Public) và không đổi username kênh trong lúc đơn đang chạy.`,
+    price: 30,
+    originalPrice: 50,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 100000,
+    thumbnailUrl: "https://lh3.googleusercontent.com/d/1FMLJ33B2hHeTGSRigH0KYZvEv2qIrKaU",
+    supplierProductCode: "6856",
+    supplierPrice: 10,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 20,
+  },
+  {
+    title: "Tăng Tim Video TikTok Quốc Tế (Avatar Đẹp - Bảo Hành)",
+    slug: "tang-tim-tiktok-quoc-te-refill",
+    description: `• Hình thức chạy: Dán link video TikTok công khai và chọn số lượng tim quốc tế cần tăng (tối thiểu 100 tim = 1.500đ).
+• Chất lượng: Tài khoản quốc tế có ảnh đại diện đẹp, chi phí siêu tiết kiệm, hỗ trợ bảo hành bù tụt tự động (Auto Refill).
+• Lưu ý: Giữ video ở chế độ Công khai và không đổi username kênh khi đơn đang xử lý.`,
+    price: 15,
+    originalPrice: 29,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 200000,
+    thumbnailUrl: "/images/products/tiktok-tim-intl.svg",
+    supplierProductCode: "3760",
+    supplierPrice: 5,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 10,
+  },
+  {
+    title: "Tăng Follower TikTok Việt Nam",
+    slug: "tang-follow-tiktok-1000",
+    description: `• Hình thức chạy: Dán đường link kênh TikTok của bạn (https://www.tiktok.com/@username) và chọn số lượng Follower muốn tăng.
+• Chất lượng: Follower tài khoản Việt Nam chất lượng cao, hỗ trợ kênh nhanh đủ điều kiện mở TikTok Shop, gắn giỏ hàng và phát Livestream.
+• Lưu ý: Để tài khoản TikTok ở chế độ Công khai (không để Riêng tư) và không đổi ID kênh trong quá trình chạy.`,
+    price: 70,
+    originalPrice: 110,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 100000,
+    thumbnailUrl: "https://lh3.googleusercontent.com/d/1MqXlMZL28PaSn-CZLliiGg7EaoElOW5e",
+    supplierProductCode: "6803",
+    supplierPrice: 21,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 49,
+  },
+  {
+    title: "Tăng Follower TikTok Quốc Tế (Avatar Đẹp - Ổn Định)",
+    slug: "tang-follow-tiktok-quoc-te",
+    description: `• Hình thức chạy: Dán đường link kênh TikTok công khai của bạn (https://www.tiktok.com/@username) và chọn số lượng cần tăng.
+• Chất lượng: Follower quốc tế có avatar đẹp, tốc độ lên ổn định, tối ưu chi phí để bật Live hoặc mở giỏ hàng TikTok Shop.
+• Lưu ý: Tài khoản phải ở chế độ Công khai (Public) và không thay đổi ID kênh trong lúc đơn đang chạy.`,
+    price: 49,
+    originalPrice: 85,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/tiktok-follow-intl.svg",
+    supplierProductCode: "6771",
+    supplierPrice: 21,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 28,
+  },
+  {
+    title: "Tăng View Video TikTok (Không Tụt - Siêu Tốc)",
+    slug: "tang-view-tiktok-1000",
+    description: `• Hình thức chạy: Dán link video TikTok công khai và nhập số lượng lượt xem cần tăng (tối thiểu 1.000 view = 3.000đ).
+• Chất lượng: View tốc độ siêu nhanh, ổn định, hỗ trợ Auto Refill chống tụt và tăng độ đề xuất tự nhiên cho video.
+• Lưu ý: Video phải bật chế độ Công khai (Public) và không xóa hoặc chuyển riêng tư khi đơn đang xử lý.`,
+    price: 3,
+    originalPrice: 6,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 1000,
+    maxQuantity: 1000000,
+    thumbnailUrl: "/images/products/tiktok-view.svg",
+    supplierProductCode: "5093",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 2,
+  },
+  {
+    title: "Tăng Lưu / Yêu Thích Video TikTok (Có Bảo Hành)",
+    slug: "tang-yeu-thich-tiktok-1000",
+    description: `• Hình thức chạy: Dán link video TikTok công khai và chọn số lượng lượt Lưu / Yêu thích (Favorite) muốn tăng (tối thiểu 500 lượt).
+• Chất lượng: Tín hiệu tương tác cực mạnh giúp thuật toán TikTok đánh giá video hữu ích, có bảo hành bù tụt tự động (Auto Refill).
+• Lưu ý: Đặt video ở chế độ Công khai và không đổi username kênh trong lúc hệ thống đang chạy đơn.`,
+    price: 5,
+    originalPrice: 10,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 500,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/tiktok-save.svg",
+    supplierProductCode: "4914",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 4,
+  },
+  {
+    title: "Tăng Chia Sẻ (Share) Video TikTok (Có Bảo Hành)",
+    slug: "tang-chia-se-tiktok-1000",
+    description: `• Hình thức chạy: Dán link video TikTok công khai và chọn số lượng lượt chia sẻ (Share) cần tăng (tối thiểu 500 lượt).
+• Chất lượng: Đẩy mạnh chỉ số lan tỏa giúp video dễ lên xu hướng (FYP), tốc độ cao và hỗ trợ bảo hành bù tụt theo server.
+• Lưu ý: Đảm bảo video cho phép chia sẻ công khai và không ẩn video khi đơn chưa hoàn tất.`,
+    price: 5,
+    originalPrice: 10,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 500,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/tiktok-share.svg",
+    supplierProductCode: "2993",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 4,
+  },
+  {
+    title: "Tăng Mắt Xem Live TikTok Việt Nam - 15 Phút (Server 1)",
+    slug: "tang-mat-live-tiktok-15p",
+    description: `• Hình thức chạy: Dán link phiên Livestream TikTok đang phát và nhập số lượng mắt xem cần giữ trong 15 phút.
+• Chất lượng: Mắt xem từ Việt Nam với chi phí tiết kiệm, phù hợp kéo người xem khởi động phiên Live bán hàng.
+• Lưu ý: Chỉ đặt đơn khi phiên Livestream đang phát trực tiếp (Live) và giữ chế độ công khai.`,
+    price: 59,
+    originalPrice: 99,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 6000,
+    thumbnailUrl: "/images/products/tiktok-live.svg",
+    supplierProductCode: "6809",
+    supplierPrice: 26,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 33,
+  },
+  {
+    title: "Tăng Mắt Xem Live TikTok Việt Nam - 30 Phút (Ổn Định Nhất)",
+    slug: "tang-mat-live-tiktok-30p",
+    description: `• Hình thức chạy: Dán link phiên Livestream TikTok đang phát và chọn số mắt xem duy trì liên tục 30 phút.
+• Chất lượng: Server Việt Nam ổn định cao, giữ mắt đều giúp tăng độ tin cậy và kéo khách tự nhiên vào phòng Live.
+• Lưu ý: Bắt đầu phát Live trước khi lên đơn; mỗi lần tạo đơn chạy tối đa 500 mắt/lượt để đạt độ ổn định cao nhất.`,
+    price: 229,
+    originalPrice: 360,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 2000,
+    thumbnailUrl: "/images/products/tiktok-live.svg",
+    supplierProductCode: "6843",
+    supplierPrice: 108,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 121,
+  },
+  {
+    title: "Tăng Mắt Xem Live TikTok Việt Nam - 60 Phút (Ổn Định Nhất)",
+    slug: "tang-mat-live-tiktok-60p",
+    description: `• Hình thức chạy: Dán link phiên Livestream TikTok đang phát và chọn số mắt xem duy trì liên tục suốt 60 phút.
+• Chất lượng: Server Việt Nam cao cấp nhất cho phiên Live dài, giữ mắt ổn định giúp chốt đơn hiệu quả và đẩy đề xuất phòng Live.
+• Lưu ý: Mở Livestream trước khi tạo đơn, tránh kết thúc Live giữa chừng khi hệ thống đang chạy.`,
+    price: 459,
+    originalPrice: 690,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 2000,
+    thumbnailUrl: "/images/products/tiktok-live.svg",
+    supplierProductCode: "6847",
+    supplierPrice: 216,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 243,
+  },
+  {
+    title: "Tăng Tim Livestream TikTok (Siêu Tốc)",
+    slug: "tang-tim-livestream-tiktok",
+    description: `• Hình thức chạy: Dán link phiên Livestream TikTok đang phát và nhập số lượng tim cần thả liên tục vào phòng Live (tối thiểu 500 tim).
+• Chất lượng: Tim nhảy liên tục tốc độ cao, tạo hiệu ứng phòng Live sôi nổi thu hút người xem thật ở lại tương tác.
+• Lưu ý: Sử dụng link phòng Live đang phát công khai (https://www.tiktok.com/@username/live).`,
+    price: 4,
+    originalPrice: 9,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 500,
+    maxQuantity: 1000000,
+    thumbnailUrl: "/images/products/tiktok-live.svg",
+    supplierProductCode: "2525",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 3,
+  },
+  {
+    title: "Chia Sẻ (Share) Livestream TikTok Việt Nam (Tức Thì)",
+    slug: "tang-share-livestream-tiktok",
+    description: `• Hình thức chạy: Dán link phiên Livestream TikTok công khai và chọn số lượt chia sẻ phòng Live Việt Nam (tối thiểu 100 lượt).
+• Chất lượng: Tài khoản Việt Nam chia sẻ tức thì giúp thuật toán TikTok đẩy đề xuất phòng Live tới nhiều khách hàng mới hơn.
+• Lưu ý: Đảm bảo phòng Live đang bật chế độ cho phép chia sẻ công khai.`,
+    price: 19,
+    originalPrice: 35,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 10000,
+    thumbnailUrl: "/images/products/tiktok-live.svg",
+    supplierProductCode: "2039",
+    supplierPrice: 7,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 12,
+  },
+  {
+    title: "Tăng Tim Bình Luận Video TikTok",
+    slug: "tang-tim-binh-luan-tiktok",
+    description: `• Hình thức chạy: Dán đường link video TikTok có bình luận cần đẩy top và nhập số lượng tim (tối thiểu 200 tim = 1.200đ).
+• Chất lượng: Đẩy bình luận điều hướng/seeding của bạn lên vị trí nổi bật dưới video nhanh chóng, chi phí cực rẻ.
+• Lưu ý: Video phải ở chế độ Công khai và không giới hạn bình luận.`,
+    price: 6,
+    originalPrice: 12,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 200,
+    maxQuantity: 500000,
+    thumbnailUrl: "/images/products/tiktok-comment-tim.svg",
+    supplierProductCode: "5441",
+    supplierPrice: 2,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 4,
+  },
+  {
+    title: "Tăng Tim Story TikTok (Drop 0% - Bảo Hành Trọn Đời)",
+    slug: "tang-story-tim-tiktok",
+    description: `• Hình thức chạy: Dán link Story TikTok công khai và nhập số lượng tim cần tăng (tối thiểu 50 tim).
+• Chất lượng: Tương tác từ tài khoản chất lượng cao có bài đăng (HQ), không tụt và bảo hành bù tự động trọn đời.
+• Lưu ý: Giữ Story và tài khoản TikTok ở chế độ Công khai (Public) khi đặt đơn.`,
+    price: 29,
+    originalPrice: 55,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 1000000,
+    thumbnailUrl: "/images/products/tiktok-story.svg",
+    supplierProductCode: "3260",
+    supplierPrice: 13,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 16,
+  },
+  {
+    title: "Tăng Điểm PK Battle Live TikTok (Non-Drop - Tức Thì)",
+    slug: "tang-pk-battle-tiktok",
+    description: `• Hình thức chạy: Dán link phòng Livestream đang đấu PK TikTok và nhập số điểm PK Battle cần đẩy ngay lập tức (tối thiểu 100 điểm).
+• Chất lượng: Tốc độ cực nhanh, không tụt giúp lật kèo trận đấu PK Live hiệu quả trong thời gian ngắn.
+• Lưu ý: Chỉ lên đơn khi trận PK đang diễn ra trực tiếp trên phòng Live công khai.`,
+    price: 10,
+    originalPrice: 20,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 1000000,
+    thumbnailUrl: "/images/products/tiktok-pk.svg",
+    supplierProductCode: "3487",
+    supplierPrice: 4,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 6,
+  },
+  {
+    title: "Tăng Điểm PK Battle Live TikTok (Server Siêu Tốc - Max 5K)",
+    slug: "tang-pk-battle-tiktok-nhanh",
+    description: `• Hình thức chạy: Dán link Livestream đang đấu PK và chọn số điểm cần tăng (phù hợp kèo nhanh tối đa 5.000 điểm/đơn).
+• Chất lượng: Khởi chạy tức thì, điểm lên ổn định và không tụt trong suốt thời gian đấu PK.
+• Lưu ý: Đảm bảo phòng Live đang mở trận PK và copy đúng link phòng Live.`,
+    price: 12,
+    originalPrice: 24,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 5000,
+    thumbnailUrl: "/images/products/tiktok-pk.svg",
+    supplierProductCode: "5333",
+    supplierPrice: 4,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 8,
+  },
 
-  // 1. Create or update Supplier
-  const supplier = await prisma.supplier.upsert({
+  // ================= FACEBOOK (30 Server Tiers / 9 Service Types) =================
+  {
+    title: "Tăng Like Bài Viết Facebook (Việt Nam)",
+    slug: "tang-like-facebook-1000",
+    description: `• Hình thức chạy: Chỉ cần dán đường link bài viết hoặc ảnh Facebook công khai và chọn số lượng like, hệ thống tự động lên đơn tức thì 24/7.
+• Chất lượng: Like người dùng Việt Nam thật, lên đều tự nhiên, giúp tăng độ uy tín cho bài đăng bán hàng và trang cá nhân / Fanpage.
+• Lưu ý: Đảm bảo bài viết đã bật chế độ Công khai (Mọi người đều có thể xem và like) trước khi đặt đơn.`,
+    price: 35,
+    originalPrice: 60,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 20000,
+    thumbnailUrl: "https://lh3.googleusercontent.com/d/1yvzbupCHi-cVRMmKfwUMGXWfFjQdbQgL",
+    supplierProductCode: "6742",
+    supplierPrice: 9,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 26,
+  },
+  {
+    title: "Thả Cảm Xúc Like 👍 Bài Viết Facebook Việt Nam (Hiếm Tụt)",
+    slug: "tang-cam-xuc-like-fb-vn",
+    description: `• Hình thức chạy: Dán link bài viết Facebook công khai và chọn số lượng thả Like 👍 từ tài khoản Việt Nam.
+• Chất lượng: Nick Việt Nam thật tương tác tự nhiên, hiếm tụt, tăng uy tín cho bài bán hàng và bài đăng cộng đồng.
+• Lưu ý: Bài viết bắt buộc phải bật Công khai (Public) trước khi lên đơn.`,
+    price: 19,
+    originalPrice: 35,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 60,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/facebook-reaction.svg",
+    supplierProductCode: "6681",
+    supplierPrice: 7,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 12,
+  },
+  {
+    title: "Thả Cảm Xúc Love ❤️ Bài Viết Facebook Việt Nam (Hiếm Tụt)",
+    slug: "tang-cam-xuc-love-fb-vn",
+    description: `• Hình thức chạy: Dán link bài viết Facebook công khai và chọn số lượng thả tim Love ❤️ từ tài khoản Việt Nam.
+• Chất lượng: Tài khoản Việt Nam thật tương tác tự nhiên, cực hiếm tụt giúp bài viết bán hàng / tuyển dụng thu hút hơn hẳn Like thường.
+• Lưu ý: Bài viết bắt buộc phải bật Công khai (Public) trước khi lên đơn.`,
+    price: 19,
+    originalPrice: 35,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 60,
+    maxQuantity: 10000,
+    thumbnailUrl: "/images/products/facebook-reaction.svg",
+    supplierProductCode: "6682",
+    supplierPrice: 7,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 12,
+  },
+  {
+    title: "Thả Cảm Xúc Love ❤️ Bài Viết Facebook VN (Siêu Nhanh)",
+    slug: "tang-cam-xuc-love-fb-nhanh",
+    description: `• Hình thức chạy: Dán link bài viết Facebook công khai và nhập số lượng cảm xúc Love ❤️ cần chạy nhanh (tối thiểu 100 cảm xúc).
+• Chất lượng: Server Việt Nam tốc độ nhanh, lên đều trong thời gian ngắn với mức giá tiết kiệm.
+• Lưu ý: Để bài viết công khai (Mọi người) trước khi đặt đơn.`,
+    price: 15,
+    originalPrice: 29,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/facebook-reaction.svg",
+    supplierProductCode: "6938",
+    supplierPrice: 6,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 9,
+  },
+  {
+    title: "Thả Cảm Xúc Thương Thương 🤗 Bài Viết Facebook Việt Nam",
+    slug: "tang-cam-xuc-care-fb-vn",
+    description: `• Hình thức chạy: Dán link bài viết Facebook công khai và chọn số lượng cảm xúc Thương Thương 🤗 Việt Nam.
+• Chất lượng: Nguồn nick Việt Nam hiếm tụt, tạo độ chân thật và thiện cảm cao cho bài chia sẻ cộng đồng / thương hiệu.
+• Lưu ý: Bài đăng phải bật chế độ Công khai (Public).`,
+    price: 19,
+    originalPrice: 35,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 60,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/facebook-reaction.svg",
+    supplierProductCode: "6683",
+    supplierPrice: 7,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 12,
+  },
+  {
+    title: "Thả Cảm Xúc Haha 😂 Bài Viết Facebook Việt Nam",
+    slug: "tang-cam-xuc-haha-fb-vn",
+    description: `• Hình thức chạy: Dán link bài viết Facebook công khai và chọn số lượng cảm xúc Haha 😂 từ tài khoản Việt Nam.
+• Chất lượng: Tương tác Việt Nam tự nhiên hiếm tụt, rất phù hợp seeding bài giải trí, meme và tạo hiệu ứng viral.
+• Lưu ý: Kiểm tra bài viết đang để Công khai trước khi tạo đơn.`,
+    price: 19,
+    originalPrice: 35,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 60,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/facebook-reaction.svg",
+    supplierProductCode: "6684",
+    supplierPrice: 7,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 12,
+  },
+  {
+    title: "Thả Cảm Xúc Wow 😮 Bài Viết Facebook Việt Nam (Hiếm Tụt)",
+    slug: "tang-cam-xuc-wow-fb-vn",
+    description: `• Hình thức chạy: Dán link bài viết Facebook công khai và chọn số lượng cảm xúc Wow 😮 từ tài khoản Việt Nam.
+• Chất lượng: Tương tác Việt Nam thật hiếm tụt, tạo hiệu ứng ngạc nhiên ấn tượng cho bài ra mắt sản phẩm hoặc tin hot.
+• Lưu ý: Kiểm tra bài viết đã bật chế độ Công khai (Public) trước khi đặt đơn.`,
+    price: 19,
+    originalPrice: 35,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 60,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/facebook-reaction.svg",
+    supplierProductCode: "6685",
+    supplierPrice: 7,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 12,
+  },
+  {
+    title: "Thả Cảm Xúc Buồn 😢 Bài Viết Facebook Việt Nam (Hiếm Tụt)",
+    slug: "tang-cam-xuc-sad-fb-vn",
+    description: `• Hình thức chạy: Dán link bài viết Facebook công khai và chọn số lượng cảm xúc Buồn 😢 từ tài khoản Việt Nam.
+• Chất lượng: Nick Việt Nam tương tác tự nhiên hiếm tụt, phù hợp seeding bài tâm sự, câu chuyện cảm động hoặc tin cộng đồng.
+• Lưu ý: Bài viết bắt buộc để Công khai trước khi lên đơn.`,
+    price: 19,
+    originalPrice: 35,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 60,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/facebook-reaction.svg",
+    supplierProductCode: "6686",
+    supplierPrice: 7,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 12,
+  },
+  {
+    title: "Thả Cảm Xúc Phẫn Nộ 😡 Bài Viết Facebook Việt Nam (Hiếm Tụt)",
+    slug: "tang-cam-xuc-angry-fb-vn",
+    description: `• Hình thức chạy: Dán link bài viết Facebook công khai và chọn số lượng cảm xúc Phẫn Nộ 😡 từ tài khoản Việt Nam.
+• Chất lượng: Tương tác Việt Nam hiếm tụt, hỗ trợ seeding tạo tranh luận và thu hút sự chú ý cho bài viết chủ đề nóng.
+• Lưu ý: Đảm bảo bài viết bật chế độ Công khai trước khi thanh toán.`,
+    price: 19,
+    originalPrice: 35,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 60,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/facebook-reaction.svg",
+    supplierProductCode: "6687",
+    supplierPrice: 7,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 12,
+  },
+  {
+    title: "Thả Combo 7 Cảm Xúc Bài Viết Facebook VIP 👍❤️🤗😂😮😢😡",
+    slug: "tang-cam-xuc-combo-7-fb-vip",
+    description: `• Hình thức chạy: Dán link bài viết Facebook công khai và chọn tổng số lượng cảm xúc VIP trộn ngẫu nhiên cả 7 icon 👍 ❤️ 🤗 😂 😮 😢 😡.
+• Chất lượng: Nick Việt VIP chất lượng cao, phân bổ tự nhiên đủ 7 sắc thái chỉ trong 1 đơn duy nhất.
+• Lưu ý: Bài viết bắt buộc bật Công khai (Public) trước khi lên đơn.`,
+    price: 32,
+    originalPrice: 55,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 40,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/facebook-reaction.svg",
+    supplierProductCode: "5985",
+    supplierPrice: 15,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 17,
+  },
+  {
+    title: "Tăng Follower Facebook (Profile/Page)",
+    slug: "tang-follow-facebook-1000",
+    description: `• Hình thức chạy: Dán đường link trang cá nhân (Profile) hoặc Fanpage Facebook của bạn và nhập số lượng người theo dõi cần tăng.
+• Chất lượng: Lượt theo dõi kết hợp Việt Nam + Quốc tế tốc độ ổn định, tăng độ tin cậy cho nick bán hàng.
+• Lưu ý: Hãy bật tính năng Cho phép người lạ theo dõi (Công khai người theo dõi) trong cài đặt Facebook trước khi đặt đơn.`,
+    price: 49,
+    originalPrice: 80,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 500000,
+    thumbnailUrl: "https://lh3.googleusercontent.com/d/1yii2KRxZOJ7f7AF7__z024NrTAyMHy2I",
+    supplierProductCode: "5408",
+    supplierPrice: 5,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 44,
+  },
+  {
+    title: "Tăng Follower Facebook Quốc Tế (Có Bảo Hành)",
+    slug: "tang-follow-facebook-bao-hanh",
+    description: `• Hình thức chạy: Dán đường link Profile hoặc Fanpage Facebook công khai và chọn số lượng Follow muốn tăng.
+• Chất lượng: Server đa quốc gia chạy nhanh tức thì, hỗ trợ bảo hành tự động (Auto Refill) hạn chế tụt giảm tối đa.
+• Lưu ý: Bật chế độ Công khai nút Theo dõi (Public Followers) trước khi tạo đơn.`,
+    price: 35,
+    originalPrice: 65,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 200000,
+    thumbnailUrl: "/images/products/facebook-follow-bh.svg",
+    supplierProductCode: "5427",
+    supplierPrice: 8,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 27,
+  },
+  {
+    title: "Tăng Like + Follow Fanpage Facebook Việt Nam (BH 30 Ngày)",
+    slug: "tang-like-page-facebook-1000",
+    description: `• Hình thức chạy: Dán link Fanpage Facebook của bạn và chọn số lượng cần tăng — mỗi đơn sẽ lên song song cả Like trang và Follow trang.
+• Chất lượng: Tài khoản người dùng Việt Nam thật, tăng độ uy tín cho Fanpage bán hàng hoặc chạy quảng cáo, bảo hành bù tụt trong 30 ngày.
+• Lưu ý: Trang phải ở chế độ Công khai, không giới hạn quốc gia hoặc độ tuổi (hiển thị với mọi người).`,
+    price: 99,
+    originalPrice: 150,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 500000,
+    thumbnailUrl: "/images/products/facebook-page-like.svg",
+    supplierProductCode: "4596",
+    supplierPrice: 46,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 53,
+  },
+  {
+    title: "Tăng Like + Follow Fanpage Facebook (Tiết Kiệm)",
+    slug: "tang-like-page-facebook-tiet-kiem",
+    description: `• Hình thức chạy: Dán link Fanpage Facebook của bạn để tăng đồng thời Like & Follow trang với mức giá siêu tiết kiệm.
+• Chất lượng: Tốc độ cao lên tới 20K/ngày, phù hợp seeding nhanh số lượng lớn cho Fanpage mới lập.
+• Lưu ý: Trang phải để Công khai hoàn toàn, không bật giới hạn độ tuổi hoặc quốc gia.`,
+    price: 29,
+    originalPrice: 55,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 500000,
+    thumbnailUrl: "/images/products/facebook-page-tietkiem.svg",
+    supplierProductCode: "6362",
+    supplierPrice: 10,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 19,
+  },
+  {
+    title: "Tăng View Video / Reels Facebook (Không Tụt)",
+    slug: "tang-view-facebook-1000",
+    description: `• Hình thức chạy: Dán link Video hoặc Reels Facebook công khai và chọn số lượng lượt xem cần tăng (tối thiểu 1.000 view = 5.000đ).
+• Chất lượng: Lượt xem tốc độ cao lên tới 200K/ngày, ổn định không tụt và hỗ trợ bảo hành tự động (Auto Refill).
+• Lưu ý: Video / Reels bắt buộc phải bật chế độ Công khai (Public) trước khi đặt đơn.`,
+    price: 5,
+    originalPrice: 10,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 1000,
+    maxQuantity: 1000000,
+    thumbnailUrl: "/images/products/facebook-view.svg",
+    supplierProductCode: "6359",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 4,
+  },
+  {
+    title: "Tăng Chia Sẻ (Share) Bài Viết / Video Facebook (BH 30 Ngày)",
+    slug: "tang-chia-se-facebook-bh",
+    description: `• Hình thức chạy: Dán link bài viết, ảnh, video hoặc livestream Facebook công khai và nhập số lượt chia sẻ cần tăng (tối thiểu 100 lượt).
+• Chất lượng: Server share ổn định, hỗ trợ nút hủy và bảo hành bù tụt trong 30 ngày với chi phí siêu tiết kiệm.
+• Lưu ý: Bài viết hoặc video phải bật cho phép chia sẻ công khai.`,
+    price: 19,
+    originalPrice: 39,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 1000000,
+    thumbnailUrl: "/images/products/facebook-share.svg",
+    supplierProductCode: "6311",
+    supplierPrice: 8,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 11,
+  },
+  {
+    title: "Tăng Chia Sẻ Thật Facebook Việt Nam (Hiện Người Chia Sẻ)",
+    slug: "tang-chia-se-facebook-vn-that",
+    description: `• Hình thức chạy: Dán link bài viết hoặc video Facebook công khai để tăng lượt chia sẻ thật từ tài khoản Việt Nam (hiển thị danh sách người chia sẻ).
+• Chất lượng: Tài khoản người dùng Việt Nam thật chia sẻ công khai, cực kỳ uy tín cho Fanpage/Shop bán hàng chạy tương tác tự nhiên.
+• Lưu ý: Bài viết phải bật công khai toàn bộ đối tượng.`,
+    price: 229,
+    originalPrice: 350,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 20,
+    maxQuantity: 2000,
+    thumbnailUrl: "/images/products/facebook-share.svg",
+    supplierProductCode: "6648",
+    supplierPrice: 108,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 121,
+  },
+  {
+    title: "Tăng View Story Facebook (Có Bảo Hành)",
+    slug: "tang-view-story-facebook",
+    description: `• Hình thức chạy: Dán link Story Facebook công khai của bạn và nhập số lượt xem Story cần tăng (tối thiểu 20 view).
+• Chất lượng: Tốc độ 5K/ngày ổn định, hỗ trợ Auto Refill bảo hành bù tụt giúp đẩy Story lên đầu bảng tin bạn bè.
+• Lưu ý: Bắt buộc bật chế độ quyền riêng tư Story là Công khai (Public) trước khi đặt đơn.`,
+    price: 55,
+    originalPrice: 95,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 20,
+    maxQuantity: 20000,
+    thumbnailUrl: "/images/products/facebook-story.svg",
+    supplierProductCode: "6713",
+    supplierPrice: 25,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 30,
+  },
+  {
+    title: "Tăng View Story Facebook (Siêu Rẻ - Tức Thì)",
+    slug: "tang-view-story-facebook-re",
+    description: `• Hình thức chạy: Dán link Story Facebook công khai và chọn số lượt xem cần chạy nhanh (tối thiểu 100 view = 1.500đ).
+• Chất lượng: Chạy ngay lập tức sau khi tạo đơn, phù hợp kéo view nền số lượng lớn với giá rẻ nhất.
+• Lưu ý: Để Story ở chế độ Công khai (Mọi người đều xem được).`,
+    price: 15,
+    originalPrice: 29,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 1000000,
+    thumbnailUrl: "/images/products/facebook-story.svg",
+    supplierProductCode: "5044",
+    supplierPrice: 6,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 9,
+  },
+  {
+    title: "Thả Like 👍 Story Facebook (Bảo Hành 30 Ngày)",
+    slug: "tang-story-like-facebook",
+    description: `• Hình thức chạy: Dán link Story Facebook công khai và chọn số lượt thả Like 👍 vào tin Story của bạn.
+• Chất lượng: Tốc độ cao 10K-50K/ngày, khởi chạy trong 0-30 phút, bảo hành bù tụt trong 30 ngày.
+• Lưu ý: Story phải đặt chế độ Công khai trước khi đặt đơn.`,
+    price: 32,
+    originalPrice: 60,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/facebook-story.svg",
+    supplierProductCode: "3798",
+    supplierPrice: 14,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 18,
+  },
+  {
+    title: "Thả Tim ❤️ Story Facebook (Bảo Hành 30 Ngày)",
+    slug: "tang-story-tim-facebook",
+    description: `• Hình thức chạy: Dán link Story Facebook công khai và chọn số lượt thả Tim ❤️ vào tin Story của bạn.
+• Chất lượng: Thả cảm xúc Tim đều đẹp, khởi chạy nhanh trong 0-30 phút và hỗ trợ bảo hành 30 ngày.
+• Lưu ý: Story cần bật Công khai toàn bộ trước khi thanh toán.`,
+    price: 32,
+    originalPrice: 60,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/facebook-story.svg",
+    supplierProductCode: "3799",
+    supplierPrice: 14,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 18,
+  },
+  {
+    title: "Thả Thương Thương 🥰 Story Facebook (Bảo Hành 30 Ngày)",
+    slug: "tang-story-care-facebook",
+    description: `• Hình thức chạy: Dán link Story Facebook công khai và chọn số lượt thả cảm xúc Thương Thương 🥰 vào tin Story của bạn.
+• Chất lượng: Tốc độ cao 10K-50K/ngày, khởi chạy trong 0-30 phút, hỗ trợ bảo hành 30 ngày.
+• Lưu ý: Story phải đặt chế độ Công khai toàn bộ trước khi đặt đơn.`,
+    price: 32,
+    originalPrice: 60,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/facebook-story.svg",
+    supplierProductCode: "3800",
+    supplierPrice: 14,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 18,
+  },
+  {
+    title: "Thả Wow 😮 Story Facebook (Bảo Hành 30 Ngày)",
+    slug: "tang-story-wow-facebook",
+    description: `• Hình thức chạy: Dán link Story Facebook công khai và chọn số lượt thả cảm xúc Wow 😮 vào tin Story của bạn.
+• Chất lượng: Tốc độ cao 10K-50K/ngày, khởi chạy nhanh 0-30 phút và bảo hành bù tụt 30 ngày.
+• Lưu ý: Story cần bật Công khai (Public) trước khi thanh toán.`,
+    price: 32,
+    originalPrice: 60,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/facebook-story.svg",
+    supplierProductCode: "3801",
+    supplierPrice: 14,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 18,
+  },
+  {
+    title: "Thả Haha 😂 Story Facebook (Bảo Hành 30 Ngày)",
+    slug: "tang-story-haha-facebook",
+    description: `• Hình thức chạy: Dán link Story Facebook công khai và chọn số lượt thả cảm xúc Haha 😂 vào tin Story của bạn.
+• Chất lượng: Lên đều nhanh 10K-50K/ngày, khởi chạy trong 0-30 phút, bảo hành 30 ngày.
+• Lưu ý: Đặt Story ở chế độ Công khai trước khi tạo đơn.`,
+    price: 32,
+    originalPrice: 60,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/facebook-story.svg",
+    supplierProductCode: "3802",
+    supplierPrice: 14,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 18,
+  },
+  {
+    title: "Thả Buồn 😭 Story Facebook (Bảo Hành 30 Ngày)",
+    slug: "tang-story-sad-facebook",
+    description: `• Hình thức chạy: Dán link Story Facebook công khai và chọn số lượt thả cảm xúc Buồn 😭 vào tin Story của bạn.
+• Chất lượng: Tốc độ cao 10K-50K/ngày, khởi chạy nhanh trong 0-30 phút và hỗ trợ bảo hành 30 ngày.
+• Lưu ý: Story phải bật Công khai trước khi thanh toán.`,
+    price: 32,
+    originalPrice: 60,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/facebook-story.svg",
+    supplierProductCode: "3803",
+    supplierPrice: 14,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 18,
+  },
+  {
+    title: "Thả Phẫn Nộ 😡 Story Facebook (Bảo Hành 30 Ngày)",
+    slug: "tang-story-angry-facebook",
+    description: `• Hình thức chạy: Dán link Story Facebook công khai và chọn số lượt thả cảm xúc Phẫn Nộ 😡 vào tin Story của bạn.
+• Chất lượng: Khởi chạy trong 0-30 phút, tốc độ 10K-50K/ngày, có bảo hành 30 ngày.
+• Lưu ý: Kiểm tra Story đang ở chế độ Công khai trước khi đặt đơn.`,
+    price: 32,
+    originalPrice: 60,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/facebook-story.svg",
+    supplierProductCode: "3804",
+    supplierPrice: 14,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 18,
+  },
+  {
+    title: "Tăng Thành Viên Group Facebook (Việt + Quốc Tế)",
+    slug: "tang-member-group-facebook-1000",
+    description: `• Hình thức chạy: Dán đường link Nhóm (Group) Facebook của bạn và nhập số lượng thành viên cần tăng (tối thiểu 100 thành viên).
+• Chất lượng: Nguồn thành viên Việt Nam kết hợp Quốc tế ổn định, giúp cộng đồng nhanh đạt quy mô uy tín để kéo tương tác bán hàng.
+• Lưu ý: Vui lòng tắt duyệt thành viên (chọn tự động duyệt tham gia Group) trước khi lên đơn để hệ thống thêm thành viên nhanh nhất.`,
+    price: 29,
+    originalPrice: 49,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 30000,
+    thumbnailUrl: "/images/products/facebook-group.svg",
+    supplierProductCode: "6050",
+    supplierPrice: 10,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 19,
+  },
+  {
+    title: "Tăng Mắt Xem Live Facebook - 30 Phút (Ổn Định)",
+    slug: "tang-mat-live-facebook-30p",
+    description: `• Hình thức chạy: Dán link buổi Livestream Facebook đang phát và chọn số lượng mắt xem duy trì suốt 30 phút (tối thiểu 30 mắt).
+• Chất lượng: Giữ mắt xem ổn định suốt phiên Live 30 phút, tăng uy tín chốt đơn cho livestream bán hàng / sự kiện.
+• Lưu ý: Phiên Livestream phải đang phát công khai không giới hạn độ tuổi / quốc gia.`,
+    price: 49,
+    originalPrice: 89,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 30,
+    maxQuantity: 2000,
+    thumbnailUrl: "/images/products/facebook-live.svg",
+    supplierProductCode: "6730",
+    supplierPrice: 22,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 27,
+  },
+  {
+    title: "Tăng Mắt Xem Live Facebook - 60 Phút (Ổn Định)",
+    slug: "tang-mat-live-facebook-60p",
+    description: `• Hình thức chạy: Dán link buổi Livestream Facebook đang phát và chọn số mắt xem duy trì liên tục trong 60 phút.
+• Chất lượng: Server giữ mắt đều suốt 1 giờ, giúp kích thích tâm lý đám đông và tăng tỷ lệ chốt đơn livestream.
+• Lưu ý: Mở Livestream trước khi tạo đơn, không để chế độ riêng tư hoặc chặn quốc gia.`,
+    price: 95,
+    originalPrice: 160,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 30,
+    maxQuantity: 2000,
+    thumbnailUrl: "/images/products/facebook-live.svg",
+    supplierProductCode: "6731",
+    supplierPrice: 44,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 51,
+  },
+  {
+    title: "Tăng Mắt Xem Live Facebook - 90 Phút (Ổn Định)",
+    slug: "tang-mat-live-facebook-90p",
+    description: `• Hình thức chạy: Dán link Livestream Facebook đang phát và chọn số mắt xem duy trì liên tục suốt 90 phút.
+• Chất lượng: Gói 90 phút tối ưu cho phiên Live bán hàng dài, mắt lên đều và ổn định xuyên suốt buổi phát.
+• Lưu ý: Copy đúng link video livestream đang phát công khai trên Facebook.`,
+    price: 139,
+    originalPrice: 230,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 30,
+    maxQuantity: 2000,
+    thumbnailUrl: "/images/products/facebook-live.svg",
+    supplierProductCode: "6732",
+    supplierPrice: 65,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 74,
+  },
+
+  // ================= INSTAGRAM (10 Server Tiers / 6 Service Types) =================
+  {
+    title: "Tăng Follower Instagram Việt Nam (Chất Lượng Cao)",
+    slug: "tang-follow-instagram-vn",
+    description: `• Hình thức chạy: Dán đường link trang cá nhân Instagram công khai (https://www.instagram.com/username/) và chọn số lượng Follower.
+• Chất lượng: Tài khoản người dùng Việt Nam thật, tăng uy tín cho tài khoản cá nhân, KOLs và shop thời trang / mỹ phẩm.
+• Lưu ý: Đặt tài khoản Instagram ở chế độ Công khai (Public) và không đổi username trong lúc chạy đơn.`,
+    price: 79,
+    originalPrice: 130,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/instagram-follow.svg",
+    supplierProductCode: "2715",
+    supplierPrice: 34,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 45,
+  },
+  {
+    title: "Tăng Follower Instagram Quốc Tế (Có Bảo Hành)",
+    slug: "tang-follow-instagram-bao-hanh",
+    description: `• Hình thức chạy: Dán link trang cá nhân Instagram công khai và nhập số lượng cần tăng.
+• Chất lượng: Follower quốc tế cao cấp, có chế độ bảo hành bù tụt tự động (Auto Refill), giữ số lượng ổn định lâu dài.
+• Lưu ý: Hãy tắt chế độ Riêng tư (Private) và kiểm tra đúng đường link Instagram trước khi đặt đơn.`,
+    price: 149,
+    originalPrice: 240,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 200000,
+    thumbnailUrl: "/images/products/instagram-follow.svg",
+    supplierProductCode: "6173",
+    supplierPrice: 71,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 78,
+  },
+  {
+    title: "Tăng Follower Instagram Quốc Tế (Avatar Đẹp - Tiết Kiệm)",
+    slug: "tang-follow-instagram-quoc-te",
+    description: `• Hình thức chạy: Dán link tài khoản Instagram công khai và chọn số lượng cần tăng (tối thiểu 100 follow).
+• Chất lượng: Tài khoản quốc tế có đầy đủ ảnh đại diện đẹp, hiếm tụt và tối ưu chi phí nhất.
+• Lưu ý: Đảm bảo tài khoản ở chế độ Công khai (Public) suốt quá trình thực hiện đơn hàng.`,
+    price: 49,
+    originalPrice: 89,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 200000,
+    thumbnailUrl: "/images/products/instagram-follow.svg",
+    supplierProductCode: "5800",
+    supplierPrice: 22,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 27,
+  },
+  {
+    title: "Tăng Like Bài Viết / Reels Instagram (Real Profiles)",
+    slug: "tang-like-instagram-1000",
+    description: `• Hình thức chạy: Dán link bài viết hoặc Reels Instagram công khai (https://www.instagram.com/p/...) và chọn số lượng Like.
+• Chất lượng: Like từ hồ sơ người dùng thật (Real Profiles), chạy nhanh tự nhiên giúp bài đăng tăng tương tác đẹp mắt.
+• Lưu ý: Bài viết hoặc Reels phải ở chế độ Công khai (Public).`,
+    price: 12,
+    originalPrice: 25,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 500000,
+    thumbnailUrl: "/images/products/instagram-like.svg",
+    supplierProductCode: "5591",
+    supplierPrice: 3,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 9,
+  },
+  {
+    title: "Tăng View Video / Reels Instagram (Siêu Tốc)",
+    slug: "tang-view-instagram-1000",
+    description: `• Hình thức chạy: Dán link Video hoặc Reels Instagram công khai và nhập số lượng lượt xem cần tăng (tối thiểu 500 view = 2.000đ).
+• Chất lượng: Khởi chạy tức thì, tương thích mọi link Video / Reels / IGTV giúp kéo đề xuất khám phá nhanh chóng.
+• Lưu ý: Kiểm tra tài khoản Instagram đang để Công khai trước khi lên đơn.`,
+    price: 4,
+    originalPrice: 8,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 500,
+    maxQuantity: 1000000,
+    thumbnailUrl: "/images/products/instagram-view.svg",
+    supplierProductCode: "5836",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 3,
+  },
+  {
+    title: "Tăng View Story Instagram (Tức Thì - Giá Rẻ)",
+    slug: "tang-view-story-instagram",
+    description: `• Hình thức chạy: Dán link trang cá nhân Instagram đang có Story công khai (https://www.instagram.com/username/) và chọn số view cần tăng.
+• Chất lượng: Chạy ngay lập tức, tốc độ 50K/ngày giúp tăng độ phủ và uy tín Story tài khoản cá nhân / Shop.
+• Lưu ý: Tài khoản Instagram phải để Công khai và đang có ít nhất 1 Story còn hạn.`,
+    price: 10,
+    originalPrice: 20,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 1000000,
+    thumbnailUrl: "/images/products/instagram-story.svg",
+    supplierProductCode: "4230",
+    supplierPrice: 4,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 6,
+  },
+  {
+    title: "Tăng View & Tim Story Instagram (Non-Drop - Cao Cấp)",
+    slug: "tang-view-tim-story-instagram",
+    description: `• Hình thức chạy: Dán link trang cá nhân hoặc Story Instagram công khai để tăng đồng thời lượt xem & Tim Story.
+• Chất lượng: Non-Drop ổn định, tốc độ nhanh giúp giữ tương tác đẹp cho tài khoản thương hiệu / KOLs.
+• Lưu ý: Tài khoản cần đặt ở chế độ Công khai (Public) suốt thời gian chạy đơn.`,
+    price: 22,
+    originalPrice: 40,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 5000,
+    thumbnailUrl: "/images/products/instagram-story.svg",
+    supplierProductCode: "4231",
+    supplierPrice: 9,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 13,
+  },
+  {
+    title: "Tăng Chia Sẻ (Share) Bài Viết / Reels Instagram (Auto Refill)",
+    slug: "tang-chia-se-instagram-refill",
+    description: `• Hình thức chạy: Dán link bài viết hoặc Reels Instagram công khai và chọn số lượt chia sẻ cần tăng (tối thiểu 500 lượt = 2.000đ).
+• Chất lượng: Tốc độ siêu nhanh lên tới 500K/ngày, có bảo hành Auto Refill hỗ trợ thuật toán đề xuất Reels mạnh mẽ.
+• Lưu ý: Đặt bài viết ở chế độ Công khai (Public) trước khi lên đơn.`,
+    price: 4,
+    originalPrice: 8,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 500,
+    maxQuantity: 1000000,
+    thumbnailUrl: "/images/products/instagram-share.svg",
+    supplierProductCode: "2566",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 3,
+  },
+  {
+    title: "Tăng Chia Sẻ (Share) Bài Viết / Reels Instagram (Siêu Tốc)",
+    slug: "tang-chia-se-instagram-nhanh",
+    description: `• Hình thức chạy: Dán link bài viết hoặc Reels Instagram công khai và chọn số lượt Share cần đẩy ngay lập tức.
+• Chất lượng: Khởi chạy tức thì 200K/ngày giúp video Reels bứt phá lượng chia sẻ trong giờ vàng đăng bài.
+• Lưu ý: Kiểm tra link bài viết công khai trước khi thanh toán.`,
+    price: 16,
+    originalPrice: 30,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 500000,
+    thumbnailUrl: "/images/products/instagram-share.svg",
+    supplierProductCode: "2568",
+    supplierPrice: 7,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 9,
+  },
+  {
+    title: "Tăng Like Bình Luận Instagram (HQ Profiles)",
+    slug: "tang-like-binh-luan-instagram",
+    description: `• Hình thức chạy: Dán trực tiếp đường link bình luận (Comment Link) trên bài viết Instagram cần tăng Like.
+• Chất lượng: Like từ hồ sơ HQ chạy cực nhanh, hỗ trợ đẩy bình luận seeding của bạn lên top đầu bài viết.
+• Lưu ý: Copy đúng link dẫn tới bình luận cụ thể và đảm bảo bài viết đang mở công khai.`,
+    price: 79,
+    originalPrice: 140,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 20,
+    maxQuantity: 5000,
+    thumbnailUrl: "/images/products/instagram-comment.svg",
+    supplierProductCode: "5831",
+    supplierPrice: 38,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 41,
+  },
+
+  // ================= TELEGRAM (15 Server Tiers / 5 Service Types) =================
+  {
+    title: "Tăng Member Telegram (Phổ Thông - Bảo Hành 30 Ngày)",
+    slug: "tang-member-telegram-1000",
+    description: `• Hình thức chạy: Dán link Channel hoặc Group Telegram công khai (https://t.me/ten_kenh) và chọn số lượng thành viên cần tăng.
+• Chất lượng: Gói thành viên phổ thông siêu tiết kiệm dùng để kéo số lượng nền cho Channel/Group mới, hỗ trợ bảo hành bù tụt 30 ngày.
+• Lưu ý: Channel / Group bắt buộc phải đặt Username công khai (Public Link).`,
+    price: 5,
+    originalPrice: 12,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 200,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/telegram-member.svg",
+    supplierProductCode: "4011",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 4,
+  },
+  {
+    title: "Tăng Member Telegram Cao Cấp (Non-Drop - BH 30 Ngày)",
+    slug: "tang-member-telegram-non-drop",
+    description: `• Hình thức chạy: Dán link Channel hoặc Group Telegram công khai (https://t.me/ten_kenh) và chọn số lượng thành viên chất lượng cao.
+• Chất lượng: Tài khoản chất lượng cao (High Quality / Non-Drop), độ giữ chân cực tốt, bảo hành 30 ngày giúp cộng đồng Crypto/MMO/Bán hàng cực kỳ uy tín.
+• Lưu ý: Không đổi Username Channel hoặc chuyển Private trong lúc hệ thống đang tăng thành viên.`,
+    price: 69,
+    originalPrice: 120,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 500000,
+    thumbnailUrl: "/images/products/telegram-member.svg",
+    supplierProductCode: "4220",
+    supplierPrice: 31,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 38,
+  },
+  {
+    title: "Tăng View Bài Viết Kênh Telegram (Tức Thì)",
+    slug: "tang-view-telegram-1000",
+    description: `• Hình thức chạy: Dán link bài viết cụ thể trong Channel Telegram (ví dụ: https://t.me/ten_kenh/123) và nhập số lượng view cần tăng.
+• Chất lượng: View lên ngay lập tức trong vài giây, tự nhiên, hỗ trợ tăng độ tin cậy cho thông báo hoặc kèo tín hiệu trên kênh.
+• Lưu ý: Chỉ hỗ trợ bài viết thuộc Public Channel (Kênh công khai có username).`,
+    price: 3,
+    originalPrice: 6,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 500,
+    maxQuantity: 1000000,
+    thumbnailUrl: "/images/products/telegram-view.svg",
+    supplierProductCode: "2730",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 2,
+  },
+  {
+    title: "Thả Cảm Xúc / Reaction Bài Viết Telegram (Combo 👍❤️🔥🎉)",
+    slug: "tang-reaction-telegram-combo",
+    description: `• Hình thức chạy: Dán link bài viết cụ thể trong Channel Telegram (https://t.me/ten_kenh/123) và chọn số lượng cảm xúc tích cực cần thả.
+• Chất lượng: Tự động chia đều ngẫu nhiên bộ emoji tích cực 👍 ❤️ 🔥 🎉 nhìn cực kỳ tự nhiên và sôi động.
+• Lưu ý: Channel cần bật cho phép thả Reactions (👍 ❤️ 🔥 🎉) trên bài đăng.`,
+    price: 4,
+    originalPrice: 9,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 300,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/telegram-reaction.svg",
+    supplierProductCode: "3547",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 3,
+  },
+  {
+    title: "Thả Cảm Xúc / Reaction Premium Telegram (👾😘💘🌚🕊🐳)",
+    slug: "tang-reaction-telegram-premium",
+    description: `• Hình thức chạy: Dán link bài viết Channel Telegram công khai và chọn số lượng Premium Reactions độc đáo.
+• Chất lượng: Bộ emoji Premium bắt mắt 👾 😘 💘 🌚 🕊 🐳 tạo điểm nhấn nổi bật cho bài thông báo / dự án.
+• Lưu ý: Đảm bảo kênh đã bật hỗ trợ các emoji tương ứng trong phần cài đặt Reactions.`,
+    price: 5,
+    originalPrice: 10,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 200,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/telegram-reaction.svg",
+    supplierProductCode: "3549",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 4,
+  },
+  {
+    title: "Thả Cảm Xúc / Reaction Tim ❤️ Bài Viết Telegram",
+    slug: "tang-reaction-tim-telegram",
+    description: `• Hình thức chạy: Dán link bài viết Channel Telegram và nhập số lượt thả duy nhất icon Tim ❤️.
+• Chất lượng: Chạy đúng 1 biểu tượng Tim ❤️ đồng bộ, nhanh chóng với giá siêu tiết kiệm.
+• Lưu ý: Kênh Telegram phải bật công khai và cho phép thả reaction ❤️.`,
+    price: 4,
+    originalPrice: 8,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 300,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/telegram-reaction.svg",
+    supplierProductCode: "3567",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 3,
+  },
+  {
+    title: "Thả Cảm Xúc / Reaction Lửa 🔥 Bài Viết Telegram",
+    slug: "tang-reaction-fire-telegram",
+    description: `• Hình thức chạy: Dán link bài viết Channel Telegram và nhập số lượt thả duy nhất icon Lửa 🔥.
+• Chất lượng: Chạy đồng bộ 1 biểu tượng Lửa 🔥 cực cháy cho kèo hot, tín hiệu và thông báo quan trọng.
+• Lưu ý: Kênh Telegram phải bật công khai và cho phép thả reaction 🔥.`,
+    price: 4,
+    originalPrice: 8,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 300,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/telegram-reaction.svg",
+    supplierProductCode: "3568",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 3,
+  },
+  {
+    title: "Thả Cảm Xúc / Reaction Like 👍 Bài Viết Telegram",
+    slug: "tang-reaction-like-telegram",
+    description: `• Hình thức chạy: Dán link bài viết Channel Telegram và nhập số lượt thả duy nhất icon Like 👍.
+• Chất lượng: Thả icon Like 👍 đồng bộ nhanh chóng, tạo sự đồng thuận và uy tín cho bài ghim kênh.
+• Lưu ý: Kênh Telegram phải bật công khai và cho phép thả reaction 👍.`,
+    price: 4,
+    originalPrice: 8,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 300,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/telegram-reaction.svg",
+    supplierProductCode: "3570",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 3,
+  },
+  {
+    title: "Thả Cảm Xúc / Reaction Haha 🤣 Bài Viết Telegram",
+    slug: "tang-reaction-haha-telegram",
+    description: `• Hình thức chạy: Dán link bài viết Channel Telegram và nhập số lượt thả duy nhất icon Haha 🤣.
+• Chất lượng: Thả biểu tượng Haha 🤣 tự nhiên cho nội dung giải trí, meme và cộng đồng sôi động.
+• Lưu ý: Kênh Telegram phải bật công khai và cho phép thả reaction 🤣.`,
+    price: 4,
+    originalPrice: 8,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 300,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/telegram-reaction.svg",
+    supplierProductCode: "3569",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 3,
+  },
+  {
+    title: "Thả Cảm Xúc / Reaction Chúc Mừng 🎉 Bài Viết Telegram",
+    slug: "tang-reaction-party-telegram",
+    description: `• Hình thức chạy: Dán link bài viết Channel Telegram và nhập số lượt thả duy nhất icon Chúc Mừng 🎉.
+• Chất lượng: Phù hợp bài công bố kết quả, giveaway, airdrop hoặc tin vui của cộng đồng.
+• Lưu ý: Kênh Telegram phải bật công khai và cho phép thả reaction 🎉.`,
+    price: 4,
+    originalPrice: 8,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 300,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/telegram-reaction.svg",
+    supplierProductCode: "3589",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 3,
+  },
+  {
+    title: "Thả Cảm Xúc / Reaction Vỗ Tay 👏 Bài Viết Telegram",
+    slug: "tang-reaction-clap-telegram",
+    description: `• Hình thức chạy: Dán link bài viết Channel Telegram và nhập số lượt thả duy nhất icon Vỗ Tay 👏.
+• Chất lượng: Chạy đồng bộ icon 👏 thể hiện sự ủng hộ cho thông báo dự án và bản cập nhật mới.
+• Lưu ý: Kênh Telegram phải bật công khai và cho phép thả reaction 👏.`,
+    price: 4,
+    originalPrice: 8,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 300,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/telegram-reaction.svg",
+    supplierProductCode: "3578",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 3,
+  },
+  {
+    title: "Thả Cảm Xúc / Reaction Premium Tên Lửa 🚀 Telegram",
+    slug: "tang-reaction-rocket-telegram",
+    description: `• Hình thức chạy: Dán link bài viết Channel Telegram và chọn số lượt thả emoji Premium Tên Lửa 🚀.
+• Chất lượng: Biểu tượng To The Moon 🚀 cực nổi bật cho các kênh crypto, trading và launchpad.
+• Lưu ý: Kênh cần bật hỗ trợ emoji 🚀 trong phần cài đặt Reactions.`,
+    price: 5,
+    originalPrice: 10,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 200,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/telegram-reaction.svg",
+    supplierProductCode: "3564",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 4,
+  },
+  {
+    title: "Thả Cảm Xúc / Reaction Premium Ác Quỷ 😈 Telegram",
+    slug: "tang-reaction-devil-telegram",
+    description: `• Hình thức chạy: Dán link bài viết Channel Telegram và chọn số lượt thả emoji Premium Ác Quỷ 😈.
+• Chất lượng: Biểu tượng Premium cá tính 😈 tạo điểm nhấn độc lạ cho bài đăng cộng đồng.
+• Lưu ý: Kênh cần bật hỗ trợ emoji 😈 trong phần cài đặt Reactions.`,
+    price: 5,
+    originalPrice: 10,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 200,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/telegram-reaction.svg",
+    supplierProductCode: "3566",
+    supplierPrice: 1,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 4,
+  },
+  {
+    title: "Tăng Chia Sẻ (Share) Bài Viết Kênh Telegram (Tức Thì)",
+    slug: "tang-chia-se-telegram-1000",
+    description: `• Hình thức chạy: Dán link bài viết Channel Telegram công khai (https://t.me/ten_kenh/123) và nhập số lượt chia sẻ cần tăng.
+• Chất lượng: Tốc độ 100K/ngày giúp gia tăng chỉ số thống kê (Forward / Share) uy tín khi báo cáo đối tác quảng cáo trên kênh.
+• Lưu ý: Chỉ áp dụng cho bài viết trong Public Channel.`,
+    price: 5,
+    originalPrice: 10,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 200,
+    maxQuantity: 1000000,
+    thumbnailUrl: "/images/products/telegram-share.svg",
+    supplierProductCode: "917",
+    supplierPrice: 2,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 3,
+  },
+  {
+    title: "Tăng Lượt Bot Start Telegram (Chạy Tự Động 24/7)",
+    slug: "tang-bot-start-telegram",
+    description: `• Hình thức chạy: Dán đường link Bot Telegram của bạn (https://t.me/ten_bot) và chọn số lượng người dùng bấm Start Bot.
+• Chất lượng: Tăng chỉ số Monthly Active Users (MAU) và lượt khởi chạy đầu vào cho Bot / Mini App Telegram.
+• Lưu ý: Bot phải đang hoạt động bình thường khi khách hàng bấm /start.`,
+    price: 19,
+    originalPrice: 35,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 30000,
+    thumbnailUrl: "/images/products/telegram-bot.svg",
+    supplierProductCode: "2740",
+    supplierPrice: 8,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 11,
+  },
+
+  // ================= YOUTUBE BUFF (7 Server Tiers / 3 Service Types) =================
+  {
+    title: "Tăng View Video YouTube SEO (Bảo Hành Trọn Đời)",
+    slug: "tang-view-youtube-1000",
+    description: `• Hình thức chạy: Dán đường link video hoặc YouTube Shorts công khai và nhập số lượng lượt xem cần tăng (tối thiểu 100 view).
+• Chất lượng: Nguồn View chuẩn SEO tốc độ 5K - 10K/ngày giúp giữ chân người xem ổn định, an toàn bật kiếm tiền và có bảo hành bù tụt trọn đời (Lifetime Refill).
+• Lưu ý: Video phải đặt chế độ Công khai (Public) và không bật giới hạn quốc gia / độ tuổi.`,
+    price: 59,
+    originalPrice: 99,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 300000,
+    thumbnailUrl: "/images/products/youtube-view-buff.svg",
+    supplierProductCode: "5706",
+    supplierPrice: 26,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 33,
+  },
+  {
+    title: "Tăng Like Video YouTube (Siêu Tốc - BH 60 Ngày)",
+    slug: "tang-like-youtube-1000",
+    description: `• Hình thức chạy: Dán đường link video YouTube công khai và chọn số lượng lượt thích (Like) cần tăng.
+• Chất lượng: Tốc độ khởi chạy tức thì, giúp cải thiện tỷ lệ Like/View hỗ trợ đẩy đề xuất tự nhiên, bảo hành bù tụt trong 60 ngày.
+• Lưu ý: Hãy bật hiển thị số lượt thích công khai trên video trước khi đặt đơn.`,
+    price: 19,
+    originalPrice: 35,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/youtube-like-buff.svg",
+    supplierProductCode: "2450",
+    supplierPrice: 7,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 12,
+  },
+  {
+    title: "Tăng Like Video YouTube Cao Cấp (HQ Non-Drop)",
+    slug: "tang-like-youtube-hq",
+    description: `• Hình thức chạy: Dán link video YouTube công khai và chọn số lượng Like chất lượng cao cần tăng (tối thiểu 20 like).
+• Chất lượng: Nguồn tài khoản HQ độ giữ chân cực cao (Non-Drop), tốc độ lên 50K/ngày, phù hợp video cần giữ chỉ số đẹp lâu dài.
+• Lưu ý: Video phải để Công khai và không ẩn số lượt thích.`,
+    price: 59,
+    originalPrice: 99,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 20,
+    maxQuantity: 50000,
+    thumbnailUrl: "/images/products/youtube-like-buff.svg",
+    supplierProductCode: "5672",
+    supplierPrice: 27,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 32,
+  },
+  {
+    title: "Tăng Mắt Xem Live YouTube - 15 Phút",
+    slug: "tang-mat-live-youtube-15p",
+    description: `• Hình thức chạy: Dán link buổi Livestream YouTube đang phát và chọn số lượng mắt xem giữ trong 15 phút (tối thiểu 200 mắt = 1.200đ).
+• Chất lượng: Giữ người xem đồng thời (Concurrent Viewers) ổn định giúp luồng Live có sức hút ban đầu và lên gợi ý YouTube.
+• Lưu ý: Bắt đầu Livestream công khai trước khi đặt đơn.`,
+    price: 6,
+    originalPrice: 12,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 200,
+    maxQuantity: 500000,
+    thumbnailUrl: "/images/products/youtube-live.svg",
+    supplierProductCode: "3459",
+    supplierPrice: 2,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 4,
+  },
+  {
+    title: "Tăng Mắt Xem Live YouTube - 30 Phút",
+    slug: "tang-mat-live-youtube-30p",
+    description: `• Hình thức chạy: Dán link buổi Livestream YouTube đang phát và chọn số lượng mắt xem duy trì 30 phút.
+• Chất lượng: Giữ mắt đồng thời suốt 30 phút với chi phí tối ưu cho sự kiện / talkshow / game live.
+• Lưu ý: Luồng phát phải đặt chế độ Công khai (Public) và cho phép nhúng.`,
+    price: 10,
+    originalPrice: 20,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 500000,
+    thumbnailUrl: "/images/products/youtube-live.svg",
+    supplierProductCode: "3460",
+    supplierPrice: 4,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 6,
+  },
+  {
+    title: "Tăng Mắt Xem Live YouTube - 60 Phút",
+    slug: "tang-mat-live-youtube-60p",
+    description: `• Hình thức chạy: Dán link buổi Livestream YouTube đang phát và chọn số lượng mắt xem giữ liên tục 60 phút.
+• Chất lượng: Giữ lượng người xem đồng thời suốt 1 tiếng, đẩy xếp hạng tìm kiếm livestream trực tiếp trên YouTube.
+• Lưu ý: Mở Live trước khi lên đơn và đảm bảo buổi phát kéo dài đủ 60 phút.`,
+    price: 16,
+    originalPrice: 30,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 100,
+    maxQuantity: 500000,
+    thumbnailUrl: "/images/products/youtube-live.svg",
+    supplierProductCode: "3461",
+    supplierPrice: 7,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 9,
+  },
+  {
+    title: "Tăng Mắt Xem Live YouTube - 90 Phút",
+    slug: "tang-mat-live-youtube-90p",
+    description: `• Hình thức chạy: Dán link Livestream YouTube đang phát và nhập số lượng mắt xem duy trì liên tục 90 phút.
+• Chất lượng: Giữ mắt ổn định trong 90 phút, lý tưởng cho webinar, livestream sự kiện hoặc ra mắt sản phẩm.
+• Lưu ý: Giữ luồng Live ở chế độ Công khai (Public).`,
+    price: 24,
+    originalPrice: 45,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 500000,
+    thumbnailUrl: "/images/products/youtube-live.svg",
+    supplierProductCode: "3462",
+    supplierPrice: 10,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 14,
+  },
+
+  // ================= SHOPEE (7 Server Tiers / 2 Service Types) =================
+  {
+    title: "Tăng Follow Shop Shopee Việt Nam (Profile Đẹp)",
+    slug: "tang-follow-shopee-vn",
+    description: `• Hình thức chạy: Dán đường link gian hàng Shopee của bạn (https://shopee.vn/ten_shop) và chọn số lượng người theo dõi cần tăng.
+• Chất lượng: Tài khoản người dùng Việt Nam có ảnh đại diện đẹp, ổn định lâu dài, tăng độ tin cậy cực mạnh giúp shop mới nhanh ra đơn & đạt Shop Yêu Thích.
+• Lưu ý: Copy đúng đường link trang chủ gian hàng Shopee, không điền nhầm link từng sản phẩm.`,
+    price: 229,
+    originalPrice: 350,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 10000,
+    thumbnailUrl: "/images/products/shopee-follow.svg",
+    supplierProductCode: "2856",
+    supplierPrice: 111,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 118,
+  },
+  {
+    title: "Tăng Follow Shop Shopee Quốc Tế (Tiết Kiệm)",
+    slug: "tang-follow-shopee-tiet-kiem",
+    description: `• Hình thức chạy: Dán link gian hàng Shop Shopee của bạn và chọn số lượng Follow muốn tăng.
+• Chất lượng: Chạy ngay lập tức 5K/ngày, mức giá tiết kiệm gấp 3 lần để kéo số lượng người theo dõi nền cho gian hàng Shopee.
+• Lưu ý: Sử dụng đường link gian hàng Shopee (https://shopee.vn/ten_shop), đảm bảo shop đang hoạt động bình thường.`,
+    price: 69,
+    originalPrice: 120,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/shopee-follow.svg",
+    supplierProductCode: "6338",
+    supplierPrice: 32,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 37,
+  },
+  {
+    title: "Tăng Mắt Xem Shopee Live - 15 Phút",
+    slug: "tang-mat-live-shopee-15p",
+    description: `• Hình thức chạy: Dán link phiên Shopee Live đang phát và chọn số lượng mắt xem duy trì 15 phút (tối thiểu 20 mắt = 1.380đ).
+• Chất lượng: Kéo mắt xem nhanh ngay đầu phiên Live giúp thu hút người mua lướt Shopee Live dừng lại xem sản phẩm.
+• Lưu ý: Bắt đầu phát Shopee Live công khai và copy đúng link chia sẻ phiên Live.`,
+    price: 69,
+    originalPrice: 120,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 20,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/shopee-live.svg",
+    supplierProductCode: "1793",
+    supplierPrice: 33,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 36,
+  },
+  {
+    title: "Tăng Mắt Xem Shopee Live - 30 Phút",
+    slug: "tang-mat-live-shopee-30p",
+    description: `• Hình thức chạy: Dán link phiên Shopee Live đang phát và chọn số lượng mắt xem giữ suốt 30 phút (tối thiểu 10 mắt = 1.390đ).
+• Chất lượng: Duy trì mắt xem ổn định suốt 30 phút giúp tăng độ uy tín gian hàng và đẩy đề xuất trong mục Shopee Live.
+• Lưu ý: Copy link phiên Shopee Live đang phát công khai (live.shopee.vn hoặc shp.ee).`,
+    price: 139,
+    originalPrice: 240,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 10,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/shopee-live.svg",
+    supplierProductCode: "1794",
+    supplierPrice: 66,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 73,
+  },
+  {
+    title: "Tăng Mắt Xem Shopee Live - 60 Phút",
+    slug: "tang-mat-live-shopee-60p",
+    description: `• Hình thức chạy: Dán link phiên Shopee Live đang phát và nhập số lượng mắt xem giữ liên tục 60 phút.
+• Chất lượng: Gói 1 tiếng tối ưu nhất cho phiên Live săn sale khung giờ vàng trên Shopee, giữ mắt đều và ổn định.
+• Lưu ý: Mở phiên Live trước khi đặt đơn và giữ livestream tối thiểu 60 phút.`,
+    price: 269,
+    originalPrice: 450,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 10,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/shopee-live.svg",
+    supplierProductCode: "1795",
+    supplierPrice: 131,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 138,
+  },
+  {
+    title: "Tăng Mắt Xem Shopee Live - 120 Phút",
+    slug: "tang-mat-live-shopee-120p",
+    description: `• Hình thức chạy: Dán link phiên Shopee Live đang phát và chọn số lượng mắt xem giữ liên tục trong 120 phút (2 giờ).
+• Chất lượng: Duy trì lượng mắt đều suốt 2 giờ giúp livestream của shop giữ độ nóng liên tục và cải thiện tỷ lệ chuyển đổi.
+• Lưu ý: Đặt đơn ngay khi phiên Live đã lên sóng thành công.`,
+    price: 539,
+    originalPrice: 890,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 10,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/shopee-live.svg",
+    supplierProductCode: "1797",
+    supplierPrice: 261,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 278,
+  },
+  {
+    title: "Tăng Mắt Xem Shopee Live - 240 Phút",
+    slug: "tang-mat-live-shopee-240p",
+    description: `• Hình thức chạy: Dán link phiên Shopee Live đang phát và chọn số lượng mắt xem giữ suốt 240 phút (4 giờ).
+• Chất lượng: Dành riêng cho mega live / shop live ca dài 4 tiếng liên tục, mắt ổn định tạo hiệu ứng đông người xem.
+• Lưu ý: Đảm bảo phiên Live phát ổn định suốt thời gian đã chọn.`,
+    price: 1079,
+    originalPrice: 1750,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 10,
+    maxQuantity: 100000,
+    thumbnailUrl: "/images/products/shopee-live.svg",
+    supplierProductCode: "1799",
+    supplierPrice: 521,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 558,
+  },
+];
+
+async function main() {
+  console.log(
+    `Seeding HackTim SMM supplier and ${HACKTIM_SMM_PRODUCTS.length} multi-platform buff products...`
+  );
+
+  const existingSupplier = await prisma.supplier.findUnique({
     where: { code: "HACKTIM" },
-    update: {
-      name: "HackTim SMM",
-      type: "HACKTIM",
-      baseUrl: "https://hacktim.com/api/v2",
-      apiKey: "e0d72b6a7f53ee2e9103b85914e11dc5",
-      apiSecret: "27000",
-      isActive: true,
-    },
-    create: {
-      code: "HACKTIM",
-      name: "HackTim SMM",
-      type: "HACKTIM",
-      baseUrl: "https://hacktim.com/api/v2",
-      apiKey: "e0d72b6a7f53ee2e9103b85914e11dc5",
-      apiSecret: "27000",
-      currentBalance: 418,
-      isActive: true,
-    },
   });
+
+  const supplier = existingSupplier
+    ? await prisma.supplier.update({
+        where: { code: "HACKTIM" },
+        data: {
+          name: "HackTim SMM",
+          type: "HACKTIM",
+          baseUrl: "https://hacktim.com/api/v2",
+          apiSecret: existingSupplier.apiSecret || "27000",
+          isActive: true,
+        },
+      })
+    : await prisma.supplier.create({
+        data: {
+          code: "HACKTIM",
+          name: "HackTim SMM",
+          type: "HACKTIM",
+          baseUrl: "https://hacktim.com/api/v2",
+          apiKey: process.env.HACKTIM_API_KEY || "e0d72b6a7f53ee2e9103b85914e11dc5",
+          apiSecret: "27000",
+          currentBalance: 0,
+          isActive: true,
+        },
+      });
 
   console.log("Supplier:", supplier.name);
 
-  // 2. Create or update Category
-  const category = await prisma.category.upsert({
+  const existingCategory = await prisma.category.findUnique({
     where: { slug: "dich-vu-mxh" },
-    update: {
-      name: "Dịch vụ MXH (TikTok, Facebook)",
-      description: "Tăng tim, follow, like TikTok & Facebook tự động siêu tốc",
-    },
-    create: {
-      name: "Dịch vụ MXH (TikTok, Facebook)",
-      slug: "dich-vu-mxh",
-      description: "Tăng tim, follow, like TikTok & Facebook tự động siêu tốc",
-    },
   });
+
+  const category = existingCategory
+    ? await prisma.category.update({
+        where: { slug: "dich-vu-mxh" },
+        data: {
+          name: "Dịch Vụ MXH",
+          description:
+            "Tăng tương tác đa nền tảng TikTok, Facebook, Instagram, Telegram, YouTube, Shopee tự động 24/7",
+        },
+      })
+    : await prisma.category.create({
+        data: {
+          name: "Dịch Vụ MXH",
+          slug: "dich-vu-mxh",
+          description:
+            "Tăng tương tác đa nền tảng TikTok, Facebook, Instagram, Telegram, YouTube, Shopee tự động 24/7",
+        },
+      });
 
   console.log("Category:", category.name);
 
-  // 3. Define products
-  const productsToSeed = [
-    {
-      title: "Tăng Tim / Like TikTok Việt Nam (Siêu Tốc)",
-      slug: "tang-tim-tiktok-1000",
-      description: `Tăng tim/like cho video TikTok Việt Nam chất lượng cao.
-Khởi chạy tự động sau khi thanh toán, tốc độ cao, tỷ lệ tụt cực thấp.
-Vui lòng nhập chính xác link video TikTok công khai cần tăng tim.`,
-      price: 25,
-      originalPrice: 45,
-      type: "COURSE_LINK",
-      fulfillmentType: "API_DROPSHIP",
-      minQuantity: 50,
-      maxQuantity: 15000,
-      thumbnailUrl: "https://images.unsplash.com/photo-1611162618071-b39a2ec055fb?w=600&auto=format&fit=crop&q=80",
-      supplierProductCode: "6799",
-      supplierPrice: 4,
-      supplierStock: 999999,
-      markupType: "FIXED_AMOUNT",
-      markupValue: 21,
-    },
-    {
-      title: "Tăng Follower TikTok Việt Nam",
-      slug: "tang-follow-tiktok-1000",
-      description: `Tăng người theo dõi (Followers) kênh TikTok Việt Nam thật.
-Giúp bật tính năng phát trực tiếp (Livestream) và mở giỏ hàng TikTok Shop nhanh chóng.
-Vui lòng nhập link profile kênh TikTok (dạng https://www.tiktok.com/@username).`,
-      price: 69,
-      originalPrice: 119,
-      type: "COURSE_LINK",
-      fulfillmentType: "API_DROPSHIP",
-      minQuantity: 50,
-      maxQuantity: 10000000,
-      thumbnailUrl: "https://images.unsplash.com/photo-1611605698335-8b1569810432?w=600&auto=format&fit=crop&q=80",
-      supplierProductCode: "6803",
-      supplierPrice: 20,
-      supplierStock: 999999,
-      markupType: "FIXED_AMOUNT",
-      markupValue: 49,
-    },
-    {
-      title: "Tăng Like Bài Viết Facebook",
-      slug: "tang-like-facebook-1000",
-      description: `Tăng lượt like/cảm xúc bài viết Facebook Việt Nam người dùng thật.
-Đẩy tương tác bán hàng, uy tín cho bài viết trên trang cá nhân hoặc fanpage.
-Vui lòng để bài viết ở chế độ Công khai (Public).`,
-      price: 35,
-      originalPrice: 60,
-      type: "COURSE_LINK",
-      fulfillmentType: "API_DROPSHIP",
-      minQuantity: 50,
-      maxQuantity: 2000,
-      thumbnailUrl: "https://images.unsplash.com/photo-1611162616305-c69b3fa7fbe0?w=600&auto=format&fit=crop&q=80",
-      supplierProductCode: "6741",
-      supplierPrice: 8,
-      supplierStock: 999999,
-      markupType: "FIXED_AMOUNT",
-      markupValue: 27,
-    },
-    {
-      title: "Tăng Follower Facebook (Profile/Page)",
-      slug: "tang-follow-facebook-1000",
-      description: `Tăng lượt theo dõi trang cá nhân hoặc Fanpage Facebook Việt Nam.
-Tài khoản Việt Nam chất lượng cao, độ ổn định cao, bảo hành ít tụt.
-Vui lòng bật tính năng cho phép người theo dõi công khai.`,
-      price: 49,
-      originalPrice: 89,
-      type: "COURSE_LINK",
-      fulfillmentType: "API_DROPSHIP",
-      minQuantity: 10,
-      maxQuantity: 500000,
-      thumbnailUrl: "https://images.unsplash.com/photo-1563986768609-322da13575f3?w=600&auto=format&fit=crop&q=80",
-      supplierProductCode: "5408",
-      supplierPrice: 5,
-      supplierStock: 999999,
-      markupType: "FIXED_AMOUNT",
-      markupValue: 44,
-    },
-  ];
+  for (const item of HACKTIM_SMM_PRODUCTS) {
+    const existingProduct = await prisma.product.findUnique({
+      where: { slug: item.slug },
+      select: { thumbnailUrl: true },
+    });
 
-  for (const item of productsToSeed) {
+    const keepExistingThumb =
+      existingProduct?.thumbnailUrl &&
+      !existingProduct.thumbnailUrl.includes("unsplash.com") &&
+      !item.thumbnailUrl.startsWith("/images/products/");
+
+    const resolvedThumb = keepExistingThumb
+      ? existingProduct!.thumbnailUrl!
+      : item.thumbnailUrl;
+
     const product = await prisma.product.upsert({
       where: { slug: item.slug },
       update: {
@@ -138,7 +1716,7 @@ Vui lòng bật tính năng cho phép người theo dõi công khai.`,
         fulfillmentType: item.fulfillmentType,
         minQuantity: item.minQuantity,
         maxQuantity: item.maxQuantity,
-        thumbnailUrl: item.thumbnailUrl,
+        thumbnailUrl: resolvedThumb,
         categoryId: category.id,
         isActive: true,
       },
@@ -152,7 +1730,7 @@ Vui lòng bật tính năng cho phép người theo dõi công khai.`,
         fulfillmentType: item.fulfillmentType,
         minQuantity: item.minQuantity,
         maxQuantity: item.maxQuantity,
-        thumbnailUrl: item.thumbnailUrl,
+        thumbnailUrl: resolvedThumb,
         categoryId: category.id,
         isActive: true,
       },
@@ -181,17 +1759,21 @@ Vui lòng bật tính năng cho phép người theo dõi công khai.`,
       },
     });
 
-    console.log(`Product synced: ${product.title} -> HackTim Service #${item.supplierProductCode}`);
+    console.log(
+      `Product synced: ${product.title} (${product.price}d, min=${product.minQuantity}, max=${product.maxQuantity}) -> HackTim #${item.supplierProductCode}`
+    );
   }
 
   console.log("Seeding complete!");
 }
 
-main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+if (process.env.VITEST !== "true") {
+  main()
+    .catch((e) => {
+      console.error(e);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}

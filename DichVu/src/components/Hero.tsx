@@ -76,6 +76,12 @@ export default function Hero({ initialSearch = "" }: HeroProps) {
             >
               <span>Kiểm tra Quota Key →</span>
             </Link>
+            <Link
+              href="/buff"
+              className="inline-flex items-center gap-1 text-pink-600 dark:text-pink-400 hover:underline font-semibold min-h-[44px] sm:min-h-0 py-2 sm:py-0"
+            >
+              <span>Buff MXH 6 Kênh →</span>
+            </Link>
           </div>
         </div>
       </div>

@@ -20,6 +20,10 @@ import {
 } from "@/services/payment-intent.service";
 import { isCodexProduct } from "@/services/codex-fulfillment.service";
 import { ModelApiService } from "@/services/modelapi/modelapi.service";
+import {
+  isAccountUpgradeProduct,
+  validateUpgradeAccountsInput,
+} from "@/lib/account-upgrade";
 import type { Order, OrderItem, Product } from "@prisma/client";
 
 export interface OrderItemInput {
@@ -132,6 +136,30 @@ export async function createOrder(data: CreateOrderInput) {
     }
     if (product.maxQuantity && item.quantity > product.maxQuantity) {
       throw new Error(`Số lượng đặt tối đa cho "${product.title}" là ${product.maxQuantity}`);
+    }
+  }
+
+  // Enforce mandatory real 2FA & credentials for Account Upgrade products (Up Pro 5TB Chính Chủ)
+  for (const item of data.items) {
+    const product = productMap.get(item.productId);
+    if (product && isAccountUpgradeProduct(product)) {
+      const upgradeSource =
+        (item.customerNote && item.customerNote.trim()) ||
+        (item.targetLink && item.targetLink.trim()) ||
+        (data.customerNote && data.customerNote.trim()) ||
+        "";
+
+      const check = validateUpgradeAccountsInput(upgradeSource, item.quantity);
+      if (!check.valid) {
+        throw new Error(
+          check.errorMessage ||
+            `Sản phẩm "${product.title}" bắt buộc phải cung cấp đầy đủ Gmail|MậtKhẩu|Mã 2FA hợp lệ.`
+        );
+      }
+
+      if (check.formattedNote) {
+        data.customerNote = check.formattedNote;
+      }
     }
   }
 

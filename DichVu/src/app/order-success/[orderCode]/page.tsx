@@ -11,9 +11,12 @@ import {
   Sparkles,
 } from "lucide-react";
 import { getOrderDetails } from "@/services/order.service";
+import { getBuffProgress } from "@/services/buff-progress.service";
 import { formatVND } from "@/lib/product-types";
 import SecretDisplay from "@/components/SecretDisplay";
 import OrderSuccessCelebration from "@/components/OrderSuccessCelebration";
+
+export const dynamic = "force-dynamic";
 
 interface OrderSuccessPageProps {
   params: {
@@ -130,6 +133,17 @@ export default async function OrderSuccessPage({
       })
     : "Vừa xong";
 
+  const hasBuffItem = Boolean(
+    order.orderItems?.some(
+      (item: any) =>
+        item.product?.fulfillmentType === "API_DROPSHIP" ||
+        item.product?.type === "COURSE_LINK"
+    )
+  );
+  const initialBuffProgress = hasBuffItem
+    ? await getBuffProgress(order.orderCode).catch(() => undefined)
+    : undefined;
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 pb-24">
       {(() => {
@@ -144,6 +158,7 @@ export default async function OrderSuccessPage({
             paidAtFormatted={paidFormattedDate}
             itemCount={order.deliveredItems?.length || 1}
             isKBH={isKBH}
+            isRefunded={order.upstreamStatus === "REFUNDED"}
           />
         );
       })()}
@@ -154,6 +169,7 @@ export default async function OrderSuccessPage({
           orderCode={order.orderCode}
           upstreamStatus={order.upstreamStatus}
           refundInfo={order.refundInfo}
+          initialBuffProgress={initialBuffProgress}
           deliveredItems={order.deliveredItems}
           orderItems={order.orderItems}
           accessToken={order.accessToken}

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 750" width="1200" height="750">
+  <defs>
+    <radialGradient id="p_win_bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#072242"/>
+      <stop offset="100%" stop-color="#02060f"/>
+    </radialGradient>
+    <radialGradient id="p_win_halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0078D7" stop-opacity="0.40"/>
+      <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#02060f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="p_win_corner" cx="88%" cy="88%" r="48%">
+      <stop offset="0%" stop-color="#0078D7" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#02060f" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_win_grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#ffffff" stroke-width="1" stroke-opacity="0.032"/>
+    </pattern>
+    <linearGradient id="p_win_pillGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0078D7" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.18"/>
+    </linearGradient>
+    <linearGradient id="p_win_logoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0078D7"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed edge-to-edge backdrop -->
+  <rect width="1200" height="750" fill="url(#p_win_bg)"/>
+  <rect width="1200" height="750" fill="url(#p_win_grid)"/>
+  <rect width="1200" height="750" fill="url(#p_win_corner)"/>
+
+  <!-- Atmospheric hero spotlight halo -->
+  <circle cx="600" cy="240" r="295" fill="url(#p_win_halo)"/>
+
+  <!-- Official Windows 4-pane vector mark (same authentic vector as BrandLogo.tsx) -->
+  <g transform="translate(600, 240)">
+    <svg x="-124" y="-124" width="248" height="248" viewBox="0 0 24 24" fill="none">
+      <path d="M2.5 4.5L10.5 3.4V11.2H2.5V4.5ZM2.5 12.8H10.5V20.6L2.5 19.5V12.8ZM11.8 3.2L21.5 1.8V11.2H11.8V3.2ZM11.8 12.8H21.5V22.2L11.8 20.8V12.8Z" fill="url(#p_win_logoGrad)"/>
+    </svg>
+  </g>
+
+  <!-- Typography -->
+  <g transform="translate(600, 470)" text-anchor="middle">
+    <text x="0" y="0" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="62" font-weight="900" letter-spacing="1.5">WINDOWS 10 / 11 PRO</text>
+    <g transform="translate(0, 62)">
+      <rect x="-340" y="-28" width="680" height="56" rx="28" fill="url(#p_win_pillGrad)" stroke="#38bdf8" stroke-opacity="0.52" stroke-width="1.75"/>
+      <text x="0" y="9" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="27" font-weight="800" letter-spacing="1">KEY RETAIL BẢN QUYỀN • VĨNH VIỄN</text>
+    </g>
+  </g>
+</svg>

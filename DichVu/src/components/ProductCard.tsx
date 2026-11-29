@@ -34,17 +34,23 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
     slug,
   });
 
-  const isApiKey =
-    product.category?.slug === "ai-api" ||
-    product.category?.slug === "ai" ||
-    title.toLowerCase().includes("api") ||
-    title.toLowerCase().includes("codex") ||
-    title.toLowerCase().includes("credit") ||
-    title.toLowerCase().includes("token") ||
-    title.toLowerCase().includes("key");
-
   const titleLower = (title || "").toLowerCase();
   const slugLower = (slug || "").toLowerCase();
+  const isVoiceCreditPack =
+    slugLower.includes("elevenlabs") ||
+    slugLower.includes("minimax") ||
+    titleLower.includes("elevenlabs") ||
+    titleLower.includes("minimax");
+
+  const isApiKey =
+    !isVoiceCreditPack &&
+    (product.category?.slug === "ai-api" ||
+      product.category?.slug === "ai" ||
+      titleLower.includes("api") ||
+      titleLower.includes("codex") ||
+      titleLower.includes("credit") ||
+      titleLower.includes("token") ||
+      titleLower.includes("key"));
 
   const isYoutube = !isSMM && (slugLower.includes("youtube") || titleLower.includes("youtube"));
 
@@ -57,7 +63,9 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
   const inStock = hideExactStock || stockCount > 0;
   let durationBadge: string | null = null;
   if (!isSMM) {
-    if (titleLower.includes("2 năm") || slugLower.includes("2-nam")) {
+    if (titleLower.includes("vĩnh viễn") || slugLower.includes("vinh-vien")) {
+      durationBadge = "VĨNH VIỄN";
+    } else if (titleLower.includes("2 năm") || slugLower.includes("2-nam")) {
       durationBadge = "HẠN 2 NĂM";
     } else if (titleLower.includes("18 tháng") || slugLower.includes("18-thang")) {
       durationBadge = "18 THÁNG";
@@ -67,14 +75,14 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
       durationBadge = "6 THÁNG";
     } else if (titleLower.includes("3 tháng") || slugLower.includes("3-thang")) {
       durationBadge = "3 THÁNG";
+    } else if (titleLower.includes("28 ngày") || slugLower.includes("28-ngay")) {
+      durationBadge = "28 NGÀY";
     } else if (titleLower.includes("30 ngày") || titleLower.includes("1 tháng") || slugLower.includes("1-thang") || slugLower.includes("30-ngay")) {
       durationBadge = "30 NGÀY";
     } else if (titleLower.includes("7 ngày") || slugLower.includes("7-ngay")) {
       durationBadge = "7 NGÀY";
     } else if (titleLower.includes("3 ngày") || slugLower.includes("3-ngay")) {
       durationBadge = "3 NGÀY";
-    } else if (titleLower.includes("vĩnh viễn") || slugLower.includes("vinh-vien")) {
-      durationBadge = "VĨNH VIỄN";
     }
   }
 
@@ -179,7 +187,7 @@ export default function ProductCard({ product, onQuickView }: ProductCardProps) 
               )}
             </div>
             {originalPrice && originalPrice > price && (
-              <div className="text-xs text-muted-foreground line-through font-mono">
+              <div className="text-xs text-muted-foreground line-through font-mono whitespace-nowrap">
                 {formatVND(originalPrice)}
               </div>
             )}

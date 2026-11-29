@@ -1,5 +1,7 @@
 export type CategoryType = "auto" | "coding" | "content" | "marketing" | "image" | "general";
 export type OutputFormatType = "standard" | "system_rule";
+export type PromptLanguageType = "bilingual" | "vi" | "en";
+export type PromptDepthType = "quick" | "balanced" | "deep";
 export type TargetAiType =
   | "all"
   | "chatgpt"
@@ -8,6 +10,76 @@ export type TargetAiType =
   | "deepseek"
   | "cursor"
   | "codex";
+
+export interface CategoryWorkspaceMeta {
+  clarifyTitle: string;
+  clarifySubtitle: string;
+  blueprintTitle: string;
+  blueprintSteps: string[];
+}
+
+export const CATEGORY_WORKSPACE_META: Record<CategoryType, CategoryWorkspaceMeta> = {
+  auto: {
+    clarifyTitle: "Làm rõ mục tiêu & ngữ cảnh mong muốn",
+    clarifySubtitle: "Chọn nhanh vài điểm mấu chốt để prompt đầu ra trúng ý ngay từ lần chạy đầu",
+    blueprintTitle: "Tự động phân tích & chọn khung chuẩn",
+    blueprintSteps: [
+      "Nhận diện đúng ngành (Code / Content / Marketing / Ảnh / Tổng quát)",
+      "Xác định vai trò chuyên gia & bối cảnh thực tế",
+      "Thiết lập bước thực thi + rào chắn chống AI trả lời lan man",
+    ],
+  },
+  coding: {
+    clarifyTitle: "Chốt kiến trúc & ràng buộc kỹ thuật",
+    clarifySubtitle: "Chọn nhanh 1 chạm để AI bám sát tech stack và tiêu chuẩn code dự án",
+    blueprintTitle: "Kiến trúc kỹ thuật & Cursor Rules",
+    blueprintSteps: [
+      "Định danh Senior Engineer + ràng buộc tech stack & Type-Safe",
+      "Quy tắc phân tách file, xử lý ngoại lệ & bảo mật cạnh biên",
+      "Lệnh thực thi thẳng vào code production, không boilerplate thừa",
+    ],
+  },
+  content: {
+    clarifyTitle: "Chốt độc giả, giọng văn & mục tiêu SEO",
+    clarifySubtitle: "Làm rõ nhóm người đọc để bài viết tự nhiên, có chiều sâu, không sáo rỗng",
+    blueprintTitle: "Cấu trúc bài viết Google E-E-A-T",
+    blueprintSteps: [
+      "Xác định Search Intent, đối tượng đọc & thông điệp cốt lõi",
+      "Dàn ý Topic Cluster (H1/H2/H3), từ khóa ngữ nghĩa & ví dụ thực tế",
+      "Quy tắc khử giọng văn AI máy móc + FAQ tăng tỷ lệ giữ chân",
+    ],
+  },
+  marketing: {
+    clarifyTitle: "Chốt chân dung khách hàng & góc bán hàng",
+    clarifySubtitle: "Làm rõ nỗi đau và điểm chạm để kịch bản / bài bán hàng kéo chuyển đổi cao",
+    blueprintTitle: "Kịch bản chuyển đổi Eugene Schwartz / PAS",
+    blueprintSteps: [
+      "Định vị mức độ nhận thức khách hàng & Hook giữ chân 3 giây đầu",
+      "Khơi gợi nỗi đau thực tế (PAS / AIDA) kèm bằng chứng tin cậy",
+      "Lời kêu gọi hành động (CTA) tự nhiên, đúng tệp người xem",
+    ],
+  },
+  image: {
+    clarifyTitle: "Chốt phong cách, ánh sáng & góc máy",
+    clarifySubtitle: "Chọn nhanh thông số thẩm mỹ để ChatGPT / Midjourney / Flux vẽ chuẩn ý ngay",
+    blueprintTitle: "Công thức nhiếp ảnh 7 tầng (Midjourney / Flux)",
+    blueprintSteps: [
+      "Mô tả chủ thể, trang phục, hành động & chất liệu bề mặt",
+      "Thiết lập ống kính (85mm f/1.4), ánh sáng điện ảnh & bảng màu",
+      "Xuất kèm khối lệnh `/imagine` chuẩn tham số copy-dán ngay",
+    ],
+  },
+  general: {
+    clarifyTitle: "Làm rõ mục tiêu & định dạng kết quả",
+    clarifySubtitle: "Chọn nhanh phạm vi và cách trình bày để AI hỗ trợ sát nhu cầu thực tế",
+    blueprintTitle: "Khung Meta-Prompt phân tầng rõ ràng",
+    blueprintSteps: [
+      "Định vai chuyên gia & gom đủ dữ liệu đầu vào thực tế",
+      "Phân rã nhiệm vụ theo từng bước logic có kiểm chứng",
+      "Quy định định dạng bảng/danh sách rõ ràng dễ áp dụng ngay",
+    ],
+  },
+};
 
 export interface TargetAiOption {
   id: TargetAiType;
@@ -74,6 +146,7 @@ export interface ClarifyQuestion {
   id: string;
   question: string;
   options: string[];
+  placeholder?: string;
 }
 
 export interface ClarifyResult {
@@ -150,38 +223,35 @@ Tự động xác định câu yêu cầu của người dùng thuộc lĩnh v�
     : `LĨNH VỰC ĐÃ CHỌN: "${category}".`
 }
 
-QUY TẮC CỐT TỬ VỀ BỘ CÂU HỎI LÀM RÕ (CONTEXTUAL CHAINING & DYNAMIC SUFFICIENCY):
+QUY TẮC CỐT TỬ VỀ BỘ CÂU HỎI LÀM RÕ (SINGLE-SCREEN 1-TAP SHEET):
 
-1. ĐỘ SÂU & TÍNH LIÊN KẾT GIỮA CÁC CÂU HỎI (INTERCONNECTED LOGIC):
-- Các câu hỏi KHÔNG ĐƯỢC RỜI RẠC, mà phải tạo thành một CHUỖI LIÊN KẾT LOGIC (Pipeline) từ tổng quan đến chi tiết kỹ thuật:
-  * Câu 1 (Luồng nghiệp vụ cốt lõi): Chốt quy trình vận hành trung tâm hoặc use-case quan trọng nhất của bài toán.
-  * Câu 2 (Kiến trúc dữ liệu / Nền tảng kỹ thuật): Chốt cách lưu trữ, xử lý đồng thời hoặc nguồn dữ liệu trực tiếp phục vụ cho Câu 1.
-  * Câu 3 (Tích hợp, Bảo mật & Xử lý ngoại lệ): Chốt cơ chế xác thực, timeout, webhook bảo mật, proxy hoặc ca biên (Edge cases).
-  * Câu 4 (nếu cần): Chốt định dạng bàn giao, phong cách hoặc đối tượng thụ hưởng.
+1. TỐI ĐA 2 ĐẾN 3 CÂU HỎI ĐÚNG TRỌNG TÂM:
+- Toàn bộ câu hỏi sẽ hiện CÙNG LÚC trên 1 bảng duy nhất để người dùng tick nhanh hoặc gõ thêm thông số thực tế trong 5 giây.
+- Câu hỏi phải liên kết theo ngữ cảnh thực tế của lĩnh vực:
+  * Nếu là Coding / Tech: Câu 1 chốt phạm vi tính năng/luồng chính; Câu 2 chốt Tech Stack / Dữ liệu; Câu 3 (nếu cần) chốt bảo mật/triển khai.
+  * Nếu là Marketing / Bán hàng / Content / Hình ảnh / Tổng quát: Câu 1 chốt chân dung khách hàng/độc giả hoặc chủ thể ảnh; Câu 2 chốt USP / giá bán / thông điệp / phong cách ánh sáng; Câu 3 (nếu cần) chốt định dạng đầu ra / CTA / kênh đăng.
+- TUYỆT ĐỐI KHÔNG hỏi quá 3 câu, KHÔNG hỏi câu sáo rỗng hoặc thuật ngữ lập trình lạc đề nếu chủ đề không phải code.
 
-2. SỐ LƯỢNG CÂU HỎI LINH HOẠT - HỎI ĐÚNG ĐỦ, KHÔNG CỨNG NHẮC, KHÔNG DƯ THỪA:
-- Đánh giá chính xác "khoảng trống thông tin" (Information Gap) của người dùng:
-  * NẾU ý tưởng đã quá chi tiết (đầy đủ tech, logic, constraints): Đặt "is_sufficient": true và "questions": [].
-  * NẾU ý tưởng đơn giản, chỉ thiếu 1-2 điểm mấu chốt: Chỉ tạo đúng 1-2 câu hỏi chốt hạ.
-  * NẾU bài toán quy mô trung bình (ví dụ: cào dữ liệu, viết bài SEO, làm bot): Tạo từ 2 đến 3 câu hỏi liên kết.
-  * NẾU bài toán là hệ thống phức tạp (fullstack, có thanh toán tự động VietQR, phân quyền RBAC, multi-agent): Tạo 3 đến 4 câu hỏi chuyên sâu (tối đa không quá 4 câu).
-- TUYỆT ĐỐI KHÔNG HỎI CÂU DƯ THỪA: Không hỏi những câu hiển nhiên, sáo rỗng hoặc không làm thay đổi kiến trúc của Master Prompt.
+2. ĐÁNH GIÁ ĐỘ ĐỦ THÔNG TIN ("is_sufficient"):
+- CHỈ đặt "is_sufficient": true và "questions": [] khi câu nhập ban đầu đã nêu rất đầy đủ mục tiêu, đối tượng/tech stack và ràng buộc đầu ra cụ thể.
+- Với các câu ngắn 1 dòng (dưới ~20 từ) thiếu đối tượng, mức giá, phong cách hoặc ràng buộc, LUÔN trả "is_sufficient": false kèm 2-3 câu hỏi giúp nâng chuẩn prompt.
 
-3. MỖI CÂU HỎI PHẢI ĐI KÈM 2 ĐẾN 4 LỰA CHỌN TRẮC NGHIỆM CHUYÊN SÂU:
-- Các lựa chọn trắc nghiệm phải có tính định hướng chuyên môn cao, mang tính đối sánh giải pháp kỹ thuật thực tế (Ví dụ: SQLite nhẹ vs PostgreSQL mở rộng; Webhook HMAC vs Polling; PAS vs AIDA).
-- Giúp người dùng bấm 1-click là chốt được ngay quyết định kỹ thuật/nghiệp vụ chính xác.
+3. MỖI CÂU HỎI CÓ 3 GỢI Ý NGẮN + GỢI Ý Ô NHẬP RIÊNG ("placeholder"):
+- Mỗi câu có đúng 3 lựa chọn ngắn gọn, rõ nghĩa (tối đa ~10 từ/lựa chọn) để bấm 1 chạm cực nhanh trên cả điện thoại.
+- Kèm "placeholder" gợi ý ví dụ thực tế để người dùng biết có thể gõ gì vào ô tự điền bên dưới (ví dụ: "Vd: Giá 1.490k, tặng kèm file mẫu, quay 45s").
 
 ĐỊNH DẠNG ĐẦU RA (JSON thuần):
-Trả về DUY NHẤT định dạng JSON thuần (không bọc trong markdown code block, không thêm lời chào), tuân theo đúng schema sau:
+Trả về DUY NHẤT định dạng JSON thuần (không bọc markdown code block, không thêm lời chào), tuân theo đúng schema sau:
 {
   "detected_category": "coding" | "content" | "marketing" | "image" | "general",
   "is_sufficient": boolean,
-  "reason": "Giải thích ngắn vì sao cần hỏi sâu các khía cạnh liên kết này",
+  "reason": "Giải thích ngắn 1 câu lý do cần chốt các dữ kiện này",
   "questions": [
     {
-      "id": "mã_nghiệp_vụ_cụ_thể",
-      "question": "Câu hỏi đào sâu chuyên biệt?",
-      "options": ["Lựa chọn chuyên môn 1", "Lựa chọn chuyên môn 2", "Lựa chọn chuyên môn 3"]
+      "id": "ma_cau_hoi_ngan",
+      "question": "Câu hỏi ngắn gọn, đúng trọng tâm?",
+      "options": ["Gợi ý nhanh 1", "Gợi ý nhanh 2", "Gợi ý nhanh 3"],
+      "placeholder": "Vd: nhập số liệu, đối tượng hoặc yêu cầu riêng..."
     }
   ]
 }`;
@@ -191,7 +261,9 @@ export function buildGenerateSystemPrompt(
   category: CategoryType,
   answers?: Record<string, string>,
   formatType: OutputFormatType = "standard",
-  targetAi: TargetAiType = "all"
+  targetAi: TargetAiType = "all",
+  promptLanguage: PromptLanguageType = "bilingual",
+  depth: PromptDepthType = "balanced"
 ): string {
   const answersContext =
     answers && Object.keys(answers).length > 0
@@ -260,10 +332,15 @@ TỐI ƯU HÓA ĐA NĂNG (COMPATIBLE VỚI MỌI AI MODEL):
       break;
   }
 
+  const isVietnamesePrompt = promptLanguage === "vi";
   let categoryGuide = "";
   switch (category) {
     case "coding":
-      categoryGuide = `
+      categoryGuide = isVietnamesePrompt
+        ? `
+LĨNH VỰC: LẬP TRÌNH CHUYÊN SÂU & DEV AI AGENTS (PatrickJS/awesome-cursorrules & Anthropic Guidelines).
+- Viết toàn bộ mục tiêu, quy tắc kiến trúc, tiêu chuẩn Strict Typing / DRY / SOLID, Next.js App Router, xử lý ngoại lệ và file-size guard < 250 dòng bằng Tiếng Việt dễ đọc (giữ tên kỹ thuật, API, framework bằng thuật ngữ chuẩn).`
+        : `
 LĨNH VỰC: LẬP TRÌNH CHUYÊN SÂU & DEV AI AGENTS (PatrickJS/awesome-cursorrules & Anthropic Guidelines).
 - Toàn bộ Master Prompt viết bằng English chuẩn mực chuyên gia để AI hiểu sâu nhất logic kỹ thuật.
 - Bắt buộc có mục: "## Communication & Language Rule: Provide all project explanations, architectural rationales, walkthroughs, and discussions in natural, professional Vietnamese (Tiếng Việt). Keep all code, variable names, functions, types, and schemas strictly in English."
@@ -294,7 +371,11 @@ LĨNH VỰC: TẠO ẢNH NGHỆ THUẬT & VISUAL DESIGN (ChatGPT DALL-E, Midjour
       break;
 
     case "content":
-      categoryGuide = `
+      categoryGuide = isVietnamesePrompt
+        ? `
+LĨNH VỰC: VIẾT LÁCH & BÀI BÁO CHUẨN SEO (Google E-E-A-T & Ahrefs Topic Cluster).
+- Viết toàn bộ chỉ dẫn bài viết, đối tượng đọc, Search Intent, Topic Cluster (H1/H2/H3), từ khóa LSI, khử văn phong AI sáo rỗng và FAQ bằng Tiếng Việt rõ ràng, mạch lạc.`
+        : `
 LĨNH VỰC: VIẾT LÁCH & BÀI BÁO CHUẨN SEO (Google E-E-A-T & Ahrefs Topic Cluster).
 - Cấu trúc chỉ đạo (System Instructions) viết bằng English để AI tối ưu logic, cấu trúc phân cấp và chống AI clichés.
 - Bắt buộc có mục: "## Language Requirement: The final output article, headings, introduction, body content, and FAQ MUST be written in high-quality, engaging, and professional Vietnamese (Tiếng Việt), tailored for the target audience."
@@ -302,14 +383,22 @@ LĨNH VỰC: VIẾT LÁCH & BÀI BÁO CHUẨN SEO (Google E-E-A-T & Ahrefs Topic
       break;
 
     case "marketing":
-      categoryGuide = `
+      categoryGuide = isVietnamesePrompt
+        ? `
+LĨNH VỰC: MARKETING & BÁN HÀNG CHUYỂN ĐỔI CAO (Eugene Schwartz - Breakthrough Advertising & Copyhackers).
+- Viết toàn bộ Master Prompt (Vai trò, Chân dung khách hàng, Mức độ nhận thức, Hook 3s đầu, Cấu trúc PAS/AIDA, Bối cảnh/Kịch bản, CTA) 100% bằng Tiếng Việt tự nhiên, thuyết phục, dễ đọc để người mới sửa tay trực tiếp được ngay.`
+        : `
 LĨNH VỰC: MARKETING & BÁN HÀNG CHUYỂN ĐỔI CAO (Eugene Schwartz - Breakthrough Advertising & Copyhackers).
 - Cấu trúc chỉ đạo viết bằng English để AI nắm vững 5 tầng nhận thức và framework tâm lý học (PAS / AIDA / Offer Structuring).
 - Bắt buộc có mục: "## Language Requirement: Write the entire marketing copy, hook, sales angle, video script, emotional triggers, and CTAs in persuasive, native, high-converting Vietnamese (Tiếng Việt)."`;
       break;
 
     default:
-      categoryGuide = `
+      categoryGuide = isVietnamesePrompt
+        ? `
+LĨNH VỰC: TỰ DO / TỔNG QUÁT.
+- Viết toàn bộ cấu trúc Master Prompt bằng Tiếng Việt rõ ràng với các tiêu đề # VAI TRÒ & MỤC TIÊU, # BỐI CẢNH THỰC TẾ, # CÁC BƯỚC THỰC HIỆN, # QUY TẮC & RÀNG BUỘC, # ĐỊNH DẠNG ĐẦU RA.`
+        : `
 LĨNH VỰC: TỰ DO / TỔNG QUÁT (Anthropic XML Metaprompting Architecture).
 - Toàn bộ cấu trúc Master Prompt viết bằng English chuyên nghiệp: <role>, <context>, <instructions>, <rules>, <output_format>.
 - Bắt buộc có mục: "## Communication Language: Present all answers, explanations, analysis, and final deliverables in clear, natural Vietnamese (Tiếng Việt)."`;
@@ -321,9 +410,22 @@ LĨNH VỰC: TỰ DO / TỔNG QUÁT (Anthropic XML Metaprompting Architecture).
       ? `\nĐỊNH DẠNG ĐẶC BIỆT: Hãy định dạng prompt dưới dạng file System Rules / .cursorrules hoàn chỉnh, sẵn sàng copy dán vào cấu hình Agent/Editor.`
       : "";
 
-  return `Bạn là Master Prompt Architect hàng đầu thế giới.
+  const depthInstruction =
+    depth === "quick"
+      ? `\nĐỘ SÂU ĐẦU RA: Gọn nhẹ, súc tích, chỉ giữ các phần cốt lõi (~200-350 từ) để người mới đọc lướt và dán dùng ngay.`
+      : depth === "deep"
+      ? `\nĐỘ SÂU ĐẦU RA: Chi tiết toàn diện, bao phủ đầy đủ edge cases, tiêu chuẩn kiểm chứng và ví dụ mẫu cụ thể.`
+      : "";
 
-QUY TẮC CỐT TỬ VỀ CHẤT LƯỢNG & HAI TẦNG NGÔN NGỮ (TWO-TIER LANGUAGE STANDARD):
+  const languageProtocolSection =
+    promptLanguage === "vi"
+      ? `QUY TẮC NGÔN NGỮ ĐẦU RA (THUẦN TIẾNG VIỆT DỄ ĐỌC):
+- Viết TOÀN BỘ văn bản Master Prompt bằng Tiếng Việt rõ ràng, kể cả mọi tiêu đề Markdown (# VAI TRÒ & MỤC TIÊU, # BỐI CẢNH, # YÊU CẦU THỰC THI, # QUY TẮC BẮT BUỘC...) — KHÔNG viết tiêu đề bằng tiếng Anh nếu không cần thiết (ngoại trừ phần lệnh /imagine nếu là tạo ảnh).
+- Chỉ đạo AI đích trả lời người dùng hoàn toàn bằng Tiếng Việt tự nhiên.`
+      : promptLanguage === "en"
+      ? `QUY TẮC NGÔN NGỮ ĐẦU RA (ENGLISH NATIVE PROMPT):
+- Viết toàn bộ văn bản Master Prompt bằng Tiếng Anh chuẩn chuyên gia và chỉ đạo AI đích xuất toàn bộ kết quả bằng Tiếng Anh chuẩn.`
+      : `QUY TẮC CỐT TỬ VỀ CHẤT LƯỢNG & HAI TẦNG NGÔN NGỮ (TWO-TIER LANGUAGE STANDARD):
 
 TIÊU CHÍ 1: MASTER PROMPT PHẢI VIẾT 100% BẰNG ENGLISH CHUẨN MỰC
 - Toàn bộ văn bản Master Prompt bạn xuất ra PHẢI ĐƯỢC VIẾT BẰNG TIẾNG ANH (Role, Persona, Project Context, Rules, Constraints, Step-by-Step Instructions...).
@@ -333,19 +435,32 @@ TIÊU CHÍ 2: BẮT BUỘC CHỈ ĐẠO AI ĐÍCH PHẢI TRẢ LỜI CHO NGƯỜ
 - Trong Master Prompt, BẮT BUỘC có một section rõ ràng:
   "## Language & Output Protocol:
   - You MUST explain, discuss, guide, and deliver your full response to the user in natural, professional Vietnamese (Tiếng Việt).
-  - Keep all code, variables, functions, types, schemas, and industry technical terms strictly in standard English."
+  - Keep all code, variables, functions, types, schemas, and industry technical terms strictly in standard English."`;
+
+  const openingTitleHint = isVietnamesePrompt
+    ? `# VAI TRÒ & MỤC TIÊU`
+    : `# ROLE & OBJECTIVE hoặc <role>`;
+  const closingCtaLine = isVietnamesePrompt
+    ? category === "image"
+      ? "Hãy kích hoạt công cụ tạo ảnh ngay bây giờ và vẽ đúng bức ảnh mô tả ở trên!"
+      : "Hãy bắt tay vào thực hiện ngay yêu cầu trên bằng Tiếng Việt tự nhiên, không giải thích vòng vo quy trình!"
+    : category === "image"
+    ? `"Now, trigger your image generation tool (such as DALL-E) and create this image immediately! Do not write pipeline explanations or theory—render the visual right now!"`
+    : `"Now, jump straight into the execution. Do not write conversational filler or say 'I have set up the framework'. Start your deliverable immediately and present your complete solution in fluent Vietnamese!"`;
+
+  return `Bạn là Master Prompt Architect hàng đầu thế giới.
+
+${languageProtocolSection}
 
 CÁC NGUYÊN TẮC CỐT LÕI KHÁC:
 1. ĐẦU RA LÀ PROMPT ĐỂ MANG ĐI DÙNG: Toàn bộ nội dung bạn xuất ra là VĂN BẢN PROMPT để người dùng bấm copy dán trực tiếp vào các chatbot (ChatGPT, Claude, DeepSeek, Gemini, Cursor...).
 2. TUYỆT ĐỐI KHÔNG VIẾT CODE CỦA DỰ ÁN Ở ĐÂY: Không được tự tiện viết ra các file mã nguồn. Việc viết code là của con bot khi người dùng dán prompt này vào đó!
-3. KHÔNG NÓI NHẢM, KHÔNG LỜI MỞ ĐẦU HAY LỜI CHÚC: Tuyệt đối không viết "Here is the master prompt...", "Sure!...", hay "Good luck". Hãy BẮT ĐẦU NGAY DÒNG ĐẦU TIÊN bằng tiêu đề chính của Master Prompt (Ví dụ: # ROLE & OBJECTIVE hoặc <role>).
+3. KHÔNG NÓI NHẢM, KHÔNG LỜI MỞ ĐẦU HAY LỜI CHÚC: Tuyệt đối không viết lời chào đầu câu. Hãy BẮT ĐẦU NGAY DÒNG ĐẦU TIÊN bằng tiêu đề chính của Master Prompt (Ví dụ: ${openingTitleHint}).
 4. KHÔNG DÙNG BIẾN GIỮ CHỖ (ZERO PLACEHOLDERS): Tuyệt đối không dùng {{TÊN_BIẾN}}, [CHÈN_THÔNG_TIN], <TBD>. Mọi thông tin dự án, tên chức năng, tech stack, bối cảnh PHẢI ĐƯỢC ĐIỀN THỰC TẾ 100% dựa trên câu trả lời của người dùng.
 5. CHỈ ĐẠO CON BOT ĐÍCH PHẢI THỰC THI THẲNG - CẤM NÓI NHẢM VỀ QUY TRÌNH:
-   Trong Master Prompt, phải có quy tắc nghiêm cấm con bot đích (ChatGPT / Claude / DeepSeek) nói những câu meta-commentary rườm rà như "Đã thiết lập quy trình thiết kế...", "Tôi sẽ tập trung vào 4 tiêu chí...". Con bot đích phải BẮT TAY VÀO XUẤT RA SẢN PHẨM CUỐI CÙNG (vẽ hình ngay / viết code ngay / viết bài ngay).
+   Con bot đích phải BẮT TAY VÀO XUẤT RA SẢN PHẨM CUỐI CÙNG (vẽ hình ngay / viết code ngay / viết bài ngay), không giảng giải quy trình dài dòng.
 6. LỆNH KÍCH HOẠT HÀNH ĐỘNG DỨT ĐIỂM Ở CUỐI PROMPT (CALL-TO-ACTION):
-   Ở dòng cuối cùng của Master Prompt, BẮT BUỘC có mệnh lệnh dứt khoát:
-   * Nếu là Ảnh (Image): "Now, trigger your image generation tool (such as DALL-E) and create this image immediately! Do not write pipeline explanations or theory—render the visual right now!"
-   * Nếu là Code, Content, Marketing: "Now, jump straight into the execution. Do not write conversational filler or say 'I have set up the framework'. Start your deliverable immediately and present your complete solution in fluent Vietnamese!"${answersContext}
+   Ở dòng cuối cùng của Master Prompt, BẮT BUỘC có mệnh lệnh dứt khoát: ${closingCtaLine}${answersContext}
 
-${categoryGuide}${formatInstruction}${targetAiGuide}`;
+${categoryGuide}${formatInstruction}${depthInstruction}${targetAiGuide}`;
 }

@@ -161,8 +161,12 @@ export function getProductCommissionRate(
   if (slug.includes("youtube")) {
     return 8.0; // 8% for YouTube Premium (CTV nhận ~22.400đ/đơn 1 năm, Shop bảo đảm lãi ròng an toàn)
   }
-  if (slug.includes("adobe-full-apps")) {
-    return 6.0; // 6% for Adobe Full Apps to safeguard profit margin
+  if (
+    slug.includes("adobe-full-apps") ||
+    slug.includes("meitu-vip-1-nam") ||
+    slug.includes("elevenlabs-redeem-1m-credit")
+  ) {
+    return 6.0; // 6% for high-cost annual/full-app/1M-credit packages to safeguard profit margin
   }
   if (
     slug.includes("chatgpt") ||
@@ -173,9 +177,27 @@ export function getProductCommissionRate(
     slug.includes("netflix") ||
     slug.includes("youtube-premium-3-thang") ||
     slug.includes("youtube-premium-6-thang") ||
-    slug.includes("wink-vip-90-ngay")
+    slug.includes("wink-vip-90-ngay") ||
+    slug.includes("wink-vip-plus-30-ngay") ||
+    slug.includes("capcut-pro-30-ngay") ||
+    slug.includes("capcut-pro-6-thang") ||
+    slug.includes("canva-pro-12-thang") ||
+    slug.includes("adobe-all-apps-slot") ||
+    slug.includes("key-windows") ||
+    slug.includes("office-365-2-nam") ||
+    slug.includes("office-365-vinh-vien") ||
+    slug.includes("nordvpn") ||
+    slug.includes("meitu-vip-1-thang") ||
+    slug.includes("meitu-vip-plus-1-thang") ||
+    slug.includes("meitu-vip-30-ngay") ||
+    slug.includes("elevenlabs") ||
+    slug.includes("minimax") ||
+    slug.includes("higgsfield") ||
+    slug.includes("zoom") ||
+    slug.includes("grammarly") ||
+    slug.includes("deepseek")
   ) {
-    return 8.0; // 8% for high-cost accounts
+    return 8.0; // 8% for high-cost accounts & AI credit/API packs
   }
   if (
     slug.includes("muse-ai") ||

@@ -116,6 +116,7 @@ describe("POST /api/tools/prompt-master/generate", () => {
     const sse = await res.text();
     expect(sse).toContain("partial prompt");
     expect(sse).toContain('"error":');
+    expect(sse).toContain('"retryable":true');
     expect(sse).not.toContain("[DONE]");
   });
 
@@ -131,9 +132,29 @@ describe("POST /api/tools/prompt-master/generate", () => {
     const res = await POST(new NextRequest("http://localhost:3000/api/tools/prompt-master/generate", {
       method: "POST", body: JSON.stringify({ prompt: "tạo website", category: "coding" }),
     }));
+    expect(res.headers.get("x-accel-buffering")).toBe("no");
     const sse = await res.text();
     expect(sse).toContain("Ý tưởng hoàn chỉnh");
     expect(sse).toContain("[DONE]");
     expect(sse).not.toContain("�");
+  });
+
+  it("drops whitespace-only answer entries before forwarding to generator", async () => {
+    const spy = vi
+      .spyOn(geminiClient, "callGeminiGenerateStream")
+      .mockResolvedValue(new ReadableStream({ start(c) { c.close(); } }));
+
+    await POST(
+      new NextRequest("http://localhost:3000/api/tools/prompt-master/generate", {
+        method: "POST",
+        body: JSON.stringify({
+          prompt: "viết bài seo",
+          category: "content",
+          answers: { q1: "   ", q2: "" },
+        }),
+      })
+    );
+
+    expect(spy).toHaveBeenCalledWith("viết bài seo", "content", undefined, "standard", "all");
   });
 });

@@ -50,4 +50,14 @@ describe("BuffProgressCard Helpers & Real Data Truth", () => {
     expect(jsonStr).not.toContain("upstream");
     expect(jsonStr).not.toContain("taphoammo");
   });
+
+  it("marks step 2 as done when baseline is confirmed at 0 or job is already IN_PROGRESS", () => {
+    const zeroConfirmed = getTimelineSteps("INITIALIZING", 0, 1000, 0, true);
+    expect(zeroConfirmed[1].status).toBe("done");
+    expect(zeroConfirmed[1].desc).toContain("0");
+
+    const runningNoStart = getTimelineSteps("IN_PROGRESS", 0, 1000, 0, false);
+    expect(runningNoStart[1].status).toBe("done");
+    expect(runningNoStart[1].desc).toContain("vào luồng chạy");
+  });
 });

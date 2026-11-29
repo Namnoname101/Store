@@ -84,4 +84,50 @@ describe("computeBuffMetrics - Real-time SMM Upstream Truth", () => {
     expect(result.remains).toBe(50);
     expect(result.progressPercent).toBe(0);
   });
+
+  it("locks baseline immediately while Pending and promotes to IN_PROGRESS as soon as live views increase", () => {
+    // Immediately at t=0: TikTok baseline scanned at 818 while HackTim is still Pending
+    const initial = computeBuffMetrics({
+      totalQuantity: 1000,
+      rawStatus: "Pending",
+      serverStartCount: 0,
+      serverRemains: 0,
+      baselineStartCount: 818,
+      liveCurrentCount: 818,
+    });
+    expect(initial.stage).toBe("INITIALIZING");
+    expect(initial.hasStartCount).toBe(true);
+    expect(initial.startCount).toBe(818);
+    expect(initial.currentCount).toBe(818);
+    expect(initial.targetCount).toBe(1818);
+
+    // Mid-run: TikTok reaches 1,240 views (+422) even before HackTim updates remains
+    const live = computeBuffMetrics({
+      totalQuantity: 1000,
+      rawStatus: "Pending",
+      serverStartCount: 0,
+      serverRemains: 1000,
+      baselineStartCount: 818,
+      liveCurrentCount: 1240,
+    });
+    expect(live.stage).toBe("IN_PROGRESS");
+    expect(live.deliveredCount).toBe(422);
+    expect(live.remains).toBe(578);
+    expect(live.progressPercent).toBe(42);
+    expect(live.currentCount).toBe(1240);
+    expect(live.targetCount).toBe(1818);
+  });
+
+  it("handles valid 0-view baseline without stalling when live scanner confirms 0", () => {
+    const zeroInit = computeBuffMetrics({
+      totalQuantity: 1000,
+      rawStatus: "Pending",
+      baselineStartCount: 0,
+      liveCurrentCount: 0,
+    });
+    expect(zeroInit.hasStartCount).toBe(true);
+    expect(zeroInit.startCount).toBe(0);
+    expect(zeroInit.currentCount).toBe(0);
+    expect(zeroInit.targetCount).toBe(1000);
+  });
 });

@@ -133,4 +133,67 @@ describe("Prompt Master UI Sub-Components", () => {
     expect(html).toContain("Đang phân tích ý tưởng của bạn...");
     expect(html).toContain("làm bot telegram bán thẻ");
   });
+
+  it("uses dynamic category headers in ClarifyStep and eliminates native <select> double arrows in PromptInputStep", () => {
+    const marketingClarify = renderToStaticMarkup(
+      React.createElement(ClarifyStep, {
+        prompt: "kịch bản tiktok",
+        category: "marketing",
+        questions: [
+          {
+            id: "audience",
+            question: "Tệp khách hàng chính?",
+            options: ["Mẹ bỉm", "Nhân viên văn phòng", "Sinh viên"],
+          },
+        ],
+        answers: {},
+        onAnswerChange: vi.fn(),
+        onSubmit: vi.fn(),
+        onSkip: vi.fn(),
+        onBack: vi.fn(),
+        isLoading: false,
+      })
+    );
+    expect(marketingClarify).toContain("Chốt chân dung khách hàng");
+    expect(marketingClarify).toContain("sm:grid-cols-3");
+    expect(marketingClarify).not.toContain("mắt xích kỹ thuật");
+
+    const inputHtml = renderToStaticMarkup(
+      React.createElement(PromptInputStep, {
+        prompt: "",
+        category: "auto",
+        onPromptChange: vi.fn(),
+        onCategoryChange: vi.fn(),
+        onTargetAiChange: vi.fn(),
+        onPromptLanguageChange: vi.fn(),
+        onDepthChange: vi.fn(),
+        onSubmit: vi.fn(),
+        isLoading: false,
+      })
+    );
+    expect(inputHtml).not.toContain("<select");
+    expect(inputHtml).toContain("Thuần Việt");
+    expect(inputHtml).toContain("Chuyên sâu");
+    expect(inputHtml).toContain('aria-expanded="false"');
+
+    // ClarifyStep renders ALL questions together on one screen with inline custom fields
+    const multiClarify = renderToStaticMarkup(
+      React.createElement(ClarifyStep, {
+        prompt: "bán khóa học",
+        category: "marketing",
+        questions: [
+          { id: "q1", question: "Câu hỏi 1?", options: ["A", "B", "C"] },
+          { id: "q2", question: "Câu hỏi 2?", options: ["X", "Y"] },
+        ],
+        answers: {},
+        onAnswerChange: vi.fn(),
+        onSubmit: vi.fn(),
+        onSkip: vi.fn(),
+        onBack: vi.fn(),
+        isLoading: false,
+      })
+    );
+    expect(multiClarify).toContain("Câu hỏi 1?");
+    expect(multiClarify).toContain("Câu hỏi 2?");
+  });
 });

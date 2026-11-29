@@ -724,119 +724,208 @@ describe("Supplier Adapter Engine", () => {
     });
   });
 
-  describe("HHPremiumAdapter", () => {
+  describe("CaidatLocketAdapter", () => {
     afterEach(() => {
       vi.unstubAllEnvs();
       vi.restoreAllMocks();
     });
 
-    it("resolves HHPremiumAdapter from registry aliases", async () => {
-      const { HHPremiumAdapter } = await import(
-        "../../../src/services/suppliers/adapters/hhpremium.adapter"
+    it("resolves CaidatLocketAdapter from registry aliases", async () => {
+      const { CaidatLocketAdapter } = await import(
+        "../../../src/services/suppliers/adapters/caidat-locket.adapter"
       );
-      expect(getSupplierAdapter(SupplierType.HHPREMIUM_API)).toBeInstanceOf(HHPremiumAdapter);
-      expect(getSupplierAdapter("HHPREMIUM")).toBeInstanceOf(HHPremiumAdapter);
-      expect(getSupplierAdapter("HHPREMIUM_SHOP")).toBeInstanceOf(HHPremiumAdapter);
+      expect(getSupplierAdapter(SupplierType.CAIDAT_LOCKET_API)).toBeInstanceOf(CaidatLocketAdapter);
+      expect(getSupplierAdapter("CAIDAT_LOCKET")).toBeInstanceOf(CaidatLocketAdapter);
+      expect(getSupplierAdapter("CAIDAT")).toBeInstanceOf(CaidatLocketAdapter);
     });
 
-    it("checkBalance sends X-API-Key header and returns parsed VND balance", async () => {
+    it("checkBalance sends Bearer auth header and returns parsed VND balance", async () => {
       const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-        new Response(JSON.stringify({ success: true, user_id: 1853328773, balance: 150000 }), {
+        new Response(JSON.stringify({ ok: true, telegram_id: 1853328773, balance: 250000 }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         })
       );
 
-      const adapter = getSupplierAdapter(SupplierType.HHPREMIUM_API);
+      const adapter = getSupplierAdapter(SupplierType.CAIDAT_LOCKET_API);
       const balance = await adapter.checkBalance({
-        baseUrl: "https://bot.hhpremiumsv.fun/api/shop",
-        apiKey: "shop_test_key",
+        baseUrl: "https://caidat.xyz/api/v1",
+        apiKey: "lkg_live_test_key",
       });
 
-      expect(balance).toBe(150000);
+      expect(balance).toBe(250000);
       expect(fetchSpy).toHaveBeenCalledWith(
-        "https://bot.hhpremiumsv.fun/api/shop/balance",
+        "https://caidat.xyz/api/v1/me",
         expect.objectContaining({
           method: "GET",
-          headers: expect.objectContaining({ "X-API-Key": "shop_test_key" }),
+          headers: expect.objectContaining({ Authorization: "Bearer lkg_live_test_key" }),
         })
       );
     });
 
-    it("fetchProductInfo clamps unlimited stock to 999999 and maps finite stock", async () => {
+    it("fetchProductInfo parses year (10k) and vv (30k) plans accurately", async () => {
       vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            success: true,
-            products: [
-              { id: 4, name: "Locket Gold Trial", price: 9000, stock: 1000000000, unlimited: true },
-              { id: 5, name: "Locket Gold 1 tháng", price: 15000, stock: 3, unlimited: false },
+            ok: true,
+            balance: 50000,
+            trials_open: true,
+            lifetime_available: null,
+            plans: [
+              { id: "vv", name: "Vĩnh viễn", amount: 30000, duration_days: null },
+              { id: "year", name: "1 năm", amount: 10000, duration_days: 365 },
             ],
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
         )
       );
 
-      const adapter = getSupplierAdapter(SupplierType.HHPREMIUM_API);
-      const creds = { baseUrl: "https://bot.hhpremiumsv.fun/api/shop", apiKey: "shop_test_cache" };
+      const adapter = getSupplierAdapter(SupplierType.CAIDAT_LOCKET_API);
+      const creds = { baseUrl: "https://caidat.xyz/api/v1", apiKey: "lkg_live_plans_cache" };
 
-      const trial = await adapter.fetchProductInfo(creds, "4");
-      expect(trial).toEqual({
-        supplierProductCode: "4",
-        name: "Locket Gold Trial",
-        price: 9000,
+      const yearPlan = await adapter.fetchProductInfo(creds, "year");
+      expect(yearPlan).toEqual({
+        supplierProductCode: "year",
+        name: "1 năm",
+        price: 10000,
         inStock: 999999,
       });
 
-      const oneMonth = await adapter.fetchProductInfo(creds, "5");
-      expect(oneMonth).toEqual({
-        supplierProductCode: "5",
-        name: "Locket Gold 1 tháng",
-        price: 15000,
-        inStock: 3,
+      const vvPlan = await adapter.fetchProductInfo(creds, "vv");
+      expect(vvPlan).toEqual({
+        supplierProductCode: "vv",
+        name: "Vĩnh viễn",
+        price: 30000,
+        inStock: 999999,
       });
     });
 
-    it("buyProduct handles 402 insufficient balance, 409 out of stock, and 200 delivery", async () => {
+    it("buyProduct validates username, handles balance error, and delivers DNS profile URL", async () => {
       vi.stubEnv("NODE_ENV", "production");
       vi.stubEnv("VITEST", "");
       vi.stubEnv("CI", "");
 
-      const adapter = getSupplierAdapter(SupplierType.HHPREMIUM_API);
-      const creds = { baseUrl: "https://bot.hhpremiumsv.fun/api/shop", apiKey: "shop_test_buy" };
+      const adapter = getSupplierAdapter(SupplierType.CAIDAT_LOCKET_API);
+      const creds = { baseUrl: "https://caidat.xyz/api/v1", apiKey: "lkg_live_buy_test" };
+
+      const missingUser = await adapter.buyProduct(creds, "year", 1, "ORD000", {});
+      expect(missingUser.success).toBe(false);
+      expect(missingUser.error).toContain("Username Locket");
 
       vi.spyOn(globalThis, "fetch")
         .mockResolvedValueOnce(
-          new Response(JSON.stringify({ success: false, error: "insufficient_balance" }), {
+          new Response(JSON.stringify({ ok: false, error: "insufficient_balance" }), {
             status: 402,
           })
         )
         .mockResolvedValueOnce(
-          new Response(JSON.stringify({ success: false, error: "out_of_stock" }), { status: 409 })
-        )
-        .mockResolvedValueOnce(
           new Response(
             JSON.stringify({
-              success: true,
-              order_code: "HHP-ORD-777",
-              items: ["locket_vip@example.com|pass123"],
+              ok: true,
+              order_code: "LKG-ORD-999",
+              dns_url: "https://caidat.xyz/profiles/uid123/test.mobileconfig",
             }),
             { status: 200 }
           )
         );
 
-      const err402 = await adapter.buyProduct(creds, "4", 1, "ORD001");
+      const err402 = await adapter.buyProduct(creds, "year", 1, "ORD001", {
+        customerNote: "LOCKET_USERNAME\n@dai_truong",
+      });
       expect(err402.success).toBe(false);
-      expect(err402.error).toMatch(/402/);
+      expect(err402.error).toContain("Số dư ví");
 
-      const err409 = await adapter.buyProduct(creds, "5", 1, "ORD002");
-      expect(err409.success).toBe(false);
-      expect(err409.error).toContain("hết hàng");
-
-      const ok = await adapter.buyProduct(creds, "4", 1, "ORD003");
+      const ok = await adapter.buyProduct(creds, "vv", 1, "ORD002", {
+        customerNote: "LOCKET_USERNAME\n@dai_truong",
+      });
       expect(ok.success).toBe(true);
-      expect(ok.upstreamOrderId).toBe("HHP-ORD-777");
-      expect(ok.deliveredKeys).toEqual(["locket_vip@example.com|pass123"]);
+      expect(ok.upstreamOrderId).toBe("LKG-ORD-999");
+      expect(ok.deliveredKeys[0]).toContain("@dai_truong");
+      expect(ok.deliveredKeys[0]).toContain("https://caidat.xyz/profiles/uid123/test.mobileconfig");
+    });
+
+    it("auto-attaches Cloudflare AI key (with pool round-robin) and stays non-fatal on AI error", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("VITEST", "");
+      vi.stubEnv("CI", "");
+
+      const { CaidatLocketAdapter, parseCloudflareAiKeys } = await import(
+        "../../../src/services/suppliers/adapters/caidat-locket.adapter"
+      );
+
+      expect(parseCloudflareAiKeys("acc1:tok1,acc2:tok2")).toEqual([
+        { accountId: "acc1", token: "tok1" },
+        { accountId: "acc2", token: "tok2" },
+      ]);
+      expect(parseCloudflareAiKeys("acc_single tok_single")).toEqual([
+        { accountId: "acc_single", token: "tok_single" },
+      ]);
+
+      const adapter = new CaidatLocketAdapter();
+      const creds = {
+        baseUrl: "https://caidat.xyz/api/v1",
+        apiKey: "lkg_live_auto_ai",
+        apiSecret: "acc1:tok1,acc2:tok2",
+      };
+
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        // Order 1 -> POST /orders + POST /accounts/user1/ai-key (succeeds with acc1:tok1)
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              ok: true,
+              order_code: "LKG-AI-1",
+              dns_url: "https://caidat.xyz/profiles/u1/p1.mobileconfig",
+            }),
+            { status: 200 }
+          )
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: true, has_key: true }), { status: 200 })
+        )
+        // Order 2 -> POST /orders + POST /accounts/user2/ai-key (fails 500, order must still succeed)
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              ok: true,
+              order_code: "LKG-AI-2",
+              dns_url: "https://caidat.xyz/profiles/u2/p2.mobileconfig",
+            }),
+            { status: 200 }
+          )
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: false, error: "cf_err" }), { status: 500 })
+        );
+
+      const res1 = await adapter.buyProduct(creds, "year", 1, "ORD_AI_1", {
+        customerNote: "LOCKET_USERNAME\nuser1",
+      });
+      expect(res1.success).toBe(true);
+      expect(res1.deliveredKeys[0]).toContain("Filter AI: Đã kích hoạt sẵn tự động");
+      expect(fetchSpy).toHaveBeenNthCalledWith(
+        2,
+        "https://caidat.xyz/api/v1/accounts/user1/ai-key",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ account_id: "acc1", token: "tok1" }),
+        })
+      );
+
+      const res2 = await adapter.buyProduct(creds, "vv", 1, "ORD_AI_2", {
+        customerNote: "LOCKET_USERNAME\nuser2",
+      });
+      expect(res2.success).toBe(true);
+      expect(res2.deliveredKeys[0]).not.toContain("Filter AI: Đã kích hoạt sẵn tự động");
+      expect(fetchSpy).toHaveBeenNthCalledWith(
+        4,
+        "https://caidat.xyz/api/v1/accounts/user2/ai-key",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ account_id: "acc2", token: "tok2" }),
+        })
+      );
     });
   });
 });

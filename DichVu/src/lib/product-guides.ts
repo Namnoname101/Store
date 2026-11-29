@@ -745,6 +745,46 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
     docsUrl: "https://www.meitu.com",
   },
 
+  "meitu-vip-1-thang": {
+    title: "Hướng dẫn sử dụng Meitu VIP+ 1 Tháng (30 Ngày Riêng Tư - BHF)",
+    steps: [
+      {
+        text: "Bước 1: Mở ứng dụng Meitu (iOS / Android) và vào mục 'Tôi' (Me) > 'Đăng nhập' ngay sau khi nhận đơn.",
+        caption: "Bước 1: Mở màn hình đăng nhập Meitu",
+      },
+      {
+        text: "Bước 2: Nếu tài khoản cấp dưới dạng SĐT | Mật khẩu, nhớ bấm đổi mã vùng (+86 / +852...) khớp với đầu số shop gửi trước khi nhập mật khẩu; nếu là Email | Mật khẩu thì đăng nhập trực tiếp bằng Email (nếu báo sai, hãy xóa khoảng trắng thừa và nhập tay).",
+        caption: "Bước 2: Đăng nhập đúng định dạng được cấp",
+      },
+      {
+        text: "Bước 3: Trải nghiệm trọn bộ Filter VIP, AI làm nét, xóa vật thể, xuất ảnh/video HD 4K không logo.",
+        caption: "Bước 3: Sử dụng full tính năng VIP+ 30 ngày",
+      },
+    ],
+    note: "QUY ĐỊNH BẢO HÀNH FULL 30 NGÀY: Chỉ đăng nhập 01 lần trên 01 thiết bị cố định. Tuyệt đối không đổi thiết bị, không đăng xuất, không chia sẻ hay đổi thông tin tài khoản để được bảo hành 1 đổi 1 suốt 30 ngày.",
+    docsUrl: "https://www.meitu.com",
+  },
+
+  "meitu-vip-1-nam": {
+    title: "Hướng dẫn sử dụng Meitu VIP 1 Năm (Tối đa 3 Thiết Bị - BHF)",
+    steps: [
+      {
+        text: "Bước 1: Mở ứng dụng Meitu trên điện thoại (iOS / Android), iPad hoặc máy tính (PC / Mac) và chọn mục Đăng nhập.",
+        caption: "Bước 1: Mở ứng dụng Meitu trên thiết bị cần dùng",
+      },
+      {
+        text: "Bước 2: Sử dụng thông tin bàn giao (định dạng Hotmail | Mật khẩu | Mail Meitu) để đăng nhập bằng tài khoản Meitu. Sau khi đăng nhập lần đầu, gói VIP có thể mất vài phút để đồng bộ hiển thị.",
+        caption: "Bước 2: Đăng nhập và chờ đồng bộ gói VIP",
+      },
+      {
+        text: "Bước 3: Dùng ổn định trên tối đa 3 thiết bị cùng gói 1 năm (Filter VIP, xóa vật thể AI, retouch da, xuất HD/4K không logo).",
+        caption: "Bước 3: Trải nghiệm Meitu VIP 1 năm trên tối đa 3 máy",
+      },
+    ],
+    note: "QUY ĐỊNH BẢO HÀNH FULL 1 NĂM: Không đăng nhập quá 3 thiết bị (mỗi lần đăng nhập mới được tính 1 thiết bị). Tuyệt đối không đổi mật khẩu hoặc đổi email gốc để giữ trọn quyền lợi bảo hành 1 đổi 1 suốt 12 tháng.",
+    docsUrl: "https://www.meitu.com",
+  },
+
   // ==========================================
   // 29. WINK VIP+ RIÊNG TƯ (7 NGÀY - BHF)
   // ==========================================
@@ -766,6 +806,110 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
     ],
     note: "BẢO HÀNH 7 NGÀY: Sử dụng trên 1 thiết bị cá nhân duy nhất, không thay đổi thông tin tài khoản để duy trì quyền lợi bảo hành.",
     docsUrl: "https://www.meitu.com/wink",
+  },
+
+  "wink-vip-plus-30-ngay": {
+    title: "Hướng dẫn đăng nhập Wink VIP+ 30 Ngày (Riêng Tư iOS - BHF)",
+    steps: [
+      {
+        text: "Bước 1: Mở app Wink trên thiết bị iOS (iPhone / iPad — gói 30 ngày chỉ hỗ trợ iOS) ngay sau khi nhận đơn.",
+        caption: "Bước 1: Khởi động app Wink trên iOS",
+      },
+      {
+        text: "Bước 2: Chọn đăng nhập bằng SĐT và Mật khẩu được cấp (nhớ đổi mã vùng mặc định +86 / +852 khớp với đầu số shop gửi; nếu báo lỗi hãy xóa khoảng trắng thừa và nhập tay).",
+        caption: "Bước 2: Đăng nhập SĐT + chọn đúng mã vùng",
+      },
+      {
+        text: "Bước 3: Trải nghiệm full công cụ làm nét video 4K AI, xóa vật thể nâng cao và hiệu ứng chuyển cảnh VIP suốt 30 ngày.",
+        caption: "Bước 3: Chỉnh sửa video AI với Wink VIP+",
+      },
+    ],
+    note: "QUY ĐỊNH BẢO HÀNH FULL 30 NGÀY (CHỈ DÀNH CHO iOS): Chỉ đăng nhập 01 lần trên 01 thiết bị iOS cố định. Không đăng xuất, không đổi thiết bị khác trong suốt thời hạn sử dụng.",
+    docsUrl: "https://www.meitu.com/wink",
+  },
+
+  "capcut-pro-6-thang": {
+    title: "Hướng dẫn đăng nhập CapCut Pro Cá Nhân 6 Tháng (2 Thiết Bị - BHF)",
+    steps: [
+      {
+        text: "Bước 1: Sao lưu toàn bộ dự án đang làm dở (nếu có), xóa bộ nhớ cache hoặc gỡ cài đặt rồi cài lại CapCut bản mới nhất để tránh lỗi đồng bộ đăng nhập.",
+        caption: "Bước 1: Chuẩn bị ứng dụng CapCut sạch & mới nhất",
+      },
+      {
+        text: "Bước 2: Chọn đăng nhập bằng Email & Mật khẩu được cấp. Nếu đơn hàng kèm link đổi mail, hãy đổi email bảo mật ngay trong vòng 48 giờ đầu.",
+        caption: "Bước 2: Đăng nhập & cập nhật mail bảo mật qua link kèm đơn",
+      },
+      {
+        text: "Bước 3: Sử dụng ổn định trên tối đa 2 thiết bị (1 Điện thoại + 1 PC/Mac), full hiệu ứng Pro, xóa phông AI, phụ đề tự động và xuất video 4K.",
+        caption: "Bước 3: Dùng trên tối đa 1 điện thoại + 1 máy tính",
+      },
+    ],
+    note: "BẢO HÀNH FULL 6 THÁNG: Chỉ dùng tối đa 2 thiết bị (1 ĐT + 1 PC), không login ra vào thường xuyên nhiều máy lạ để tránh hệ thống CapCut quét giới hạn thiết bị.",
+    docsUrl: "https://www.capcut.com",
+  },
+
+  "key-windows-10-11-pro": {
+    title: "Hướng dẫn kích hoạt Key Windows 10 / 11 Pro Retail Vĩnh Viễn",
+    steps: [
+      {
+        text: "Bước 1: Kiểm tra phiên bản Windows hiện tại trong Settings > System > About (Nếu đang ở bản Home: vào Settings > System > Activation > Change product key, nhập trước key nâng cấp lên Pro: XPN43-XP7KQ-KMH2P-Q3P93-2WF9G rồi khởi động lại máy).",
+        caption: "Bước 1: Đảm bảo máy đang ở Windows 10/11 Pro (hoặc nâng cấp từ Home)",
+      },
+      {
+        text: "Bước 2: Mở Settings > System > Activation > Change product key, dán chính xác mã Key 25 ký tự (XXXXX-XXXXX-XXXXX-XXXXX) vừa mua ở bảng bàn giao.",
+        caption: "Bước 2: Nhập Key bản quyền 25 ký tự",
+      },
+      {
+        text: "Bước 3: Nhấn Next > Activate để Microsoft xác thực bản quyền Retail Online vĩnh viễn cho máy tính của bạn.",
+        caption: "Bước 3: Hoàn tất kích hoạt bản quyền vĩnh viễn",
+      },
+    ],
+    note: "BẢO HÀNH KÍCH HOẠT 7 NGÀY: Key Retail kích hoạt trực tuyến 100 năm vĩnh viễn trên 1 PC/Laptop. Không lưu trữ key quá 7 ngày chưa nhập.",
+    docsUrl: "https://www.microsoft.com/en-us/software-download/windows11",
+  },
+
+  "office-365-2-nam": {
+    title: "Hướng dẫn đăng nhập & cài đặt Microsoft Office 365 (2 Năm - BHF)",
+    steps: [
+      "Bước 1: Truy cập https://portal.office.com hoặc mở ứng dụng Word, Excel, PowerPoint trên Windows / macOS / iPad / iOS / Android.",
+      "Bước 2: Đăng nhập bằng Email | Mật khẩu được cấp (tài khoản hỗ trợ dùng đồng thời tối đa 5 thiết bị).",
+      "Bước 3: Bấm Install apps để tải và sử dụng trọn bộ Word, Excel, PowerPoint, Outlook, OneNote, Teams luôn cập nhật mới nhất suốt 24 tháng.",
+    ],
+    note: "BẢO HÀNH FULL 2 NĂM (1 ĐỔI 1): Không chia sẻ công khai quá 5 thiết bị. Lưu lại thông tin đăng nhập cẩn thận để tiện sử dụng và bảo hành.",
+    docsUrl: "https://portal.office.com",
+  },
+
+  "office-365-vinh-vien-5-thiet-bi": {
+    title: "Hướng dẫn sử dụng Microsoft Office 365 (5 Thiết Bị - BH 2 Năm)",
+    steps: [
+      "Bước 1: Truy cập https://portal.office.com hoặc app Microsoft 365 trên Windows, macOS, Android, iOS, iPad.",
+      "Bước 2: Đăng nhập bằng Email | Mật khẩu riêng tư được giao tự động sau thanh toán (nên lưu kỹ mật khẩu, shop không bảo hành trường hợp quên mật khẩu).",
+      "Bước 3: Cài đặt và kích hoạt Word, Excel, PowerPoint bản quyền đồng thời trên tối đa 5 thiết bị.",
+    ],
+    note: "LƯU Ý & BẢO HÀNH 2 NĂM: Không khuyến nghị lưu dữ liệu quan trọng lên OneDrive 100GB để tránh rủi ro chính sách vùng của Microsoft; vui lòng ghi nhớ mật khẩu để giữ quyền bảo hành 2 năm.",
+    docsUrl: "https://portal.office.com",
+  },
+
+  "canva-pro-12-thang-slot": {
+    title: "Hướng dẫn nhận & kích hoạt Slot Canva Pro 12 Tháng Chính Chủ",
+    steps: [
+      "Bước 1: Kiểm tra hộp thư Email / Gmail bạn đã điền khi đặt hàng (kiểm tra cả mục Quảng cáo / Spam nếu chưa thấy).",
+      "Bước 2: Mở email mời tham gia Team Canva Pro và bấm nút Tham gia lớp học / đội nhóm (Join Team).",
+      "Bước 3: Truy cập https://www.canva.com bằng đúng Email đó, mở menu đổi Team sang Team Pro vừa nhận để sử dụng trọn bộ 12 tháng.",
+    ],
+    note: "BẢO HÀNH FULL 12 THÁNG: Chỉ cần điền đúng Email tài khoản Canva của bạn ở khung đặt hàng (không cần mật khẩu). Hỗ trợ bảo hành chuyển Team mới miễn phí suốt 1 năm.",
+    docsUrl: "https://www.canva.com",
+  },
+
+  "adobe-all-apps-slot-1-thang": {
+    title: "Hướng dẫn nhận Slot Adobe All Apps 1 Tháng Chính Chủ & Tự Bảo Hành",
+    steps: [
+      "Bước 1: Kiểm tra hộp thư Email bạn đã điền khi đặt mua để nhận lời mời vào Team Adobe All Apps (có thể mất vài phút để hệ thống thêm Email vào Team).",
+      "Bước 2: Đăng nhập https://creativecloud.adobe.com hoặc Creative Cloud Desktop bằng đúng Email vừa nhập, chọn đúng Profile / Organization mới được mời để dùng full 20+ app (Photoshop, Premiere, After Effects, Illustrator...) kèm AI Credit.",
+      "Bước 3: Nếu gặp tình trạng mất gói giữa kỳ, truy cập ngay https://reseller.ado-besoft.com/status > nhập Email của bạn > bấm 'Press here to change to active organization' rồi đăng xuất/đăng nhập lại để nhận Team mới tức thì.",
+    ],
+    note: "BẢO HÀNH FULL 30 NGÀY CHỦ ĐỘNG 24/7: Bạn có thể gia hạn giữ nguyên dữ liệu Cloud hoặc tự chuyển Team mới ngay tại cổng tự bảo hành ado-besoft.com.",
+    docsUrl: "https://creativecloud.adobe.com",
   },
 
   // ==========================================
@@ -801,8 +945,8 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
         caption: "Bước 1: Cài đặt phần mềm NordVPN chính hãng",
       },
       {
-        text: "Bước 2: Mở ứng dụng và chọn 'Log In' (Đăng nhập) bằng Email và Mật khẩu được bàn giao trong đơn hàng.",
-        caption: "Bước 2: Đăng nhập tài khoản NordVPN",
+        text: "Bước 2: Truy cập https://my.nordaccount.com/activate/, đăng nhập tài khoản Nord cá nhân của bạn rồi dán Mã kích hoạt (Code) nhận được trong đơn để nâng gói Basic 3 tháng chính chủ.",
+        caption: "Bước 2: Nhập Code kích hoạt tại my.nordaccount.com/activate/",
       },
       {
         text: "Bước 3: Chọn quốc gia muốn kết nối trên bản đồ và bấm 'Quick Connect' để đổi IP tốc độ cao và bảo mật kết nối.",
@@ -904,14 +1048,294 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
   },
 
   "locket-gold": {
-    title: "Hướng dẫn kích hoạt Locket Gold VIP (Mở khóa Huy hiệu, Video 30s & Chống thu hồi DNS)",
+    title: "Hướng dẫn cài đặt Locket Gold iOS DNS & Lưu ý bắt buộc trước khi sử dụng",
     steps: [
-      "Bước 1: Mở ứng dụng Locket Widget trên điện thoại (iOS / Android) và cập nhật lên phiên bản mới nhất.",
-      "Bước 2: Xem chi tiết đơn hàng vừa thanh toán thành công trên website để nhận thông tin kích hoạt & hướng dẫn cấu hình DNS chống thu hồi được giao tự động 24/7.",
-      "Bước 3: Thực hiện theo từng bước hướng dẫn bàn giao trong đơn để mở khóa huy hiệu Locket Gold, quay video 30s, PhotoBooth, Filter AI theo gói và các tiện ích tặng kèm (Spotify Premium...).",
+      "Bước 1 (Chuẩn bị trên iPhone / iPad): Gỡ sạch toàn bộ cấu hình DNS cũ hoặc DNS khác đang có trên máy (Cài đặt > Cài đặt chung > Quản lý VPN & Thiết bị) và đảm bảo KHÔNG BẬT VPN.",
+      "Bước 2 (Tải & Cài hồ sơ DNS): Mở link hồ sơ DNS (.mobileconfig) nhận được trong đơn hàng bằng trình duyệt Safari trên iOS → chọn Cho phép → vào Cài đặt > Đã tải về hồ sơ > Cài đặt.",
+      "Bước 3 (Bật tin cậy chứng nhận): Vào Cài đặt > Cài đặt chung > Giới thiệu > Cài đặt tin cậy chứng nhận → Bật công tắc tin cậy đầy đủ cho mục 'Locket Private CA'.",
+      "Bước 4 (Kích hoạt tính năng): Tắt hẳn ứng dụng Locket (vuốt bỏ chạy nền) rồi mở lại. Nếu mới cài chưa thấy tính năng, hãy Đăng xuất → Đăng nhập lại Locket kết hợp bật/tắt Chế độ máy bay.",
     ],
-    note: "CHÍNH SÁCH BẢO HÀNH: Hỗ trợ cấu hình chống thu hồi DNS & bảo hành chuẩn theo từng gói (Trial 3 ngày, 1 Tháng, 3 Tháng, 6 Tháng, 1 Năm hoặc Trọn Đời). Giữ nguyên cấu hình DNS theo hướng dẫn để duy trì trạng thái VIP ổn định.",
+    note: "LƯU Ý BẮT BUỘC TỪ HỆ THỐNG: (1) Chỉ hỗ trợ thiết bị iOS — cài duy nhất 1 hồ sơ DNS, không cài app thứ 3, không đụng iCloud. (2) KHÔNG BẬT VPN khi dùng (bật VPN sẽ mất Gold và không chạy được tính năng AI). (3) Trọn bộ tính năng: Locket Gold (không huy hiệu), không quảng cáo, Photobooth + ghép nền Thứ 2 → Chủ Nhật & khung ngày lễ, quay video 60s, đăng video 10s/6MB từ thư viện có Mic + âm thanh, Ghi chú AI, Caption theo giờ/Gen Z, ghim Note riêng từng nick, và Filter AI đã được shop kích hoạt sẵn tự động (cài DNS xong dùng ngay, không cần tự tạo key Cloudflare). (4) CHÍNH SÁCH GÓI (KBH): Không áp dụng bảo hành do mức phí siêu rẻ chỉ phục vụ duy trì server & nâng cấp tính năng lâu dài.",
     docsUrl: "https://locketcamera.com",
+  },
+
+  // ==========================================
+  // BATCH 2: VOICE AI, VIDEO AI, WORKSPACE & DEVELOPER APIs
+  // ==========================================
+  "elevenlabs-redeem-100k-credit": {
+    title: "Hướng dẫn kích hoạt Code ElevenLabs 100K Credit tại GenVoice.pro",
+    steps: [
+      {
+        text: "Bước 1: Truy cập cổng quy đổi chính thức tại https://genvoice.pro/ và đăng ký / đăng nhập tài khoản cá nhân của bạn.",
+        caption: "Bước 1: Mở trang GenVoice.pro và đăng nhập tài khoản",
+      },
+      {
+        text: "Bước 2: Vào mục Nạp Credit / Redeem Code, dán chính xác mã Redeem 100K Credit nhận được sau khi thanh toán thành công.",
+        caption: "Bước 2: Nhập mã Code kích hoạt 100K Credit",
+      },
+      {
+        text: "Bước 3: Sử dụng ngay không giới hạn thời hạn (trừ dần theo Credit), hỗ trợ clone giọng nói ElevenLabs, lồng tiếng MiniMax và model CapCut miễn phí kèm theo; có thể chia sẻ dùng chung không giới hạn thiết bị.",
+        caption: "Bước 3: Tạo giọng đọc AI chuyên nghiệp không hết hạn theo tháng",
+      },
+    ],
+    note: "CHÍNH SÁCH & QUYỀN LỢI: Không giới hạn thiết bị & thời hạn tháng (chỉ trừ theo Credit), được sử dụng song song MiniMax Speech và model CapCut miễn phí trên GenVoice.pro. Bảo hành kích hoạt đủ Credit & lỗi hệ thống.",
+    docsUrl: "https://genvoice.pro/",
+  },
+
+  "elevenlabs-redeem-131k-credit": {
+    title: "Hướng dẫn nạp Code ElevenLabs 131K Credit tại Vibi.pro (Không hết hạn)",
+    steps: [
+      {
+        text: "Bước 1: Truy cập website https://vibi.pro và đăng nhập hoặc tạo tài khoản Vibi.pro của riêng bạn.",
+        caption: "Bước 1: Mở trang quản lý Vibi.pro",
+      },
+      {
+        text: "Bước 2: Mở mục Redeem / Nhập Code, dán mã Code 131K Credit nhận được tại bảng bàn giao đơn hàng và bấm xác nhận nạp.",
+        caption: "Bước 2: Quy đổi mã Code thành 131.000 Credit",
+      },
+      {
+        text: "Bước 3: Toàn bộ 131K Credit được cộng trực tiếp vào tài khoản, không giới hạn ngày hết hạn (Credit vĩnh viễn cho tới khi dùng hết) để tạo Text-to-Speech, Voice Cloning và Dubbing chất lượng cao.",
+        caption: "Bước 3: Sử dụng Credit vĩnh viễn theo tiến độ dự án",
+      },
+    ],
+    note: "CHÍNH SÁCH BẢO HÀNH: Hỗ trợ kích hoạt trọn 131K Credit chuẩn xác (hiện có các gói ElevenLabs v2/v3, MiniMax, Hailuo...). Bảo hành lỗi mã Code khi nạp, sai số lượng Credit lúc kích hoạt hoặc sự cố từ hệ thống Vibi.pro.",
+    docsUrl: "https://vibi.pro",
+  },
+
+  "elevenlabs-redeem-300k-credit": {
+    title: "Hướng dẫn nạp Code ElevenLabs 300K Credit tại Vibi.pro (Không hết hạn)",
+    steps: [
+      {
+        text: "Bước 1: Truy cập website https://vibi.pro và đăng nhập hoặc tạo tài khoản Vibi.pro của riêng bạn.",
+        caption: "Bước 1: Mở trang quản lý Vibi.pro",
+      },
+      {
+        text: "Bước 2: Mở mục Redeem / Nhập Code, dán mã Code 300K Credit nhận được tại bảng bàn giao đơn hàng và bấm xác nhận nạp.",
+        caption: "Bước 2: Quy đổi mã Code thành 300.000 Credit",
+      },
+      {
+        text: "Bước 3: Toàn bộ 300K Credit được cộng vào ví của bạn, dùng không giới hạn ngày hết hạn cho thu âm podcast, review phim, video TikTok/YouTube và lồng tiếng đa ngôn ngữ.",
+        caption: "Bước 3: Sản xuất voice AI quy mô lớn",
+      },
+    ],
+    note: "CHÍNH SÁCH BẢO HÀNH: Credit không hết hạn theo tháng. Bảo hành lỗi mã Code khi nạp, sai số lượng Credit hoặc sự cố hệ thống Vibi.pro.",
+    docsUrl: "https://vibi.pro",
+  },
+
+  "elevenlabs-redeem-1m-credit": {
+    title: "Hướng dẫn nạp Code ElevenLabs 1 Triệu Credit tại Vibi.pro (Không hết hạn)",
+    steps: [
+      {
+        text: "Bước 1: Truy cập website https://vibi.pro và đăng nhập vào tài khoản studio / cá nhân của bạn.",
+        caption: "Bước 1: Truy cập cổng Vibi.pro",
+      },
+      {
+        text: "Bước 2: Vào mục Nhập Code (Redeem Code), dán mã Code 1.000.000 Credit nhận được trong đơn hàng.",
+        caption: "Bước 2: Nạp 1.000.000 Credit tức thì",
+      },
+      {
+        text: "Bước 3: Khai thác gói dung lượng Studio 1M Credit không hết hạn cho team sản xuất nội dung, kênh YouTube Faceless, sách nói và lồng tiếng số lượng lớn.",
+        caption: "Bước 3: Sẵn sàng sản xuất nội dung AI không giới hạn",
+      },
+    ],
+    note: "CHÍNH SÁCH BẢO HÀNH: Bảo hành kích hoạt đủ 1.000.000 Credit không hết hạn, xử lý nhanh lỗi code khi nhập hoặc sự cố hệ thống Vibi.pro.",
+    docsUrl: "https://vibi.pro",
+  },
+
+  "minimax-redeem-100k-credit": {
+    title: "Hướng dẫn kích hoạt Code MiniMax 100K Credit tại GenVoice.pro",
+    steps: [
+      {
+        text: "Bước 1: Truy cập website https://genvoice.pro/ và đăng nhập hoặc tạo tài khoản mới.",
+        caption: "Bước 1: Mở GenVoice.pro",
+      },
+      {
+        text: "Bước 2: Vào mục Redeem Code, dán mã Code MiniMax 100K Credit được giao tự động sau thanh toán.",
+        caption: "Bước 2: Nhập mã Redeem 100K Credit",
+      },
+      {
+        text: "Bước 3: Sử dụng ngay giọng đọc MiniMax Speech tiếng Việt / đa ngôn ngữ tự nhiên kèm quyền dùng chung ElevenLabs và model CapCut miễn phí, không giới hạn thiết bị và không lo hết hạn theo tháng.",
+        caption: "Bước 3: Tạo giọng nói tự nhiên & chia sẻ linh hoạt",
+      },
+    ],
+    note: "CHÍNH SÁCH & QUYỀN LỢI: Tài nguyên trừ theo Credit, không hết hạn theo tháng, chia sẻ dùng được trên nhiều thiết bị; tích hợp thêm ElevenLabs và model CapCut miễn phí trên GenVoice.pro.",
+    docsUrl: "https://genvoice.pro/",
+  },
+
+  "higgsfield-genjutsu-1-thang": {
+    title: "Hướng dẫn đăng nhập & dùng Higgsfield AI Genjutsu (Motion / Swap)",
+    steps: [
+      {
+        text: "Bước 1: Truy cập link https://higgsfield.ai/ai/video?model=genjutsu (khuyến nghị mở trình duyệt sạch hoặc ẩn danh).",
+        caption: "Bước 1: Mở trang Higgsfield AI model Genjutsu",
+      },
+      {
+        text: "Bước 2: Đăng nhập theo thông tin TK | MK được bàn giao ở trên. Khi hệ thống gửi mã xác minh OTP về email, bấm mở Liên kết OTP kèm theo (tại smail1s.com hoặc dongvanfb.net) để lấy mã 6 số nhập vào.",
+        caption: "Bước 2: Đăng nhập & lấy mã OTP qua link webmail kèm đơn",
+      },
+      {
+        text: "Bước 3: Tải ảnh/video nhân vật lên mô hình Genjutsu để tạo Motion / Swap (hỗ trợ 480p hoặc 720p, tối đa 30 giây/video). Thời gian máy chủ render mỗi video thường mất khoảng 20 phút.",
+        caption: "Bước 3: Xuất video AI Motion / Swap thời lượng tới 30s",
+      },
+    ],
+    note: "CHÍNH SÁCH BẢO HÀNH: Tài khoản gói Free mở khóa tạo 1 video Motion / Swap model Genjutsu (480p/720p, tối đa 30s, render ~20 phút). Bảo hành đăng nhập & kiểm tra quyền tạo video trong 24 giờ đầu kể từ khi nhận đơn.",
+    docsUrl: "https://higgsfield.ai/ai/video?model=genjutsu",
+  },
+
+  "zoom-pro-28-ngay-bhf": {
+    title: "Hướng dẫn đăng nhập Zoom Pro 28 Ngày (100 Thành Viên • BHF)",
+    steps: [
+      {
+        text: "Bước 1: Mở ứng dụng Zoom Workplace trên máy tính / điện thoại hoặc truy cập https://zoom.us/signin.",
+        caption: "Bước 1: Mở ứng dụng hoặc trang đăng nhập Zoom",
+      },
+      {
+        text: "Bước 2: Nhập Email | Mật khẩu được giao trong đơn (định dạng Email|Pass|Web mail). Nếu Zoom hỏi bật bảo mật 2FA, bạn chọn 'Bỏ qua' (Skip) để vào thẳng phòng họp.",
+        caption: "Bước 2: Đăng nhập tài khoản Zoom Pro",
+      },
+      {
+        text: "Bước 3: Nếu Zoom gửi mã xác nhận OTP về hộp thư Web mail: mở link Web mail kèm đơn. Lưu ý đặc biệt: nếu danh sách hộp thư bên ngoài chỉ hiển thị dòng '333333', hãy bấm CLICK THẲNG VÀO BÊN TRONG bức thư đó để xem mã OTP 6 số thật sự.",
+        caption: "Bước 3: Lấy mã OTP thật trong Web mail nếu được hỏi",
+      },
+    ],
+    note: "CHÍNH SÁCH BẢO HÀNH (BHF 28 NGÀY): Mở họp lên tới 100 thành viên, giới hạn mỗi phiên họp 30 giờ liên tục. Bảo hành 1 đổi 1 trọn vẹn suốt 28 ngày sử dụng. Vui lòng không đổi email hoặc mật khẩu tài khoản gốc.",
+    docsUrl: "https://zoom.us/signin",
+  },
+
+  "ilovepdf-premium-1-nam": {
+    title: "Hướng dẫn đăng nhập & sử dụng iLovePDF Premium 1 Năm",
+    steps: [
+      {
+        text: "Bước 1: Truy cập trang chủ chính thức https://www.ilovepdf.com/ hoặc mở ứng dụng iLovePDF Desktop / Mobile.",
+        caption: "Bước 1: Mở trang chủ iLovePDF",
+      },
+      {
+        text: "Bước 2: Bấm 'Log in' và nhập Email | Mật khẩu tài khoản Premium 1 năm được bàn giao trong đơn hàng.",
+        caption: "Bước 2: Đăng nhập tài khoản Premium",
+      },
+      {
+        text: "Bước 3: Sử dụng không giới hạn toàn bộ công cụ PDF bản quyền: Nén, Gộp, Tách, Chuyển đổi PDF sang Word/Excel/PPT, OCR nhận dạng văn bản, Ký số và xử lý hàng loạt không quảng cáo.",
+        caption: "Bước 3: Xử lý tài liệu PDF tốc độ cao suốt 12 tháng",
+      },
+    ],
+    note: "CHÍNH SÁCH BẢO HÀNH: Bảo hành đăng nhập và kích hoạt gói iLovePDF Premium chuẩn 1 năm trong 24 giờ đầu kể từ khi nhận đơn. Không chia sẻ công khai quá nhiều thiết bị.",
+    docsUrl: "https://www.ilovepdf.com/",
+  },
+
+  "grammarly-ai-pro-1-thang-bhf": {
+    title: "Hướng dẫn đăng nhập Grammarly AI Pro 1 Tháng (BHF 30 Ngày)",
+    steps: [
+      {
+        text: "Bước 1: Truy cập https://app.grammarly.com/ hoặc cài đặt tiện ích Grammarly Extension trên Chrome / Word / macOS / Windows.",
+        caption: "Bước 1: Mở Grammarly App hoặc cài Extension",
+      },
+      {
+        text: "Bước 2: Đăng nhập bằng Email | Mật khẩu được cấp ở trên (nếu có kèm link lấy mã xác minh email, mở link để nhận code đăng nhập).",
+        caption: "Bước 2: Đăng nhập tài khoản Grammarly AI Pro",
+      },
+      {
+        text: "Bước 3: Kiểm tra trạng thái gói Pro: sử dụng kiểm tra ngữ pháp, gợi ý viết lại câu bằng Grammarly AI, kiểm tra đạo văn (Plagiarism Checker) và AI Detector không giới hạn trong 30 ngày.",
+        caption: "Bước 3: Tận hưởng trợ lý viết tiếng Anh chuẩn bản ngữ",
+      },
+    ],
+    note: "CHÍNH SÁCH BẢO HÀNH (BHF 30 NGÀY): Bảo hành 1 đổi 1 trọn vẹn suốt 30 ngày nếu mất gói Pro. Tuyệt đối không đổi mật khẩu hoặc thay đổi email gốc của tài khoản.",
+    docsUrl: "https://app.grammarly.com/",
+  },
+
+  "api-deepseek-10-1-thang-bhf": {
+    title: "Hướng dẫn nạp Code CDK & tạo API Key DeepSeek V4.1 tại Vibi.top ($10 • BHF)",
+    steps: [
+      {
+        text: "Bước 1: Truy cập cổng API chính thức tại https://vibi.top và đăng nhập hoặc đăng ký một tài khoản Vibi.top cá nhân.",
+        caption: "Bước 1: Truy cập vibi.top và đăng nhập tài khoản",
+      },
+      {
+        text: "Bước 2: Vào mục Wallet (Ví) > chọn Redeem Code, dán chính xác mã CDK $10 nhận được từ đơn hàng để cộng $10 Credit vào tài khoản.",
+        caption: "Bước 2: Nạp mã CDK vào Wallet > Redeem Code",
+      },
+      {
+        text: "Bước 3: Chuyển sang mục Token / API Keys > bấm Create Key để tạo mã sk-... của riêng bạn.",
+        caption: "Bước 3: Tạo API Key sử dụng cho app & IDE",
+      },
+      {
+        text: "Bước 4: Cấu hình Base URL: https://vibi.top/v1 (chuẩn OpenAI SDK). Chạy mượt DeepSeek V4.1 Flash cùng hệ sinh thái đa mô hình: Claude Opus 5.5/5, Sonnet 5, GPT-6 Astra/Sol, Qwen 3.8 Flash, GLM 5.3 Flash, GPT Image 2/2.5 (ước tính $1 ~ 1-2M tokens).",
+        caption: "Bước 4: Kết nối Base URL https://vibi.top/v1 và bắt đầu gọi API",
+      },
+    ],
+    note: "BẢO HÀNH FULL 1 THÁNG (BHF): Tài nguyên $10 Credit có hạn mức sử dụng trong 1 tháng trên https://vibi.top, bảo hành trọn vẹn 30 ngày. Xem thêm hướng dẫn cấu hình chi tiết tại https://vibi.top/docs-setup/vi.",
+    docsUrl: "https://vibi.top/docs-setup/vi",
+  },
+
+  "api-deepseek-100-1-thang-bhf": {
+    title: "Hướng dẫn nạp Code CDK & tạo API Key DeepSeek V4.1 tại Vibi.top ($100 • BHF)",
+    steps: [
+      {
+        text: "Bước 1: Truy cập cổng API chính thức tại https://vibi.top và đăng nhập vào tài khoản cá nhân của bạn.",
+        caption: "Bước 1: Mở vibi.top",
+      },
+      {
+        text: "Bước 2: Mở Wallet (Ví) > Redeem Code, dán mã CDK $100 được giao tự động sau thanh toán để nhận $100 hạn mức.",
+        caption: "Bước 2: Quy đổi mã CDK $100 tức thì",
+      },
+      {
+        text: "Bước 3: Vào mục API Keys tạo mã sk-... riêng và điền Base URL: https://vibi.top/v1 vào Cursor, Cline, Roo Code, OpenClaw hoặc script Python/TS.",
+        caption: "Bước 3: Tạo API Key & kết nối Endpoint vibi.top/v1",
+      },
+      {
+        text: "Bước 4: Thoải mái chạy khối lượng lớn DeepSeek V4.1 Flash, Claude Opus 5.5, GPT-6 Astra/Sol, Qwen 3.8 Flash, GLM 5.3 Flash, GPT Image 2/2.5 (~100-200M tokens trong gói 1 tháng).",
+        caption: "Bước 4: Gọi đa mô hình AI hiệu năng cao quy mô lớn",
+      },
+    ],
+    note: "BẢO HÀNH FULL 1 THÁNG (BHF): Hạn mức $100 sử dụng trong 1 tháng, bảo hành 1 đổi 1 suốt 30 ngày. Chi tiết thiết lập công cụ xem tại https://vibi.top/docs-setup/vi.",
+    docsUrl: "https://vibi.top/docs-setup/vi",
+  },
+
+  "api-grok-50-1-thang-bhf": {
+    title: "Hướng dẫn sử dụng API Key Grok xAI $50 tại Vibi.top (Dùng Ngay • BHF)",
+    steps: [
+      {
+        text: "Bước 1: Sao chép trực tiếp mã API Key (sk-...) được hệ thống bàn giao tự động ngay sau khi thanh toán — KHÔNG cần thao tác nhập code web.",
+        caption: "Bước 1: Nhận trực tiếp API Key xAI sẵn sàng sử dụng",
+      },
+      {
+        text: "Bước 2: Cấu hình Base URL: https://vibi.top/v1 (OpenAI Compatible) và dán API Key vào phần mềm của bạn (Cursor, Cline, Roo Code, Chatbox, Python/NodeJS).",
+        caption: "Bước 2: Điền Base URL https://vibi.top/v1 + API Key",
+      },
+      {
+        text: "Bước 3: Gọi ngay các model xAI mới nhất: grok-4.3, grok-4.5, grok-4.6, grok-4.7 và grok-build-0.1 với $50 Credit dùng trong 1 tháng.",
+        caption: "Bước 3: Chạy Grok 4.3 – 4.7 tốc độ cao",
+      },
+      {
+        text: "Bước 4: Tra cứu số dư $50 và lịch sử tiêu thụ token theo thời gian thực tại https://vibi.top/docs-setup/vi/usage (không chia sẻ Key lên repo công khai).",
+        caption: "Bước 4: Kiểm tra quota trực tuyến tại vibi.top/docs-setup/vi/usage",
+      },
+    ],
+    note: "BẢO HÀNH FULL 1 THÁNG (BHF): API Key giao thẳng $50 Credit, dùng trong 30 ngày, bảo hành trọn vẹn suốt 1 tháng (1 đổi 1 nếu lỗi Key). Tuyệt đối bảo mật không public API Key.",
+    docsUrl: "https://vibi.top/docs-setup/vi/usage",
+  },
+
+  "api-grok-100-1-thang-bhf": {
+    title: "Hướng dẫn sử dụng API Key Grok xAI $100 tại Vibi.top (Dùng Ngay • BHF)",
+    steps: [
+      {
+        text: "Bước 1: Sao chép trực tiếp mã API Key (sk-...) được giao ngay trên màn hình đơn hàng — dùng thẳng qua OpenAI Compatible SDK, không cần bước redeem web.",
+        caption: "Bước 1: Copy API Key Grok xAI $100",
+      },
+      {
+        text: "Bước 2: Điền Base URL: https://vibi.top/v1 và dán API Key vào IDE lập trình hoặc backend AI của bạn.",
+        caption: "Bước 2: Kết nối Endpoint https://vibi.top/v1",
+      },
+      {
+        text: "Bước 3: Chọn model grok-4.3, grok-4.5, grok-4.6, grok-4.7 hoặc grok-build-0.1 để suy luận và lập trình Agent ở quy mô lớn.",
+        caption: "Bước 3: Vận hành các mô hình xAI thế hệ mới",
+      },
+      {
+        text: "Bước 4: Theo dõi số dư $100 và nhật ký request bất cứ lúc nào tại https://vibi.top/docs-setup/vi/usage.",
+        caption: "Bước 4: Giám sát hạn mức sử dụng theo thời gian thực",
+      },
+    ],
+    note: "BẢO HÀNH FULL 1 THÁNG (BHF): API Key cấp thẳng $100 Credit hạn 30 ngày, bảo hành Full 1 tháng. Không để lộ API Key lên GitHub/Client công khai.",
+    docsUrl: "https://vibi.top/docs-setup/vi/usage",
   },
 
 };
@@ -966,9 +1390,13 @@ export function resolveProductInstruction(params: {
     return PRODUCT_GUIDES["cursor-pro"];
   }
 
-  // 2.5 Windows
-  if (cleanSlug.includes("win") || cleanTitle.includes("win")) {
-    return PRODUCT_GUIDES["windows-11-pro"];
+  // 2.5 Windows (tránh nhầm từ khóa "wink")
+  if (
+    (cleanSlug.includes("win") || cleanTitle.includes("win")) &&
+    !cleanSlug.includes("wink") &&
+    !cleanTitle.includes("wink")
+  ) {
+    return PRODUCT_GUIDES["key-windows-10-11-pro"] || PRODUCT_GUIDES["windows-11-pro"];
   }
 
   // 2.6 Office
@@ -983,7 +1411,23 @@ export function resolveProductInstruction(params: {
 
   // 2.8 Meitu VIP
   if (cleanSlug.includes("meitu") || cleanTitle.includes("meitu")) {
-    return PRODUCT_GUIDES["meitu"];
+    if (
+      cleanSlug.includes("1-nam") ||
+      cleanSlug.includes("12-thang") ||
+      cleanTitle.includes("1 năm") ||
+      cleanTitle.includes("3 thiết bị")
+    ) {
+      return PRODUCT_GUIDES["meitu-vip-1-nam"];
+    }
+    if (
+      cleanSlug.includes("1-thang") ||
+      cleanSlug.includes("30-ngay") ||
+      cleanTitle.includes("1 tháng") ||
+      cleanTitle.includes("30 ngày")
+    ) {
+      return PRODUCT_GUIDES["meitu-vip-1-thang"];
+    }
+    return PRODUCT_GUIDES["meitu-vip-7-ngay"] || PRODUCT_GUIDES["meitu"];
   }
 
   // 2.9 Gemini Pro & Google Drive
@@ -1013,8 +1457,14 @@ export function resolveProductInstruction(params: {
     );
   }
 
-  // 2.10 Adobe
+  // 2.10 Adobe (phân biệt bản Slot chính chủ với bản tài khoản cấp sẵn)
   if (cleanSlug.includes("adobe") || cleanTitle.includes("adobe")) {
+    if (cleanSlug.includes("express") || cleanTitle.includes("express")) {
+      return PRODUCT_GUIDES["adobe-express-12-thang"];
+    }
+    if (cleanSlug.includes("slot") || cleanTitle.includes("slot")) {
+      return PRODUCT_GUIDES["adobe-all-apps-slot-1-thang"];
+    }
     return PRODUCT_GUIDES["adobe-full-apps-1-thang"];
   }
 
@@ -1041,6 +1491,64 @@ export function resolveProductInstruction(params: {
   // 2.13 Photoroom
   if (cleanSlug.includes("photoroom") || cleanTitle.includes("photoroom")) {
     return PRODUCT_GUIDES["photoroom-max-7-ngay"];
+  }
+
+  // 2.13b ElevenLabs Voice AI (trước check BHF)
+  if (cleanSlug.includes("elevenlabs") || cleanTitle.includes("elevenlabs")) {
+    if (cleanSlug.includes("100k") || cleanTitle.includes("100k")) {
+      return PRODUCT_GUIDES["elevenlabs-redeem-100k-credit"];
+    }
+    if (cleanSlug.includes("1m") || cleanTitle.includes("1m") || cleanTitle.includes("1 triệu")) {
+      return PRODUCT_GUIDES["elevenlabs-redeem-1m-credit"];
+    }
+    if (cleanSlug.includes("300k") || cleanTitle.includes("300k")) {
+      return PRODUCT_GUIDES["elevenlabs-redeem-300k-credit"];
+    }
+    return PRODUCT_GUIDES["elevenlabs-redeem-131k-credit"];
+  }
+
+  // 2.13c MiniMax Speech AI (trước check BHF)
+  if (cleanSlug.includes("minimax") || cleanTitle.includes("minimax")) {
+    return PRODUCT_GUIDES["minimax-redeem-100k-credit"];
+  }
+
+  // 2.13d Higgsfield AI Video (trước check BHF)
+  if (cleanSlug.includes("higgsfield") || cleanTitle.includes("higgsfield")) {
+    return PRODUCT_GUIDES["higgsfield-genjutsu-1-thang"];
+  }
+
+  // 2.13e Zoom Pro (trước check BHF vì slug chứa "bhf")
+  if (cleanSlug.includes("zoom") || cleanTitle.includes("zoom")) {
+    return PRODUCT_GUIDES["zoom-pro-28-ngay-bhf"];
+  }
+
+  // 2.13f iLovePDF Premium (trước check BHF)
+  if (cleanSlug.includes("ilovepdf") || cleanTitle.includes("ilovepdf")) {
+    return PRODUCT_GUIDES["ilovepdf-premium-1-nam"];
+  }
+
+  // 2.13g Grammarly AI Pro (trước check BHF vì slug chứa "bhf")
+  if (cleanSlug.includes("grammarly") || cleanTitle.includes("grammarly")) {
+    return PRODUCT_GUIDES["grammarly-ai-pro-1-thang-bhf"];
+  }
+
+  // 2.13h DeepSeek API (trước check BHF vì slug chứa "bhf")
+  if (cleanSlug.includes("deepseek") || cleanTitle.includes("deepseek")) {
+    if (cleanSlug.includes("100") || cleanTitle.includes("$100")) {
+      return PRODUCT_GUIDES["api-deepseek-100-1-thang-bhf"];
+    }
+    return PRODUCT_GUIDES["api-deepseek-10-1-thang-bhf"];
+  }
+
+  // 2.13i Grok API vs Grok Combo (trước check BHF vì slug chứa "bhf")
+  if (cleanSlug.includes("grok") || cleanTitle.includes("grok")) {
+    if (cleanSlug.includes("api") || cleanTitle.includes("api")) {
+      if (cleanSlug.includes("100") || cleanTitle.includes("$100")) {
+        return PRODUCT_GUIDES["api-grok-100-1-thang-bhf"];
+      }
+      return PRODUCT_GUIDES["api-grok-50-1-thang-bhf"];
+    }
+    return PRODUCT_GUIDES["grok-premium-cursor-ai"];
   }
 
   // 2.14 ChatGPT Plus BHF (Full 30 Ngày)

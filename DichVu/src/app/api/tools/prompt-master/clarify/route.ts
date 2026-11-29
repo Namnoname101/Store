@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limiter";
 import { callGeminiClarify, GeminiApiError, getGeminiErrorMessage } from "@/lib/gemini-client";
+import { getCachedClarify, setCachedClarify } from "@/lib/prompt-clarify-cache";
 import { CategoryType, PROMPT_CATEGORIES } from "@/lib/prompt-master-constants";
 
 export const dynamic = "force-dynamic";
@@ -9,14 +10,14 @@ export async function POST(req: NextRequest) {
   try {
     const clientIp = getClientIp(req);
     const rateCheck = checkRateLimit(`prompt-clarify:${clientIp}`, {
-      limit: 15,
+      limit: 30,
       windowMs: 60 * 60 * 1000, // 1 hour
     });
 
     if (!rateCheck.success) {
       return NextResponse.json(
         {
-          error: "Bạn đã vượt quá giới hạn 15 lượt phân tích/giờ. Vui lòng thử lại sau.",
+          error: "Bạn đã vượt quá giới hạn 30 lượt phân tích/giờ. Vui lòng thử lại sau.",
           reset: rateCheck.reset,
         },
         {
@@ -55,14 +56,31 @@ export async function POST(req: NextRequest) {
       ? category
       : "auto";
 
-    const clarifyResult = await callGeminiClarify(prompt, resolvedCategory);
+    const cached = getCachedClarify(prompt, resolvedCategory);
+    if (cached) {
+      return NextResponse.json({
+        success: true,
+        cached: true,
+        detectedCategory: cached.detectedCategory,
+        isSufficient: cached.isSufficient,
+        reason: cached.reason,
+        questions: cached.questions,
+      });
+    }
 
-    return NextResponse.json({
-      success: true,
+    const clarifyResult = await callGeminiClarify(prompt, resolvedCategory);
+    const payload = {
       detectedCategory: clarifyResult.detectedCategory || resolvedCategory,
       isSufficient: clarifyResult.isSufficient,
       reason: clarifyResult.reason,
       questions: clarifyResult.questions,
+    };
+
+    setCachedClarify(prompt, resolvedCategory, payload);
+
+    return NextResponse.json({
+      success: true,
+      ...payload,
     });
   } catch (err: any) {
     console.error("[Prompt Master Clarify Error]:", err);

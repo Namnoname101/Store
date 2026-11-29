@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
@@ -8,6 +9,7 @@ import {
   PackageX,
   LayoutGrid,
   ArrowUp,
+  ArrowUpRight,
   ChevronDown,
   ChevronUp,
   Cpu,
@@ -20,6 +22,12 @@ import ProductCard, { ProductCardProps } from "@/components/ProductCard";
 import GroupedProductCard from "@/components/GroupedProductCard";
 import { processSectionProducts, isApiProduct } from "@/lib/catalog-grouping";
 import QuickViewModal from "@/components/QuickViewModal";
+import { formatVND } from "@/lib/product-types";
+import {
+  BUFF_PLATFORMS,
+  getBuffPlatformForProduct,
+  getBuffServiceType,
+} from "@/lib/smm-buff";
 import BrandLogo from "@/components/BrandLogo";
 import BrandFilterNavigator from "@/components/BrandFilterNavigator";
 import { BRAND_NAVIGATOR_ITEMS, matchProductBrand } from "@/lib/brand-matching";
@@ -126,6 +134,9 @@ const SECTION_DEFINITIONS: SectionDefinition[] = [
       "copilot pro",
       "kling",
       "muse",
+      "elevenlabs",
+      "minimax",
+      "higgsfield",
     ],
   },
   {
@@ -154,6 +165,9 @@ const SECTION_DEFINITIONS: SectionDefinition[] = [
       "quizlet",
       "photoroom",
       "figma",
+      "zoom",
+      "ilovepdf",
+      "grammarly",
       "vpn",
       "nordvpn",
       "netflix",
@@ -166,7 +180,7 @@ const SECTION_DEFINITIONS: SectionDefinition[] = [
   },
   {
     id: "mxh",
-    title: "Dịch Vụ Tương Tác Mạng Xã Hội (TikTok, Facebook...)",
+    title: "Trung Tâm Buff Tương Tác Đa Kênh (TikTok, FB, IG, Tele, YT, Shopee)",
     shortLabel: "Mạng xã hội",
     icon: SocialSectionIcon,
     iconBg: "bg-rose-50 dark:bg-rose-950/40 border border-rose-200/70 dark:border-rose-900/50",
@@ -184,6 +198,8 @@ const SECTION_DEFINITIONS: SectionDefinition[] = [
       "fb",
       "instagram",
       "ig",
+      "telegram",
+      "shopee",
       "youtube",
       "follower",
       "follow",
@@ -575,13 +591,17 @@ export default function CatalogExplorer({
                 "all"
               );
 
-              // 2. If sub-brands exist, show sub-brand groupings
+              // 2. If sub-brands exist (or a specific single API brand filter is active), show individual cards
               const hasSubBrands = allAvailableBrands.length > 1;
+              const isExplicitSingleApiBrand =
+                Boolean(selectedBrandId && selectedBrandId !== "all") &&
+                allAvailableBrands.length === 1;
               const defaultSubBrand = hasSubBrands ? allAvailableBrands[0].key : "all";
-              const currentSubBrand =
-                hasSubBrands && (!selectedSubBrands[sec.id] || selectedSubBrands[sec.id] === "all")
-                  ? defaultSubBrand
-                  : selectedSubBrands[sec.id] || "all";
+              const currentSubBrand = isExplicitSingleApiBrand
+                ? allAvailableBrands[0].key
+                : hasSubBrands && (!selectedSubBrands[sec.id] || selectedSubBrands[sec.id] === "all")
+                ? defaultSubBrand
+                : selectedSubBrands[sec.id] || "all";
 
               // 3. Process products for active sub-brand
               const { items } = processSectionProducts(
@@ -641,8 +661,163 @@ export default function CatalogExplorer({
                     </button>
                   </div>
 
-                  {/* Sub-Brand Sections or Standard Single Grid */}
-                  {hasSubBrands ? (
+                  {/* Streamlined Multi-Channel Buff Bento Launcher (links directly to /buff studio) */}
+                  {sec.id === "mxh" ? (
+                    (() => {
+                      const activePlatFilter = [
+                        "tiktok",
+                        "facebook",
+                        "instagram",
+                        "telegram",
+                        "youtube",
+                        "shopee",
+                      ].includes(selectedBrandId)
+                        ? selectedBrandId
+                        : null;
+                      const hubHref = activePlatFilter
+                        ? `/buff?platform=${activePlatFilter}`
+                        : "/buff";
+
+                      return (
+                        <div className="space-y-4">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 rounded-2xl border border-border bg-card/70">
+                            <p className="text-[13px] text-muted-foreground">
+                              Chọn nhanh kênh hoặc loại dịch vụ bên dưới để mở{" "}
+                              <strong className="font-semibold text-foreground">
+                                Trung tâm Buff &amp; Tương tác ({sec.products.length} server)
+                              </strong>
+                              .
+                            </p>
+                            <Link
+                              href={hubHref}
+                              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[12.5px] font-semibold shrink-0 transition-colors"
+                            >
+                              <span>Mở Trung tâm Buff</span>
+                              <ArrowUpRight className="w-3.5 h-3.5" />
+                            </Link>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                            {BUFF_PLATFORMS.map((plat) => {
+                              const platItems = sec.products.filter(
+                                (p) => getBuffPlatformForProduct(p) === plat.id
+                              );
+                              if (platItems.length === 0) return null;
+
+                              const typeMap = new Map<
+                                string,
+                                {
+                                  key: string;
+                                  label: string;
+                                  sampleSlug: string;
+                                  count: number;
+                                }
+                              >();
+                              let minPlatPrice = platItems[0].price;
+
+                              for (const item of platItems) {
+                                if (item.price < minPlatPrice) {
+                                  minPlatPrice = item.price;
+                                }
+                                const st = getBuffServiceType(item.title, item.slug);
+                                const existing = typeMap.get(st.key);
+                                if (existing) {
+                                  existing.count += 1;
+                                } else {
+                                  typeMap.set(st.key, {
+                                    key: st.key,
+                                    label: st.label,
+                                    sampleSlug: item.slug,
+                                    count: 1,
+                                  });
+                                }
+                              }
+
+                              const types = Array.from(typeMap.values());
+                              const visibleTypes = types.slice(0, 4);
+
+                              return (
+                                <div
+                                  key={plat.id}
+                                  className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between gap-3.5 transition-colors hover:border-blue-500/40"
+                                >
+                                  <div className="space-y-3">
+                                    <div className="flex items-start justify-between gap-3">
+                                      <Link
+                                        href={`/buff?platform=${plat.id}`}
+                                        className="flex items-center gap-3 min-w-0 group"
+                                      >
+                                        <div
+                                          className={`w-10 h-10 rounded-xl border ${plat.accentBorder} ${plat.accentBg} flex items-center justify-center shrink-0`}
+                                        >
+                                          <BrandLogo brandName={plat.id} size={22} />
+                                        </div>
+                                        <div className="min-w-0">
+                                          <div className="text-[14px] font-bold text-foreground group-hover:text-blue-500 transition-colors truncate">
+                                            {plat.name}
+                                          </div>
+                                          <div className="text-[11.5px] text-muted-foreground tabular-nums">
+                                            {types.length} loại · {platItems.length} server
+                                          </div>
+                                        </div>
+                                      </Link>
+
+                                      <div className="text-right shrink-0">
+                                        <div className="text-[10.5px] text-muted-foreground">
+                                          Từ
+                                        </div>
+                                        <div className="text-[13px] font-bold font-mono text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                          {formatVND(minPlatPrice)}
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {visibleTypes.map((t) => (
+                                        <Link
+                                          key={t.key}
+                                          href={`/buff?platform=${plat.id}&slug=${t.sampleSlug}`}
+                                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary hover:border-blue-500/30 text-[12px] font-medium text-foreground transition-colors"
+                                        >
+                                          <span>{t.label}</span>
+                                          {t.count > 1 && (
+                                            <span className="text-[10.5px] text-muted-foreground tabular-nums">
+                                              ({t.count})
+                                            </span>
+                                          )}
+                                        </Link>
+                                      ))}
+                                      {types.length > 4 && (
+                                        <Link
+                                          href={`/buff?platform=${plat.id}`}
+                                          className="inline-flex items-center px-2 py-1.5 text-[11.5px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                                        >
+                                          +{types.length - 4} loại khác
+                                        </Link>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="pt-2.5 border-t border-border/60 flex items-center justify-between gap-2">
+                                    <span className="text-[11.5px] text-muted-foreground truncate">
+                                      {plat.shortDesc}
+                                    </span>
+                                    <Link
+                                      href={`/buff?platform=${plat.id}`}
+                                      className={`inline-flex items-center gap-1 text-[12px] font-semibold shrink-0 hover:underline ${plat.accentText}`}
+                                    >
+                                      <span>Mở bảng đặt đơn</span>
+                                      <ArrowUpRight className="w-3.5 h-3.5" />
+                                    </Link>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()
+                  ) : hasSubBrands ? (
                     <div className="space-y-7 sm:space-y-9">
                       {allAvailableBrands.map((b) => {
                         const { items: brandItems } = processSectionProducts(
@@ -653,20 +828,34 @@ export default function CatalogExplorer({
 
                         const isCodex = b.key === "codex";
                         const isClaude = b.key === "claude";
+                        const isDeepSeek = b.key === "deepseek";
+                        const isGrok = b.key === "grok";
                         const dotColor = isCodex
                           ? "bg-emerald-500 shadow-emerald-500/50"
                           : isClaude
                           ? "bg-amber-500 shadow-amber-500/50"
+                          : isDeepSeek
+                          ? "bg-indigo-500 shadow-indigo-500/50"
+                          : isGrok
+                          ? "bg-zinc-400 shadow-zinc-400/50"
                           : "bg-blue-500 shadow-blue-500/50";
                         const badgeBorder = isCodex
                           ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                           : isClaude
                           ? "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                          : isDeepSeek
+                          ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                          : isGrok
+                          ? "border-zinc-500/30 bg-zinc-500/10 text-zinc-700 dark:text-zinc-300"
                           : "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400";
                         const subtitle = isCodex
                           ? "Hạn mức Credit cấp phát tự động 24/7 cho Cursor & IDE"
                           : isClaude
                           ? "API Anthropic Claude 5.5 & 5.6 (Sonnet 5.5 & Opus 5.5) chính hãng tốc độ cao"
+                          : isDeepSeek
+                          ? "DeepSeek V4.1 Flash + Multi-Model Gateway qua vibi.top (Redeem CDK tức thì)"
+                          : isGrok
+                          ? "xAI Grok 4.3 – 4.7 & grok-build-0.1 API Key dùng ngay (Endpoint vibi.top)"
                           : "Cấp phát tự động 24/7";
 
                         const groupKey = `subbrand-${b.key}`;

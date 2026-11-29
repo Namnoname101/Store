@@ -25,6 +25,11 @@ import {
 import { useCart } from "@/contexts/CartContext";
 import { formatVND, getProductTypeInfo } from "@/lib/product-types";
 import AuthRequiredModal from "@/components/AuthRequiredModal";
+import AccountUpgradeInput from "@/components/AccountUpgradeInput";
+import {
+  isAccountUpgradeProduct,
+  validateUpgradeAccountsInput,
+} from "@/lib/account-upgrade";
 
 export default function CartPage() {
   const router = useRouter();
@@ -33,6 +38,7 @@ export default function CartPage() {
     removeFromCart,
     updateQuantity,
     updateItemLink,
+    updateItemAttributes,
     toggleSelectItem,
     selectAll,
     clearCart,
@@ -200,7 +206,7 @@ export default function CartPage() {
       return;
     }
 
-    // Validate SMM items have required links with case-insensitive protocol check
+    // Validate SMM items and Account Upgrade items (mandatory 2FA)
     for (const item of selectedItems) {
       if (item.requiresLink) {
         const link = (item.targetLink || "").trim();
@@ -211,6 +217,18 @@ export default function CartPage() {
         const lower = link.toLowerCase();
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
           setErrorMessage(`Link sản phẩm "${item.title}" phải bắt đầu bằng http:// hoặc https://`);
+          return;
+        }
+      }
+
+      if (isAccountUpgradeProduct(item)) {
+        const upgradeCheck = validateUpgradeAccountsInput(item.customerNote, item.quantity);
+        if (!upgradeCheck.valid) {
+          const msg =
+            upgradeCheck.errorMessage ||
+            `Vui lòng nhập đầy đủ Gmail, Mật khẩu và Mã 2FA bắt buộc cho "${item.title}".`;
+          setItemErrors({ [item.productId]: msg });
+          setErrorMessage(msg);
           return;
         }
       }
@@ -256,6 +274,13 @@ export default function CartPage() {
       selectedItems.forEach((i) => {
         if (i.requiresLink && i.targetLink) {
           noteParts.push(`[${i.title}]: ${i.targetLink.trim()}`);
+        } else if (i.customerNote && i.customerNote.startsWith("SLOT_EMAIL_INVITE")) {
+          noteParts.push(i.customerNote.trim());
+        } else if (isAccountUpgradeProduct(i) && i.customerNote) {
+          const checked = validateUpgradeAccountsInput(i.customerNote, i.quantity);
+          if (checked.formattedNote) {
+            noteParts.push(checked.formattedNote);
+          }
         }
       });
       const combinedNote = noteParts.length > 0 ? noteParts.join(" | ") : undefined;
@@ -271,6 +296,8 @@ export default function CartPage() {
           items: selectedItems.map((i) => ({
             productId: i.productId,
             quantity: i.quantity,
+            targetLink: i.targetLink,
+            customerNote: i.customerNote,
           })),
         }),
       });
@@ -545,6 +572,29 @@ export default function CartPage() {
                           />
                           <Globe className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-primary pointer-events-none" />
                         </div>
+                      </div>
+                    )}
+
+                    {/* Account Upgrade Mandatory 2FA Input inside Cart */}
+                    {isAccountUpgradeProduct(item) && (
+                      <div className="mt-3.5">
+                        <AccountUpgradeInput
+                          compact
+                          value={item.customerNote || ""}
+                          onChange={(nextRaw, nextQty) => {
+                            updateItemAttributes(item.productId, {
+                              customerNote: nextRaw,
+                              quantity: Math.max(minQty, nextQty),
+                            });
+                            if (itemErrors[item.productId]) {
+                              setItemErrors((prev) => {
+                                const next = { ...prev };
+                                delete next[item.productId];
+                                return next;
+                              });
+                            }
+                          }}
+                        />
                       </div>
                     )}
                   </div>

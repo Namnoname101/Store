@@ -15,13 +15,19 @@ export function normalizeBrandName(name?: string | null): string {
   if (lower.includes("codex")) return "codex";
   if (lower.includes("gemini") || lower.includes("google")) return "gemini";
   if (lower.includes("deepseek")) return "deepseek";
+  if (lower.includes("elevenlabs")) return "elevenlabs";
+  if (lower.includes("minimax")) return "minimax";
+  if (lower.includes("higgsfield")) return "higgsfield";
   if (lower.includes("capcut")) return "capcut";
-  if (lower.includes("office") || lower.includes("365") || lower.includes("microsoft")) return "microsoft";
-  if (lower.includes("windows") || lower.includes("win")) return "windows";
-  if (lower.includes("canva")) return "canva";
-  if (lower.includes("adobe") || lower.includes("photoshop") || lower.includes("ps")) return "adobe";
   if (lower.includes("wink")) return "wink";
   if (lower.includes("meitu")) return "meitu";
+  if (lower.includes("office") || lower.includes("365") || lower.includes("microsoft")) return "microsoft";
+  if (lower.includes("windows") || (!lower.includes("wink") && /\bwin\b/.test(lower))) return "windows";
+  if (lower.includes("zoom")) return "zoom";
+  if (lower.includes("ilovepdf")) return "ilovepdf";
+  if (lower.includes("grammarly")) return "grammarly";
+  if (lower.includes("canva")) return "canva";
+  if (lower.includes("adobe") || lower.includes("photoshop") || lower.includes("ps")) return "adobe";
   if (lower.includes("figma")) return "figma";
   if (lower.includes("grok") || lower.includes("xai")) return "grok";
   if (lower.includes("veo")) return "veo";
@@ -33,8 +39,9 @@ export function normalizeBrandName(name?: string | null): string {
   if (lower.includes("youtube")) return "youtube";
   if (lower.includes("spotify")) return "spotify";
   if (lower.includes("tiktok") || lower.includes("douyin")) return "tiktok";
-  if (lower.includes("facebook") || lower.includes("fb")) return "facebook";
-  if (lower.includes("instagram") || lower.includes("ig")) return "instagram";
+  if (lower.includes("facebook") || /\bfb\b/.test(lower)) return "facebook";
+  if (lower.includes("instagram") || /\big\b/.test(lower)) return "instagram";
+  if (lower.includes("shopee")) return "shopee";
   if (lower.includes("duolingo")) return "duolingo";
   if (lower.includes("xingtu") || lower.includes("醒图") || lower.includes("tinh tu")) return "xingtu";
   if (lower.includes("quizlet")) return "quizlet";
@@ -556,6 +563,111 @@ export default function BrandLogo({ brandName, className = "w-4 h-4", size = 16 
           height={size}
           className={`rounded-[5px] object-cover shrink-0 ${className}`}
         />
+      );
+
+    case "elevenlabs":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className={className}
+        >
+          {/* Authentic ElevenLabs II Mark */}
+          <rect width="24" height="24" rx="5" fill="#18122B" />
+          <path
+            d="M4.6035 0v24h4.9317V0zm9.8613 0v24h4.9317V0z"
+            fill="#FFFFFF"
+            transform="translate(4.5, 4.5) scale(0.625)"
+          />
+        </svg>
+      );
+
+    case "minimax":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className={className}
+        >
+          {/* Authentic MiniMax Waveform Mark */}
+          <path
+            d="M11.43 3.92a.86.86 0 1 0-1.718 0v14.236a1.999 1.999 0 0 1-3.997 0V9.022a.86.86 0 1 0-1.718 0v3.87a1.999 1.999 0 0 1-3.997 0V11.49a.57.57 0 0 1 1.139 0v1.404a.86.86 0 0 0 1.719 0V9.022a1.999 1.999 0 0 1 3.997 0v9.134a.86.86 0 0 0 1.719 0V3.92a1.998 1.998 0 1 1 3.996 0v11.788a.57.57 0 1 1-1.139 0zm10.572 3.105a2 2 0 0 0-1.999 1.997v7.63a.86.86 0 0 1-1.718 0V3.923a1.999 1.999 0 0 0-3.997 0v16.16a.86.86 0 0 1-1.719 0V18.08a.57.57 0 1 0-1.138 0v2a1.998 1.998 0 0 0 3.996 0V3.92a.86.86 0 0 1 1.719 0v12.73a1.999 1.999 0 0 0 3.996 0V9.023a.86.86 0 1 1 1.72 0v6.686a.57.57 0 0 0 1.138 0V9.022a2 2 0 0 0-1.998-1.997"
+            fill="#F43F5E"
+          />
+        </svg>
+      );
+
+    case "higgsfield":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 20 20"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className={className}
+        >
+          {/* Authentic Higgsfield Official Serpentine Emblem */}
+          <rect width="20" height="20" rx="4.5" fill="#141C04" />
+          <path
+            d="M18.3498 9.83713L18.3339 9.65759C18.1831 7.93447 17.0963 4.69261 14.0816 4.69261C11.8445 4.69261 10.1545 6.97097 8.66311 8.97967C7.47302 10.5883 6.4419 11.9683 5.3073 11.9683C5.00574 11.9357 4.61708 11.7805 4.3792 11.4294C4.16497 11.1108 4.10948 10.7026 4.22046 10.2126C4.39489 9.43684 5.39463 8.7182 6.44963 7.95063C7.02864 7.54238 7.6238 7.10955 8.03634 6.69311C9.22643 5.5091 9.82932 4.65164 9.82932 3.2717C9.82932 1.89176 9.09157 1.20565 8.47276 0.911636C7.23514 0.323844 5.41851 0.666781 4.26026 1.69583C4.08583 1.85922 3.91117 2.01418 3.75243 2.16119C2.58622 3.23097 1.80094 3.95781 0 3.40232V5.63972C2.38791 6.72588 4.39512 4.65164 5.15675 3.69633C5.74372 3.06758 6.36253 2.70006 6.82283 2.70006H6.84671C7.05298 2.70825 7.22741 2.78995 7.35454 2.93696C7.56081 3.18204 7.64018 3.46786 7.60038 3.78622C7.51305 4.45594 6.83875 5.23967 5.60113 6.09713C4.14928 7.10159 1.7218 8.78374 1.53122 10.8987C1.3884 12.4177 2.15003 13.9365 3.34012 14.5243C6.11669 15.8798 7.80665 13.5444 9.5994 11.0783C10.9719 9.1756 12.273 7.37103 14.0818 7.37103C15.7081 7.37103 16.311 8.75916 16.311 9.63301V9.80459L16.1523 9.83713C12.2095 10.5558 10.0595 14.3611 10.0595 16.1167C10.0595 17.8724 11.5034 19.375 13.2804 19.375C15.359 19.375 17.9293 17.5458 18.3419 12.4013L18.3578 12.2136H20V9.83737H18.3498V9.83713ZM16.1998 12.4746C15.8826 15.5531 14.3513 16.9904 13.4232 16.9904C13.0027 16.9904 12.4158 16.631 12.4158 15.9615C12.4158 15.2104 13.5026 12.932 15.946 12.2543L16.2316 12.1808L16.1998 12.4748V12.4746Z"
+            fill="#D2F801"
+            transform="translate(2.5, 2.5) scale(0.75)"
+          />
+        </svg>
+      );
+
+    case "zoom":
+      return (
+        <img
+          src="/images/raw_logos/zoom.png"
+          alt="Zoom Pro"
+          width={size}
+          height={size}
+          className={`rounded-[5px] object-cover shrink-0 ${className}`}
+        />
+      );
+
+    case "ilovepdf":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className={className}
+        >
+          {/* Authentic iLovePDF Official Emblem */}
+          <path
+            d="M15.374 2.094c-1.347.65-2.356 1.744-3.094 2.985C11.095 3.087 9.21 1.47 6.356 1.47 3.501 1.47 0 3.894 0 7.987c0 4.145 3.458 6.109 5.171 7.218 1.831 1.185 4.955 3.339 7.11 7.325 2.154-3.986 5.278-6.14 7.109-7.325 1.287-.834 3.56-2.151 4.61-4.514Zm-.104 8.832V3.138l7.788 7.788H15.27z"
+            fill="#E5322D"
+          />
+        </svg>
+      );
+
+    case "grammarly":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className={className}
+        >
+          {/* Authentic Grammarly Official Emblem */}
+          <path
+            d="M12 24H.032V12c0-3.314 1.341-6.314 3.504-8.486C5.703 1.344 8.694 0 12 0c3.305 0 6.297 1.344 8.463 3.514 2.164 2.172 3.505 5.172 3.505 8.486s-1.338 6.314-3.505 8.486C18.297 22.656 15.305 24 12 24m2.889-13.137-1.271 2.205h4.418c-.505 2.882-3.018 5.078-6.036 5.078-3.38 0-6.132-2.757-6.132-6.146S8.618 5.854 12 5.854c1.821 0 3.458.801 4.584 2.069l1.143-1.988c-1.493-1.418-3.506-2.29-5.725-2.29-4.6 0-8.332 3.74-8.332 8.355s3.73 8.354 8.332 8.354c4.603 0 8.332-3.739 8.332-8.354 0-.387-.029-.765-.079-1.137z"
+            fill="#15C39A"
+          />
+        </svg>
       );
 
     default:

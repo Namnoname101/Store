@@ -204,4 +204,66 @@ describe("Best-Price Supplier Routing Engine", () => {
     expect(delivered.length).toBe(1);
     expect(delivered[0].secretContent).toBe("https://claim-link.expensive.com/token-fallback-888");
   });
+
+  it("should skip 0-stock cheap supplier without calling buyProduct on it and prefer live cheaper supplier when both have stock", async () => {
+    adapterCheap.clearPurchaseLog();
+    adapterExpensive.clearPurchaseLog();
+
+    // Cheap supplier has 0 stock while primary expensive supplier has stock
+    adapterCheap.setProduct("CHEAP_PROD_1", {
+      name: "Gemini Cheap",
+      price: 13800,
+      inStock: 0,
+      keys: [],
+    });
+    adapterExpensive.setProduct("EXP_PROD_1", {
+      name: "Gemini Expensive",
+      price: 14500,
+      inStock: 5,
+      keys: ["EXP-INSTANT-1"],
+    });
+
+    const order1 = await prisma.order.create({
+      data: {
+        orderCode: `BP_SKIP_OOS_${Date.now()}`,
+        status: OrderStatus.PAID,
+        totalAmount: 25000,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        upstreamStatus: UpstreamStatus.NOT_APPLICABLE,
+        orderItems: { create: [{ productId: testProductId, quantity: 1, price: 25000 }] },
+      },
+    });
+
+    const res1 = await fulfillOrderViaUpstream(order1.id);
+    expect(res1.success).toBe(true);
+    // Cheap supplier was skipped upfront because live stock = 0 (no wasted buyProduct retries!)
+    expect(adapterCheap.getPurchaseLog().length).toBe(0);
+    expect(adapterExpensive.getPurchaseLog().length).toBe(1);
+
+    // When cheap supplier restocks at a cheaper price, it automatically regains priority #1
+    adapterCheap.clearPurchaseLog();
+    adapterExpensive.clearPurchaseLog();
+    adapterCheap.setProduct("CHEAP_PROD_1", {
+      name: "Gemini Cheap",
+      price: 13800,
+      inStock: 3,
+      keys: ["CHEAP-RESTOCK-1"],
+    });
+
+    const order2 = await prisma.order.create({
+      data: {
+        orderCode: `BP_RECLAIM_CHEAP_${Date.now()}`,
+        status: OrderStatus.PAID,
+        totalAmount: 25000,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        upstreamStatus: UpstreamStatus.NOT_APPLICABLE,
+        orderItems: { create: [{ productId: testProductId, quantity: 1, price: 25000 }] },
+      },
+    });
+
+    const res2 = await fulfillOrderViaUpstream(order2.id);
+    expect(res2.success).toBe(true);
+    expect(adapterCheap.getPurchaseLog().length).toBe(1);
+    expect(adapterExpensive.getPurchaseLog().length).toBe(0);
+  });
 });

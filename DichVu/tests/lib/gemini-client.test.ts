@@ -4,11 +4,17 @@ import {
   buildClarifySystemPrompt,
   buildGenerateSystemPrompt,
 } from "@/lib/prompt-master-constants";
-import { callGeminiClarify, callGeminiGenerateStream, GeminiApiError } from "@/lib/gemini-client";
+import {
+  callGeminiClarify,
+  callGeminiGenerateStream,
+  GeminiApiError,
+  resetModelCooldowns,
+} from "@/lib/gemini-client";
 
 describe("Prompt Master Constants & Gemini Client", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    resetModelCooldowns();
     vi.stubEnv("GEMINI_API_KEY", "test-gemini-key");
     vi.stubGlobal("fetch", vi.fn());
   });
@@ -35,6 +41,10 @@ describe("Prompt Master Constants & Gemini Client", () => {
     const genPrompt = buildGenerateSystemPrompt("coding");
     expect(genPrompt.toLowerCase()).toContain("role");
     expect(genPrompt.toLowerCase()).toContain("instructions");
+
+    const viQuickPrompt = buildGenerateSystemPrompt("marketing", {}, "standard", "chatgpt", "vi", "quick");
+    expect(viQuickPrompt).toContain("THUẦN TIẾNG VIỆT");
+    expect(viQuickPrompt).toContain("Gọn nhẹ");
   });
 
   it("should call Gemini clarify and parse structured questions JSON", async () => {
@@ -161,5 +171,71 @@ describe("Prompt Master Constants & Gemini Client", () => {
     vi.mocked(fetch).mockResolvedValue(new Response(sse));
     const stream = await callGeminiGenerateStream("tạo website", "coding");
     await expect(new Response(stream).text()).rejects.toBeInstanceOf(GeminiApiError);
+  });
+
+  it("recovers transparently from pre-output SSE 503 error on backup model", async () => {
+    const fetchMock = vi
+      .mocked(fetch)
+      .mockResolvedValueOnce(
+        new Response('data: {"error":{"code":503,"message":"overloaded"}}\n\n')
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          'data: {"candidates":[{"content":{"parts":[{"text":"Recovered Prompt"}]},"finishReason":"STOP"}]}\n\n'
+        )
+      );
+
+    const stream = await callGeminiGenerateStream("viết bài seo", "content");
+    expect(await new Response(stream).text()).toBe("Recovered Prompt");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("strips json code fences and normalizes question placeholders in clarify", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      Response.json({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: '```json\n{"detected_category":"marketing","is_sufficient":false,"questions":[{"id":"q1","question":"Ngân sách & giá bán?","options":["Dưới 500k","1-3 triệu","Cao cấp"],"placeholder":"Vd: 1.490k"}]}\n```',
+                },
+              ],
+            },
+          },
+        ],
+      })
+    );
+
+    const result = await callGeminiClarify("bán khóa học", "auto");
+    expect(result.detectedCategory).toBe("marketing");
+    expect(result.questions[0].placeholder).toBe("Vd: 1.490k");
+  });
+
+  it("moves a model to cooldown after mid-stream 503 so next call tries backup first", async () => {
+    const fetchMock = vi
+      .mocked(fetch)
+      .mockResolvedValueOnce(
+        new Response(
+          'data: {"candidates":[{"content":{"parts":[{"text":"partial"}]}}]}\n\n' +
+            'data: {"error":{"code":503,"message":"overloaded"}}\n\n'
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          'data: {"candidates":[{"content":{"parts":[{"text":"Clean backup"}]},"finishReason":"STOP"}]}\n\n'
+        )
+      );
+
+    const firstStream = await callGeminiGenerateStream("viết bài", "content");
+    await expect(new Response(firstStream).text()).rejects.toBeInstanceOf(GeminiApiError);
+
+    const secondStream = await callGeminiGenerateStream("viết bài", "content");
+    expect(await new Response(secondStream).text()).toBe("Clean backup");
+
+    const firstUrl = String(fetchMock.mock.calls[0][0]);
+    const secondUrl = String(fetchMock.mock.calls[1][0]);
+    expect(firstUrl).toContain("gemini-3.5-flash-lite");
+    expect(secondUrl).toContain("gemini-3-flash-preview");
   });
 });

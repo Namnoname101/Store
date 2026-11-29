@@ -1,22 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limiter";
 import { callGeminiGenerateStream, GeminiApiError, getGeminiErrorMessage } from "@/lib/gemini-client";
-import { CategoryType, OutputFormatType, PROMPT_CATEGORIES, TARGET_AI_OPTIONS, TargetAiType } from "@/lib/prompt-master-constants";
+import {
+  CategoryType,
+  PROMPT_CATEGORIES,
+  PromptDepthType,
+  PromptLanguageType,
+  TARGET_AI_OPTIONS,
+  TargetAiType,
+} from "@/lib/prompt-master-constants";
 
 export const dynamic = "force-dynamic";
+
+function sanitizeAnswers(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const cleaned: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (Object.keys(cleaned).length >= 10) break;
+    const key = typeof k === "string" ? k.trim().slice(0, 200) : "";
+    const val = typeof v === "string" ? v.trim().slice(0, 400) : "";
+    if (key && val) {
+      cleaned[key] = val;
+    }
+  }
+  return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+}
 
 export async function POST(req: NextRequest) {
   try {
     const clientIp = getClientIp(req);
     const rateCheck = checkRateLimit(`prompt-generate:${clientIp}`, {
-      limit: 10,
+      limit: 25,
       windowMs: 60 * 60 * 1000, // 1 hour
     });
 
     if (!rateCheck.success) {
       return NextResponse.json(
         {
-          error: "Bạn đã vượt quá giới hạn 10 lượt tạo Master Prompt/giờ. Vui lòng thử lại sau.",
+          error: "Bạn đã vượt quá giới hạn 25 lượt tạo Master Prompt/giờ. Vui lòng thử lại sau.",
           reset: rateCheck.reset,
         },
         {
@@ -35,10 +56,14 @@ export async function POST(req: NextRequest) {
 
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
     const category = body.category as CategoryType;
-    const answers = body.answers && typeof body.answers === "object" ? body.answers : undefined;
+    const answers = sanitizeAnswers(body.answers);
     const formatType = body.formatType === "system_rule" ? "system_rule" : "standard";
     const validTargetAis = TARGET_AI_OPTIONS.map((a) => a.id);
     const targetAi: TargetAiType = validTargetAis.includes(body.targetAi) ? body.targetAi : "all";
+    const promptLanguage: PromptLanguageType =
+      body.promptLanguage === "vi" || body.promptLanguage === "en" ? body.promptLanguage : "bilingual";
+    const depth: PromptDepthType =
+      body.depth === "quick" || body.depth === "deep" ? body.depth : "balanced";
 
     if (!prompt || prompt.length < 3) {
       return NextResponse.json(
@@ -59,18 +84,35 @@ export async function POST(req: NextRequest) {
       ? category
       : "general";
 
-    const rawStream = await callGeminiGenerateStream(
-      prompt,
-      resolvedCategory,
-      answers,
-      formatType,
-      targetAi
-    );
+    const hasCustomPromptOptions =
+      body.promptLanguage !== undefined || body.depth !== undefined;
+    const rawStream = hasCustomPromptOptions
+      ? await callGeminiGenerateStream(
+          prompt,
+          resolvedCategory,
+          answers,
+          formatType,
+          targetAi,
+          promptLanguage,
+          depth
+        )
+      : await callGeminiGenerateStream(
+          prompt,
+          resolvedCategory,
+          answers,
+          formatType,
+          targetAi
+        );
 
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
 
     const reader = rawStream.getReader();
+    const abortHandler = () => {
+      reader.cancel("client_aborted").catch(() => {});
+    };
+    req.signal?.addEventListener("abort", abortHandler, { once: true });
+
     const sseStream = new ReadableStream<Uint8Array>({
       async pull(controller) {
         try {
@@ -80,16 +122,24 @@ export async function POST(req: NextRequest) {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text })}\n\n`));
           }
           if (done) {
+            req.signal?.removeEventListener("abort", abortHandler);
             controller.enqueue(encoder.encode("data: [DONE]\n\n"));
             controller.close();
           }
         } catch (error) {
+          req.signal?.removeEventListener("abort", abortHandler);
           console.error("[Prompt Master Stream Error]:", error);
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: getGeminiErrorMessage(error) })}\n\n`));
+          const retryable = error instanceof GeminiApiError && error.retryable;
+          controller.enqueue(
+            encoder.encode(
+              `data: ${JSON.stringify({ error: getGeminiErrorMessage(error), retryable })}\n\n`
+            )
+          );
           controller.close();
         }
       },
       cancel(reason) {
+        req.signal?.removeEventListener("abort", abortHandler);
         return reader.cancel(reason);
       },
     });
@@ -99,6 +149,7 @@ export async function POST(req: NextRequest) {
       headers: {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
         Connection: "keep-alive",
       },
     });

@@ -6,7 +6,8 @@ import { getCategoriesWithProducts } from "@/services/catalog.service";
 import { BRAND_NAVIGATOR_ITEMS, matchProductBrand } from "@/lib/brand-matching";
 import BrandLogo from "@/components/BrandLogo";
 import ProductCard from "@/components/ProductCard";
-import { ArrowLeft, Sparkles, ShieldCheck, Zap, PackageCheck } from "lucide-react";
+import BuffHubClient from "@/components/BuffHubClient";
+import { ArrowLeft, Sparkles, ShieldCheck, Zap, PackageCheck, ArrowUpRight } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,14 @@ export async function generateMetadata({ params }: BrandPageProps): Promise<Meta
   const brandSlug = params.slug.toLowerCase();
   const brandItem = BRAND_NAVIGATOR_ITEMS.find((b) => b.id === brandSlug);
   const brandName = brandItem ? brandItem.name : brandSlug.toUpperCase();
+  const isSmmBrand = ["tiktok", "facebook", "instagram", "shopee"].includes(brandSlug);
+
+  if (isSmmBrand) {
+    return {
+      title: `Dịch Vụ Buff Tương Tác ${brandName} Tự Động 24/7 | Kho DEE Store`,
+      description: `Tăng tương tác ${brandName} (Follow, Like, Tim, View, Share, Thành viên Group) tự động 24/7, theo dõi tiến độ trực tiếp và bảo hành minh bạch tại Kho DEE Store.`,
+    };
+  }
 
   return {
     title: `${brandName} Bản Quyền Tự Động 24/7 | Kho DEE Store`,
@@ -65,9 +74,12 @@ export default async function BrandPage({ params, searchParams }: BrandPageProps
   });
 
   // Fallback to allBrandProducts if sub-type filter resulted in 0 items (e.g. /brand/claude?type=account)
-  const displayProducts = matchedProducts.length > 0 ? matchedProducts : allBrandProducts;
+  const displayProducts = (matchedProducts.length > 0 ? matchedProducts : allBrandProducts).sort(
+    (a, b) => a.price - b.price
+  );
 
   const displayName = brandItem ? brandItem.name : brandSlug.toUpperCase();
+  const isSmmBrand = ["tiktok", "facebook", "instagram", "shopee"].includes(brandSlug);
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 animate-in fade-in duration-200">
@@ -113,7 +125,9 @@ export default async function BrandPage({ params, searchParams }: BrandPageProps
                 )}
               </div>
               <p className="text-xs sm:text-sm text-zinc-400 max-w-xl">
-                Tài khoản & gói dịch vụ {displayName} chính chủ, kích hoạt tự động 24/7 với chính sách bảo hành minh bạch theo từng gói.
+                {isSmmBrand
+                  ? `Dịch vụ tăng tương tác ${displayName} tự động 24/7 — khởi chạy tức thì sau thanh toán, theo dõi tiến độ trực tiếp và bảo hành minh bạch theo từng server.`
+                  : `Tài khoản & gói dịch vụ ${displayName} chính chủ, kích hoạt tự động 24/7 với chính sách bảo hành minh bạch theo từng gói.`}
               </p>
             </div>
           </div>
@@ -122,11 +136,11 @@ export default async function BrandPage({ params, searchParams }: BrandPageProps
           <div className="flex flex-wrap sm:flex-col gap-2 shrink-0 text-xs text-zinc-300">
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10">
               <Zap className="w-3.5 h-3.5 text-zinc-400" />
-              <span>Giao tự động &lt; 30s</span>
+              <span>{isSmmBrand ? "Chạy tự động < 30s" : "Giao tự động < 30s"}</span>
             </div>
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10">
               <ShieldCheck className="w-3.5 h-3.5 text-zinc-400" />
-              <span>Bảo hành theo gói</span>
+              <span>{isSmmBrand ? "Bảo hành theo server" : "Bảo hành theo gói"}</span>
             </div>
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10">
               <PackageCheck className="w-3.5 h-3.5 text-zinc-400" />
@@ -141,7 +155,7 @@ export default async function BrandPage({ params, searchParams }: BrandPageProps
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-              Danh sách gói & tài khoản
+              {isSmmBrand ? `Danh sách dịch vụ ${displayName}` : "Danh sách gói & tài khoản"}
             </h2>
             <span className="text-xs text-slate-500 dark:text-zinc-400">
               ({displayProducts.length} sản phẩm)
@@ -150,11 +164,52 @@ export default async function BrandPage({ params, searchParams }: BrandPageProps
         </div>
 
         {displayProducts.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-            {displayProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
+          isSmmBrand ? (
+            <div className="space-y-8">
+              <BuffHubClient products={displayProducts} initialPlatform={brandSlug} />
+              <div>
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-zinc-200">
+                    Tất cả gói {displayName} dạng thẻ chi tiết
+                  </h3>
+                  <Link
+                    href="/buff"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  >
+                    <span>Mở Trung tâm Buff 6 Kênh</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+                  {displayProducts.map((product) => (
+                    <ProductCard key={product.id} product={product} />
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {brandSlug === "youtube" && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-xs">
+                  <span className="font-medium text-foreground">
+                    Cần <strong>Tăng View SEO / Tăng Like Video YouTube</strong>? Trải nghiệm bảng chọn server chuyên dụng.
+                  </span>
+                  <Link
+                    href="/buff?platform=youtube"
+                    className="inline-flex items-center gap-1 rounded-xl bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-500 transition-colors"
+                  >
+                    <span>Mở YouTube Buff</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+                {displayProducts.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+            </div>
+          )
         ) : (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-card/40 p-12 text-center">
             <p className="text-sm text-slate-500 dark:text-zinc-400 mb-4">

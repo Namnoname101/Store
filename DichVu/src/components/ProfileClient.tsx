@@ -372,8 +372,13 @@ export default function ProfileClient() {
                 },
               };
 
-              const currentStatus = statusBadgeConfig[ord.status] || {
-                label: ord.status,
+              const effectiveOrderStatus =
+                ord.upstreamStatus === "REFUNDED" || ord.refundStatus === "REFUNDED"
+                  ? "REFUNDED"
+                  : ord.status;
+
+              const currentStatus = statusBadgeConfig[effectiveOrderStatus] || {
+                label: effectiveOrderStatus,
                 cls: "bg-muted text-muted-foreground border-border",
               };
 

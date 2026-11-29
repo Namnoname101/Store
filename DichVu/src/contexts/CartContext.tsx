@@ -17,6 +17,7 @@ export interface CartItem {
   categorySlug?: string;
   requiresLink?: boolean;
   targetLink?: string;
+  customerNote?: string;
   selected: boolean;
 }
 
@@ -99,6 +100,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           quantity: nextQty,
           selected: true, // Auto-select when modified
           targetLink: newItem.targetLink || current.targetLink,
+          customerNote: newItem.customerNote || current.customerNote,
         };
         return updated;
       }
@@ -111,6 +113,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           quantity: initialQty,
           selected: newItem.selected !== undefined ? newItem.selected : true,
           targetLink: newItem.targetLink || "",
+          customerNote: newItem.customerNote,
         },
       ];
     });

@@ -2,6 +2,7 @@ export interface SupplierCredentials {
   baseUrl: string;
   apiKey: string;
   apiSecret?: string | null;
+  isMock?: boolean;
 }
 
 export interface SupplierProductInfo {

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" width="1200" height="750">
+  <defs>
+    <radialGradient id="p_yt_live_bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#2c090b"/>
+      <stop offset="100%" stop-color="#0a0203"/>
+    </radialGradient>
+    <radialGradient id="p_yt_live_halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF0000" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#f59e0b" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0a0203" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="p_yt_live_corner" cx="88%" cy="88%" r="48%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0a0203" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_yt_live_grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#ffffff" stroke-width="1" stroke-opacity="0.032"/>
+    </pattern>
+    <linearGradient id="p_yt_live_pill" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF0000" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.20"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="750" fill="url(#p_yt_live_bg)"/>
+  <rect width="1200" height="750" fill="url(#p_yt_live_grid)"/>
+  <rect width="1200" height="750" fill="url(#p_yt_live_corner)"/>
+  <circle cx="600" cy="240" r="295" fill="url(#p_yt_live_halo)"/>
+
+  <g transform="translate(600, 240)">
+    <g transform="translate(-129.6, -129.6) scale(10.8)">
+      <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" fill="#ef4444"/>
+    </g>
+  </g>
+
+  <g transform="translate(600, 470)" text-anchor="middle">
+    <text x="0" y="0" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="60" font-weight="900" letter-spacing="1.5">YOUTUBE LIVE</text>
+    <g transform="translate(0, 62)">
+      <rect x="-360" y="-28" width="720" height="56" rx="28" fill="url(#p_yt_live_pill)" stroke="#FF0000" stroke-opacity="0.55" stroke-width="1.75"/>
+      <text x="0" y="9" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="25" font-weight="800" letter-spacing="1">MẮT XEM LIVESTREAM • 15 ĐẾN 90 PHÚT</text>
+    </g>
+  </g>
+</svg>

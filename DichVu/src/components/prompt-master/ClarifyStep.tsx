@@ -1,8 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
-import { ClarifyQuestion, CategoryType } from "@/lib/prompt-master-constants";
+import {
+  CATEGORY_WORKSPACE_META,
+  ClarifyQuestion,
+  CategoryType,
+} from "@/lib/prompt-master-constants";
 
 interface ClarifyStepProps {
   prompt: string;
@@ -16,8 +20,14 @@ interface ClarifyStepProps {
   isLoading: boolean;
 }
 
+/**
+ * All-in-One Single-Screen Clarifier:
+ * Renders all 2-3 follow-up data points simultaneously on a single sheet so the user
+ * can tap chips or type custom context in seconds and hit "Tạo Master Prompt" in 1 click.
+ */
 export default function ClarifyStep({
   prompt,
+  category = "general",
   questions,
   answers,
   onAnswerChange,
@@ -26,29 +36,21 @@ export default function ClarifyStep({
   onBack,
   isLoading,
 }: ClarifyStepProps) {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [customInput, setCustomInput] = useState("");
-
+  const meta =
+    CATEGORY_WORKSPACE_META[category] || CATEGORY_WORKSPACE_META.general;
   const total = questions.length;
-  const currentQuestion = questions[currentIndex] || questions[0];
-  const isLastQuestion = currentIndex === total - 1;
-  const selectedOption = currentQuestion ? answers[currentQuestion.id] || "" : "";
-
-  useEffect(() => {
-    setCustomInput("");
-  }, [currentIndex]);
 
   if (total === 0) {
     return (
       <div className="text-center py-8 space-y-4">
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+        <p className="text-sm text-muted-foreground">
           Ý tưởng đã đủ dữ liệu. Bấm nút bên dưới để tạo Master Prompt ngay!
         </p>
         <button
           type="button"
           onClick={onSubmit}
           disabled={isLoading}
-          className="rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 px-5 py-2.5 text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors"
+          className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 text-xs font-semibold transition-colors cursor-pointer"
         >
           {isLoading ? "Đang xử lý..." : "Tạo Master Prompt ngay"}
         </button>
@@ -56,218 +58,152 @@ export default function ClarifyStep({
     );
   }
 
-  const handleSelectOption = (opt: string) => {
-    onAnswerChange(currentQuestion.id, opt);
-    setCustomInput("");
+  const filledCount = questions.filter((q) => Boolean(answers[q.id]?.trim())).length;
 
-    if (!isLastQuestion) {
-      setTimeout(() => {
-        setCurrentIndex((prev) => Math.min(total - 1, prev + 1));
-      }, 300);
-    }
-  };
-
-  const handleCustomSubmit = (e: React.FormEvent) => {
+  const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customInput.trim()) return;
-    onAnswerChange(currentQuestion.id, customInput.trim());
-    if (isLastQuestion) {
-      onSubmit();
-    } else {
-      setCurrentIndex((prev) => Math.min(total - 1, prev + 1));
-      setCustomInput("");
-    }
+    onSubmit();
   };
-
-  const handleNext = () => {
-    if (isLastQuestion) {
-      onSubmit();
-    } else {
-      setCurrentIndex((prev) => Math.min(total - 1, prev + 1));
-    }
-  };
-
-  const handlePrev = () => {
-    setCurrentIndex((prev) => Math.max(0, prev - 1));
-  };
-
-  const progressPercent = Math.round(((currentIndex + 1) / total) * 100);
 
   return (
-    <div className="space-y-5 animate-fade-slide-in">
-      {/* Header & Clean Progress Track */}
-      <div className="space-y-3 pb-3 border-b border-zinc-200 dark:border-zinc-800">
-        <div className="flex items-center justify-between text-xs">
+    <form onSubmit={handleFormSubmit} className="space-y-5">
+      {/* Header */}
+      <div className="space-y-2 pb-4 border-b border-border">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">
-              Làm rõ bài toán &amp; kiến trúc
+            <h3 className="text-base sm:text-lg font-bold text-foreground">
+              {meta.clarifyTitle}
             </h3>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Quyết định {currentIndex + 1} trên {total} — Chốt các mắt xích kỹ thuật để prompt bám sát thực tế
+            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+              Chọn nhanh gợi ý hoặc nhập thêm dữ kiện bên dưới (không bắt buộc điền hết), rồi bấm{" "}
+              <strong className="text-foreground">Tạo Master Prompt</strong>.
             </p>
           </div>
-          <span className="font-mono text-zinc-400 text-xs">
-            {progressPercent}%
+          <span className="px-2.5 py-1 rounded-lg bg-secondary border border-border text-xs font-mono text-muted-foreground tabular-nums shrink-0">
+            Đã chọn {filledCount}/{total}
           </span>
         </div>
 
-        {/* Minimal Progress Bar */}
-        <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-          <div
-            className="h-full bg-zinc-900 dark:bg-zinc-100 transition-all duration-300 ease-out"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-
-        {/* Initial Prompt Reference */}
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate italic">
-          "{prompt}"
+        <p className="text-xs text-muted-foreground italic truncate">
+          Lệnh gốc: &ldquo;{prompt}&rdquo;
         </p>
-
-        {/* Context Chain: Decisions already locked in previous questions */}
-        {currentIndex > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
-            <span className="text-[11px] font-mono text-zinc-400">Đã chốt:</span>
-            {questions.slice(0, currentIndex).map((q, idx) => {
-              const ans = answers[q.id];
-              if (!ans) return null;
-              return (
-                <button
-                  key={q.id}
-                  type="button"
-                  onClick={() => setCurrentIndex(idx)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-medium text-[11px] hover:border-zinc-300 dark:hover:border-zinc-500 transition-colors"
-                  title="Bấm để sửa lại câu này"
-                >
-                  <span className="text-zinc-400">#{idx + 1}</span>
-                  <span className="truncate max-w-[140px]">{ans}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
 
-      {/* Current Question */}
-      <div key={`q-${currentIndex}`} className="space-y-4">
-        <h4 className="text-base sm:text-lg font-semibold text-zinc-900 dark:text-zinc-100 leading-snug">
-          {currentQuestion.question}
-        </h4>
+      {/* All Questions Rendered Together on One Sheet */}
+      <div className="space-y-5">
+        {questions.map((q, qIdx) => {
+          const currentAnswer = answers[q.id] || "";
+          const isCustomText =
+            Boolean(currentAnswer) && !q.options.includes(currentAnswer);
+          const optionCount = q.options.length;
+          const optionGridClass =
+            optionCount === 3
+              ? "grid grid-cols-1 sm:grid-cols-3 gap-2"
+              : "grid grid-cols-1 sm:grid-cols-2 gap-2";
 
-        {/* Options Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {currentQuestion.options.map((opt, idx) => {
-            const isSelected = selectedOption === opt;
+          return (
+            <div
+              key={q.id || qIdx}
+              className="rounded-xl border border-border/80 bg-secondary/20 p-3.5 sm:p-4 space-y-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <span className="mt-0.5 h-5 w-5 rounded-md bg-blue-600/15 text-blue-600 dark:text-blue-400 font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                  {qIdx + 1}
+                </span>
+                <h4 className="text-sm font-semibold text-foreground leading-snug">
+                  {q.question}
+                </h4>
+              </div>
 
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => handleSelectOption(opt)}
-                className={`w-full flex items-center justify-between p-3.5 rounded-xl border text-left text-xs sm:text-sm transition-all duration-150 active:scale-[0.99] ${
-                  isSelected
-                    ? "border-zinc-900 dark:border-zinc-100 bg-zinc-100/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold shadow-xs"
-                    : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700"
-                }`}
-              >
-                <span className="pr-3 leading-relaxed">{opt}</span>
-                <div
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-all ${
-                    isSelected
-                      ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
-                      : "border-zinc-300 dark:border-zinc-700 bg-transparent"
-                  }`}
-                >
-                  {isSelected && <Check className="h-2.5 w-2.5 stroke-[3]" />}
-                </div>
-              </button>
-            );
-          })}
-        </div>
+              {/* Balanced Quick-Select Option Chips */}
+              <div className={optionGridClass}>
+                {q.options.map((opt, oIdx) => {
+                  const isSelected = currentAnswer === opt;
+                  return (
+                    <button
+                      key={oIdx}
+                      type="button"
+                      onClick={() =>
+                        onAnswerChange(q.id, isSelected ? "" : opt)
+                      }
+                      className={`min-h-[44px] flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                        isSelected
+                          ? "border-blue-500/60 bg-blue-600/12 text-foreground font-semibold"
+                          : "border-border bg-card text-muted-foreground hover:text-foreground hover:border-blue-500/35"
+                      }`}
+                    >
+                      <span className="leading-snug">{opt}</span>
+                      <span
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                          isSelected
+                            ? "border-blue-600 bg-blue-600 text-white"
+                            : "border-muted-foreground/40"
+                        }`}
+                      >
+                        {isSelected && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
-        {/* Custom Answer Input */}
-        <form onSubmit={handleCustomSubmit} className="pt-1">
-          <div className="flex gap-2">
-            <input
-              type="text"
-              placeholder="Hoặc tự nhập phương án khác của bạn..."
-              value={customInput}
-              onChange={(e) => setCustomInput(e.target.value)}
-              className="flex-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 px-3.5 py-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-400 dark:focus:border-zinc-600 focus:outline-none transition-colors"
-            />
-            {customInput.trim() && (
-              <button
-                type="submit"
-                className="rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 px-4 py-2 text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shrink-0"
-              >
-                Lưu
-              </button>
-            )}
-          </div>
-        </form>
+              {/* Direct Custom Input Right Under Question */}
+              <input
+                type="text"
+                placeholder={
+                  q.placeholder ||
+                  "Hoặc nhập dữ kiện riêng cho mục này (vd: ngân sách, đối tượng, yêu cầu thêm)..."
+                }
+                value={isCustomText ? currentAnswer : ""}
+                onChange={(e) => onAnswerChange(q.id, e.target.value)}
+                className="min-h-[40px] w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-blue-500 focus:outline-none transition-colors"
+              />
+            </div>
+          );
+        })}
       </div>
 
-      {/* Navigation Footer */}
-      <div className="flex items-center justify-between gap-3 pt-4 border-t border-zinc-200 dark:border-zinc-800">
-        <div>
-          {currentIndex > 0 ? (
-            <button
-              type="button"
-              onClick={handlePrev}
-              disabled={isLoading}
-              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Câu trước</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onBack}
-              disabled={isLoading}
-              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Sửa ý tưởng</span>
-            </button>
-          )}
-        </div>
+      {/* Single Primary Submit Row */}
+      <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border">
+        <button
+          type="button"
+          onClick={onBack}
+          disabled={isLoading}
+          className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer self-start"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Sửa lệnh gốc</span>
+        </button>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
           <button
             type="button"
             onClick={onSkip}
             disabled={isLoading}
-            className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors px-2 py-1"
+            className="min-h-[44px] text-xs font-medium text-muted-foreground hover:text-foreground transition-colors px-2 cursor-pointer"
           >
             Bỏ qua &amp; Tạo ngay
           </button>
 
           <button
-            type="button"
-            onClick={handleNext}
+            type="submit"
             disabled={isLoading}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 px-5 py-2.5 text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors"
+            className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
           >
             {isLoading ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>Đang xử lý...</span>
-              </>
-            ) : isLastQuestion ? (
-              <>
-                <span>Tạo Master Prompt</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Đang tạo...</span>
               </>
             ) : (
               <>
-                <span>Tiếp tục</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                <span>Tạo Master Prompt</span>
+                <ArrowRight className="h-4 w-4" />
               </>
             )}
           </button>
         </div>
       </div>
-    </div>
+    </form>
   );
 }

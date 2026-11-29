@@ -16,9 +16,12 @@ export const BRAND_NAVIGATOR_ITEMS: BrandFilterItem[] = [
   { id: "chatgpt", name: "ChatGPT", query: "chatgpt", iconKey: "openai", badge: "GPT-6/o3", hoverBorder: "hover:border-accent", frontierModel: AI_FRONTIER_MODELS.openai },
   { id: "cursor", name: "Cursor AI", query: "cursor", iconKey: "cursor", badge: "PRO", hoverBorder: "hover:border-foreground/40" },
   { id: "gemini", name: "Gemini", query: "gemini", iconKey: "gemini", badge: "ARGON 4", hoverBorder: "hover:border-blue-400", frontierModel: AI_FRONTIER_MODELS.gemini },
-  { id: "deepseek", name: "DeepSeek", query: "deepseek", iconKey: "deepseek", badge: "V3/R1", hoverBorder: "hover:border-indigo-400" },
+  { id: "deepseek", name: "DeepSeek", query: "deepseek", iconKey: "deepseek", badge: "V4/R1", hoverBorder: "hover:border-indigo-400" },
   { id: "codex", name: "Codex AI", query: "codex", iconKey: "codex", badge: "CREDIT", hoverBorder: "hover:border-accent" },
-  { id: "grok", name: "Grok AI", query: "grok", iconKey: "grok", badge: "xAI", hoverBorder: "hover:border-foreground/40" },
+  { id: "grok", name: "Grok AI", query: "grok", iconKey: "grok", badge: "xAI / API", hoverBorder: "hover:border-foreground/40" },
+  { id: "elevenlabs", name: "ElevenLabs AI", query: "elevenlabs", iconKey: "elevenlabs", badge: "VOICE", hoverBorder: "hover:border-violet-400" },
+  { id: "minimax", name: "MiniMax AI", query: "minimax", iconKey: "minimax", badge: "SPEECH", hoverBorder: "hover:border-rose-400" },
+  { id: "higgsfield", name: "Higgsfield AI", query: "higgsfield", iconKey: "higgsfield", badge: "VIDEO AI", hoverBorder: "hover:border-lime-400" },
   { id: "capcut", name: "CapCut Pro", query: "capcut", iconKey: "capcut", badge: "VIP", hoverBorder: "hover:border-cyan-500" },
   { id: "canva", name: "Canva Pro", query: "canva", iconKey: "canva", badge: "PRO", hoverBorder: "hover:border-teal-500" },
   { id: "figma", name: "Figma Pro", query: "figma", iconKey: "figma", badge: "2 NĂM", hoverBorder: "hover:border-purple-400" },
@@ -26,10 +29,13 @@ export const BRAND_NAVIGATOR_ITEMS: BrandFilterItem[] = [
   { id: "photoroom", name: "Photoroom", query: "photoroom", iconKey: "photoroom", badge: "MAX", hoverBorder: "hover:border-purple-500" },
   { id: "quizlet", name: "Quizlet Plus", query: "quizlet", iconKey: "quizlet", badge: "TEACHER", hoverBorder: "hover:border-cyan-400" },
   { id: "duolingo", name: "Duolingo", query: "duolingo", iconKey: "duolingo", badge: "SUPER", hoverBorder: "hover:border-lime-500" },
-  { id: "meitu", name: "Meitu VIP", query: "meitu", iconKey: "meitu", badge: "VIP", hoverBorder: "hover:border-pink-500" },
-  { id: "wink", name: "Wink VIP+", query: "wink", iconKey: "wink", badge: "7D / 90D", hoverBorder: "hover:border-pink-500" },
+  { id: "meitu", name: "Meitu VIP", query: "meitu", iconKey: "meitu", badge: "7D / 30D / 1Y", hoverBorder: "hover:border-pink-500" },
+  { id: "wink", name: "Wink VIP+", query: "wink", iconKey: "wink", badge: "7D / 30D / 90D", hoverBorder: "hover:border-pink-500" },
   { id: "adobe", name: "Adobe", query: "adobe", iconKey: "adobe", badge: "ALL/EXP", hoverBorder: "hover:border-red-500" },
-  { id: "office", name: "Office 365", query: "office", iconKey: "microsoft", badge: "1 NĂM", hoverBorder: "hover:border-amber-500" },
+  { id: "zoom", name: "Zoom Pro", query: "zoom", iconKey: "zoom", badge: "100 MEM", hoverBorder: "hover:border-blue-400" },
+  { id: "grammarly", name: "Grammarly AI", query: "grammarly", iconKey: "grammarly", badge: "PRO", hoverBorder: "hover:border-emerald-400" },
+  { id: "ilovepdf", name: "iLovePDF", query: "ilovepdf", iconKey: "ilovepdf", badge: "1 NĂM", hoverBorder: "hover:border-red-400" },
+  { id: "office", name: "Office 365", query: "office", iconKey: "microsoft", badge: "PRO 365", hoverBorder: "hover:border-amber-500" },
   { id: "windows", name: "Key Windows", query: "windows", iconKey: "windows", badge: "PRO", hoverBorder: "hover:border-sky-500" },
   { id: "tiktok", name: "TikTok", query: "tiktok", iconKey: "tiktok", badge: "BUFF", hoverBorder: "hover:border-pink-500" },
   { id: "facebook", name: "Facebook", query: "facebook", iconKey: "facebook", badge: "BUFF", hoverBorder: "hover:border-blue-500" },
@@ -81,6 +87,18 @@ export function matchProductBrand(
       return coreTitle.includes("deepseek") || slugLower.includes("deepseek");
     case "grok":
       return coreTitle.includes("grok") || slugLower.includes("grok");
+    case "elevenlabs":
+      return coreTitle.includes("elevenlabs") || slugLower.includes("elevenlabs");
+    case "minimax":
+      return coreTitle.includes("minimax") || slugLower.includes("minimax");
+    case "higgsfield":
+      return coreTitle.includes("higgsfield") || slugLower.includes("higgsfield");
+    case "zoom":
+      return coreTitle.includes("zoom") || slugLower.includes("zoom");
+    case "grammarly":
+      return coreTitle.includes("grammarly") || slugLower.includes("grammarly");
+    case "ilovepdf":
+      return coreTitle.includes("ilovepdf") || slugLower.includes("ilovepdf");
     case "capcut":
       return isCapcut;
     case "canva":

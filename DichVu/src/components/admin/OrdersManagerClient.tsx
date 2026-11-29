@@ -39,6 +39,7 @@ export default function OrdersManagerClient({
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [retryingOrderId, setRetryingOrderId] = useState<string | null>(null);
+  const [refundingOrderId, setRefundingOrderId] = useState<string | null>(null);
   const [manualFulfillOrderId, setManualFulfillOrderId] = useState<string | null>(null);
   const [manualSecretsInput, setManualSecretsInput] = useState<string>("");
   const [isSubmittingFulfill, setIsSubmittingFulfill] = useState<boolean>(false);
@@ -223,6 +224,58 @@ export default function OrdersManagerClient({
       });
     } finally {
       setIsSubmittingFulfill(false);
+    }
+  };
+
+  const handleRefundToWallet = async (order: AdminOrderDetail, defaultReason?: string) => {
+    const reason = window.prompt(
+      `Nhập lý do hoàn ${formatVND(order.totalAmount)} đơn #${order.orderCode} vào ví khách hàng:`,
+      defaultReason || "Thiếu mã 2FA / Hủy đơn hoàn tiền về ví"
+    );
+    if (reason === null) return;
+    try {
+      setRefundingOrderId(order.id);
+      setFulfillMessage(null);
+      const res = await fetch(`/api/admin/orders/${order.id}/refund-to-wallet`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setFulfillMessage({
+          id: order.id,
+          success: true,
+          text: data.message || `Đã hoàn tiền đơn #${order.orderCode} vào ví khách!`,
+        });
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.id === order.id
+              ? {
+                  ...o,
+                  upstreamStatus: "REFUNDED",
+                  refundStatus: "REFUNDED",
+                  reconciliationStatus: "REFUNDED",
+                  reconciliationNote: reason.trim() || o.reconciliationNote,
+                }
+              : o
+          )
+        );
+      } else {
+        setFulfillMessage({
+          id: order.id,
+          success: false,
+          text: data.error || "Không thể hoàn tiền đơn hàng",
+        });
+      }
+    } catch (err: any) {
+      setFulfillMessage({
+        id: order.id,
+        success: false,
+        text: err?.message || "Lỗi kết nối khi hoàn tiền",
+      });
+    } finally {
+      setRefundingOrderId(null);
     }
   };
 
@@ -1004,12 +1057,38 @@ export default function OrdersManagerClient({
                                           <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full font-mono ${
                                             isDone
                                               ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                                              : order.upstreamStatus === "REFUNDED"
+                                              ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30"
                                               : "bg-amber-500/20 text-amber-300 border border-amber-500/30 animate-pulse"
                                           }`}>
-                                            {isDone ? "✓ ĐÃ NÂNG CẤP XONG (DONE)" : "⏳ CHỜ ADMIN NÂNG CẤP"}
+                                            {isDone
+                                              ? "✓ ĐÃ NÂNG CẤP XONG (DONE)"
+                                              : order.upstreamStatus === "REFUNDED"
+                                              ? "↩ ĐÃ HOÀN TIỀN VÀO VÍ"
+                                              : "⏳ CHỜ ADMIN NÂNG CẤP"}
                                           </span>
 
-                                          {!isDone && (
+                                          {!isDone && order.upstreamStatus !== "REFUNDED" && order.userId && (
+                                            <button
+                                              type="button"
+                                              disabled={refundingOrderId === order.id}
+                                              onClick={() =>
+                                                handleRefundToWallet(
+                                                  order,
+                                                  "Thiếu mã 2FA hợp lệ — hoàn tiền vào ví để khách đặt lại"
+                                                )
+                                              }
+                                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+                                            >
+                                              <span>
+                                                {refundingOrderId === order.id
+                                                  ? "Đang hoàn..."
+                                                  : "Hoàn tiền vào ví"}
+                                              </span>
+                                            </button>
+                                          )}
+
+                                          {!isDone && order.upstreamStatus !== "REFUNDED" && (
                                             <button
                                               type="button"
                                               disabled={isSubmittingFulfill}
