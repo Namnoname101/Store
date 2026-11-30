@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import {
   ISupplierAdapter,
   SupplierCredentials,
@@ -18,6 +19,17 @@ interface KhoMmoProduct {
 export class KhoMmoAdapter implements ISupplierAdapter {
   private cache = new Map<string, { timestamp: number; products: KhoMmoProduct[] }>();
   private CACHE_TTL_MS = 30 * 1000;
+
+  /**
+   * Generates a valid 36-char UUID-style Idempotency-Key (required 8-128 chars by KhoMMO API).
+   */
+  public generateIdempotencyKey(orderCode?: string): string {
+    if (orderCode && orderCode.trim()) {
+      const hash = crypto.createHash("sha256").update(orderCode.trim()).digest("hex");
+      return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+    }
+    return crypto.randomUUID();
+  }
 
   public async checkBalance(creds: SupplierCredentials): Promise<number> {
     try {
@@ -122,6 +134,7 @@ export class KhoMmoAdapter implements ISupplierAdapter {
 
     const baseUrl = (creds.baseUrl || "https://api.khommo.vn/api/partner/v1").replace(/\/+$/, "");
     const url = `${baseUrl}/orders`;
+    const idempotencyKey = this.generateIdempotencyKey(orderCode);
 
     try {
       const res = await fetch(url, {
@@ -130,6 +143,7 @@ export class KhoMmoAdapter implements ISupplierAdapter {
           Authorization: `Bearer ${creds.apiKey}`,
           "Content-Type": "application/json",
           Accept: "application/json",
+          "Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify({
           productId: supplierProductCode,

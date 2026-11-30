@@ -195,11 +195,13 @@ export default function CheckoutClient({
     });
   }, [order, currentTotal]);
 
-  // If already paid and completed, navigate immediately
+  // If already paid and fulfilled (or waiting in manual queue), navigate to order-success page
   useEffect(() => {
     if (status === "PAID") {
       if (
         upstreamStatus === "COMPLETED" ||
+        upstreamStatus === "PENDING_MANUAL" ||
+        upstreamStatus === "AWAITING_SUPPLIER_PAYMENT" ||
         !upstreamStatus ||
         upstreamStatus === "NOT_APPLICABLE"
       ) {
@@ -330,6 +332,8 @@ export default function CheckoutClient({
 
         if (
           data.upstreamStatus === "COMPLETED" ||
+          data.upstreamStatus === "PENDING_MANUAL" ||
+          data.upstreamStatus === "AWAITING_SUPPLIER_PAYMENT" ||
           !data.upstreamStatus ||
           data.upstreamStatus === "NOT_APPLICABLE"
         ) {

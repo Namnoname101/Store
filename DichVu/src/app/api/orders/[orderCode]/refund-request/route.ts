@@ -54,8 +54,12 @@ export async function POST(request: Request, { params }: RouteParams) {
       );
     }
 
-    // 30-minute fulfillment window guard: Shop owner has 30 minutes to fulfill / deposit before refund is allowed
-    const REFUND_WAIT_TIME_MS = 30 * 60 * 1000; // 30 minutes
+    // Fulfillment window guard: 60 minutes when order is in PENDING_MANUAL/AWAITING_SUPPLIER_PAYMENT, 30 minutes otherwise
+    const isManualQueue =
+      order.upstreamStatus === "PENDING_MANUAL" ||
+      order.upstreamStatus === "AWAITING_SUPPLIER_PAYMENT";
+    const waitMinutes = isManualQueue ? 60 : 30;
+    const REFUND_WAIT_TIME_MS = waitMinutes * 60 * 1000;
     const orderTime = order.paidAt
       ? new Date(order.paidAt).getTime()
       : new Date(order.createdAt).getTime();
@@ -65,7 +69,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       const remainingMinutes = Math.max(1, Math.ceil((REFUND_WAIT_TIME_MS - elapsed) / (60 * 1000)));
       return NextResponse.json(
         {
-          error: `Đơn hàng đang trong thời gian xử lý và cấp phát (tối đa 30 phút). Quý khách vui lòng đợi thêm ${remainingMinutes} phút nữa hoặc liên hệ CSKH.`,
+          error: `Đơn hàng đang trong thời gian xử lý và cấp phát (tối đa ${waitMinutes} phút). Quý khách vui lòng đợi thêm ${remainingMinutes} phút nữa hoặc liên hệ CSKH.`,
           canRequestRefund: false,
           remainingMinutes,
         },
@@ -159,6 +163,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
         createdAt: true,
         paidAt: true,
         refundInfo: true,
+        upstreamStatus: true,
       },
     });
 
@@ -191,7 +196,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
       );
     }
 
-    const REFUND_WAIT_TIME_MS = 30 * 60 * 1000;
+    const isManualQueue =
+      order.upstreamStatus === "PENDING_MANUAL" ||
+      order.upstreamStatus === "AWAITING_SUPPLIER_PAYMENT";
+    const REFUND_WAIT_TIME_MS = (isManualQueue ? 60 : 30) * 60 * 1000;
     const orderTime = order.paidAt
       ? new Date(order.paidAt).getTime()
       : new Date(order.createdAt).getTime();

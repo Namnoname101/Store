@@ -262,24 +262,6 @@ export default function SecretDisplay({
   const [canRefund, setCanRefund] = useState<boolean>(false);
   const [countdownRemaining, setCountdownRemaining] = useState<number>(0);
 
-  // 30-minute fulfillment window countdown
-  useEffect(() => {
-    const REFUND_WINDOW_MS = 30 * 60 * 1000; // 30 minutes
-    const updateCountdown = () => {
-      const refTime = orderPaidAt || orderCreatedAt;
-      if (!refTime) return;
-      const startTime = new Date(refTime).getTime();
-      const elapsed = Date.now() - startTime;
-      const remainingSec = Math.max(0, Math.ceil((REFUND_WINDOW_MS - elapsed) / 1000));
-      setCountdownRemaining(remainingSec);
-      setCanRefund(remainingSec <= 0);
-    };
-
-    updateCountdown();
-    const timer = setInterval(updateCountdown, 1000);
-    return () => clearInterval(timer);
-  }, [orderPaidAt, orderCreatedAt]);
-
   const [currentUpstreamStatus, setCurrentUpstreamStatus] = useState<
     string | undefined
   >(upstreamStatus);
@@ -308,16 +290,6 @@ export default function SecretDisplay({
     });
   }, [deliveredItems]);
 
-  const isBuffService = Boolean(
-    orderItems?.some(
-      (item) =>
-        (item.product?.fulfillmentType && item.product.fulfillmentType !== "LOCAL_STOCK") ||
-        (item.product as any)?.category?.slug?.includes("buff") ||
-        (item.product as any)?.category?.slug?.includes("dich-vu") ||
-        item.product?.type === "COURSE_LINK"
-    )
-  );
-
   const isYoutubeOrder = Boolean(
     orderItems?.some((item) => {
       const slug = (item.product?.slug || "").toLowerCase();
@@ -340,6 +312,42 @@ export default function SecretDisplay({
       );
     })
   );
+
+  const isWaitingManual =
+    currentUpstreamStatus === "PENDING_MANUAL" ||
+    currentUpstreamStatus === "AWAITING_SUPPLIER_PAYMENT";
+
+  // Fulfillment window countdown (60 minutes for Family/mail upgrade or manual queue, 30 minutes otherwise)
+  useEffect(() => {
+    const waitWindowMs =
+      isGeminiUpgradeOrder || isWaitingManual ? 60 * 60 * 1000 : 30 * 60 * 1000;
+    const updateCountdown = () => {
+      const refTime = orderPaidAt || orderCreatedAt;
+      if (!refTime) return;
+      const startTime = new Date(refTime).getTime();
+      const elapsed = Date.now() - startTime;
+      const remainingSec = Math.max(0, Math.ceil((waitWindowMs - elapsed) / 1000));
+      setCountdownRemaining(remainingSec);
+      setCanRefund(!isWaitingManual && remainingSec <= 0);
+    };
+
+    updateCountdown();
+    const timer = setInterval(updateCountdown, 1000);
+    return () => clearInterval(timer);
+  }, [orderPaidAt, orderCreatedAt, isGeminiUpgradeOrder, isWaitingManual]);
+
+  const isBuffService =
+    !isYoutubeOrder &&
+    !isGeminiUpgradeOrder &&
+    Boolean(
+      orderItems?.some(
+        (item) =>
+          (item.product?.fulfillmentType && item.product.fulfillmentType !== "LOCAL_STOCK") ||
+          (item.product as any)?.category?.slug?.includes("buff") ||
+          (item.product as any)?.category?.slug?.includes("dich-vu") ||
+          item.product?.type === "COURSE_LINK"
+      )
+    );
 
   // Refund Form State
   const [refundBank, setRefundBank] = useState<string>("");
@@ -369,11 +377,12 @@ export default function SecretDisplay({
     }
   }, [orderCode, orderItems]);
 
-  // Auto-polling when PENDING_UPSTREAM, PENDING_MANUAL, or awaiting delivered items
+  // Auto-polling when PENDING_UPSTREAM, PENDING_MANUAL, AWAITING_SUPPLIER_PAYMENT, or awaiting delivered items
   useEffect(() => {
     const isWaiting =
       currentUpstreamStatus === "PENDING_UPSTREAM" ||
       currentUpstreamStatus === "PENDING_MANUAL" ||
+      currentUpstreamStatus === "AWAITING_SUPPLIER_PAYMENT" ||
       !validDeliveredItems ||
       validDeliveredItems.length === 0;
 
@@ -727,8 +736,8 @@ export default function SecretDisplay({
               </div>
             </div>
           </div>
-        ) : canRefund ? (
-          /* State B: Over 30 minutes without keys -> Unlock 100% self-service refund form */
+        ) : !isWaitingManual && canRefund ? (
+          /* State B: Over 30 minutes without keys (failed auto fulfillment) -> Unlock 100% self-service refund form */
           <div className="space-y-6">
             <div className="rounded-2xl border border-amber-500/30 bg-card text-card-foreground p-6 sm:p-8 shadow-sm">
               <div className="flex items-start gap-4">
@@ -859,32 +868,48 @@ export default function SecretDisplay({
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
                 </span>
-                <span>ĐÃ THANH TOÁN THÀNH CÔNG • ĐANG CẤP PHÁT MÃ</span>
+                <span>
+                  {isGeminiUpgradeOrder
+                    ? "ĐÃ THANH TOÁN THÀNH CÔNG • ĐANG ĐỢI THÊM VÀO FAMILY"
+                    : "ĐÃ THANH TOÁN THÀNH CÔNG • ĐANG CẤP PHÁT MÃ"}
+                </span>
               </div>
 
               <h3 className="text-xl sm:text-2xl font-extrabold text-foreground mb-2 tracking-tight">
                 {isGeminiUpgradeOrder
-                  ? "Kỹ thuật viên đang nâng cấp 5TB cho bạn... 🚀"
+                  ? "Đang đợi hệ thống thêm vào nhóm Google Family 5TB... ⏳"
                   : "Đang chuẩn bị mã riêng cho bạn... 🚀"}
               </h3>
 
               <p className="text-sm sm:text-base text-muted-foreground max-w-lg mx-auto leading-relaxed">
                 {isGeminiUpgradeOrder
-                  ? "Đơn hàng đã được chuyển tới Quản trị viên. Shop đang tiến hành nạp gói Google One 5TB và Gemini Pro 12 Tháng vào tài khoản của bạn. Ngay khi hoàn tất, màn hình này sẽ tự động chuyển sang giao diện chúc mừng hoành tráng!"
+                  ? customerEmail
+                    ? `Đơn hàng đã thanh toán thành công và đang trong hàng đợi nâng cấp Google One 5TB & Gemini Pro 12 Tháng cho mail ${customerEmail}. Lời mời tham gia Google Family sẽ được gửi về hộp thư Gmail trong khoảng 15 – 60 phút. Ngay khi hoàn tất, màn hình này sẽ tự động cập nhật!`
+                    : "Đơn hàng đã được chuyển tới Quản trị viên. Shop đang tiến hành nạp gói Google One 5TB và Gemini Pro 12 Tháng vào tài khoản của bạn. Ngay khi hoàn tất, màn hình này sẽ tự động chuyển sang giao diện chúc mừng hoành tráng!"
                   : "Bạn vui lòng đợi trong giây lát nha! Shop đang điều phối nguồn cấp hoặc cập nhật key riêng cho đơn hàng này, cập nhật xong hệ thống sẽ tự động hiển thị mã ngay tại màn hình này mà không cần bấm tải lại trang!"}
               </p>
 
-              {/* 30-Minute Countdown Box */}
+              {/* Countdown Box */}
               <div className="my-6 mx-auto max-w-sm rounded-2xl border border-amber-500/30 bg-amber-500/10 dark:bg-amber-500/15 p-4 text-center shadow-xs">
                 <div className="flex items-center justify-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300 uppercase tracking-wider mb-1">
                   <Clock className="w-3.5 h-3.5" />
-                  <span>Thời gian cấp phát dự kiến (Tối đa 30p)</span>
+                  <span>
+                    {isGeminiUpgradeOrder || isWaitingManual
+                      ? "Thời gian xử lý dự kiến (15 – 60 phút)"
+                      : "Thời gian cấp phát dự kiến (Tối đa 30p)"}
+                  </span>
                 </div>
                 <div className="text-3xl sm:text-4xl font-black font-mono text-amber-600 dark:text-amber-400 tracking-wider">
-                  {formattedTimer}
+                  {isWaitingManual && countdownRemaining <= 0 ? "Đang xử lý..." : formattedTimer}
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-2 leading-relaxed">
-                  Nếu sau 30 phút hệ thống chưa cấp được mã, mục <strong>hoàn tiền 100% tự động</strong> sẽ xuất hiện ngay tại đây.
+                  {isWaitingManual
+                    ? "Hệ thống đang xử lý đơn hàng theo đúng thứ tự. Trang tự động làm mới ngay khi hoàn tất (không cần tải lại)."
+                    : (
+                      <>
+                        Nếu sau 30 phút hệ thống chưa cấp được mã, mục <strong>hoàn tiền 100% tự động</strong> sẽ xuất hiện ngay tại đây.
+                      </>
+                    )}
                 </p>
               </div>
 

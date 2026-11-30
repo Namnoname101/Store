@@ -343,3 +343,61 @@ export async function updateSupplierDepositConfig(
   };
 }
 
+/**
+ * 10. Chuyển đơn hàng sang trạng thái Đang đợi xử lý (PENDING_MANUAL) thay vì lỗi/hoàn tiền
+ */
+export async function setOrderPendingManual(orderCodeOrHint?: string) {
+  const cleanHint = (orderCodeOrHint || "").trim();
+  const explicitMatch = cleanHint.toUpperCase().match(/ORD[A-Z0-9]{4,}/);
+
+  let order;
+  if (explicitMatch) {
+    order = await prisma.order.findFirst({
+      where: { orderCode: explicitMatch[0] },
+      include: { orderItems: { include: { product: true } }, deliveredItems: true },
+    });
+  } else {
+    order = await prisma.order.findFirst({
+      where: {
+        status: OrderStatus.PAID,
+        upstreamStatus: { not: "COMPLETED" },
+      },
+      orderBy: { createdAt: "desc" },
+      include: { orderItems: { include: { product: true } }, deliveredItems: true },
+    });
+  }
+
+  if (!order) {
+    return {
+      success: false,
+      message: explicitMatch
+        ? `Không tìm thấy đơn hàng "${explicitMatch[0]}".`
+        : "Không tìm thấy đơn hàng đã thanh toán nào đang chờ xử lý.",
+    };
+  }
+
+  if (order.status !== OrderStatus.PAID) {
+    return {
+      success: false,
+      message: `Đơn ${order.orderCode} chưa thanh toán (trạng thái: ${order.status}).`,
+    };
+  }
+
+  const updated = await prisma.order.update({
+    where: { id: order.id },
+    data: {
+      upstreamStatus: "PENDING_MANUAL",
+      upstreamError: null,
+      reconciliationNote: order.reconciliationNote
+        ? `${order.reconciliationNote} - [Đang đợi xử lý thủ công]`
+        : "[Đang đợi xử lý thủ công]",
+    },
+  });
+
+  return {
+    success: true,
+    order: updated,
+    message: `Đã chuyển đơn ${order.orderCode} sang trạng thái Đang đợi xử lý (PENDING_MANUAL). Khách sẽ không thấy màn hình lỗi hoàn tiền.`,
+  };
+}
+

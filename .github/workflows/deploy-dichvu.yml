@@ -46,7 +46,7 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Run core automated tests
-        run: npx vitest run tests/lib/catalog-grouping.test.ts tests/services/upstream-fulfillment.service.test.ts tests/services/cron-supplier-sync.test.ts tests/scripts/deploy-guard.test.ts
+        run: npx vitest run tests/lib/catalog-grouping.test.ts tests/services/upstream-fulfillment.service.test.ts tests/services/cron-supplier-sync.test.ts tests/scripts/deploy-guard.test.ts tests/services/mail-order-pending-manual.test.ts
         env:
           DATABASE_URL: "file:./dev.db"
 

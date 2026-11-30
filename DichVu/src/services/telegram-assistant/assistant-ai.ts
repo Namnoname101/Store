@@ -6,6 +6,7 @@ import {
   checkProductStock,
   triggerSyncAllSuppliers,
   lookupOrder,
+  setOrderPendingManual,
 } from "./assistant-actions";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
@@ -103,6 +104,19 @@ const TOOLS_DECLARATION = [
             },
           },
           required: ["order_code"],
+        },
+      },
+      {
+        name: "set_order_pending_manual",
+        description: "Chuyển đơn hàng (hoặc đơn gần nhất) sang trạng thái Đang đợi xử lý (PENDING_MANUAL) thay vì lỗi/hoàn tiền",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            order_code: {
+              type: "STRING",
+              description: "Mã đơn hàng ORD... hoặc để trống để chọn đơn mới nhất đang chờ",
+            },
+          },
         },
       },
       {
@@ -212,6 +226,11 @@ export async function processAdminMessageWithAI(userText: string): Promise<strin
         const ord = res.order;
         const items = ord.orderItems.map((i: any) => `  - ${i.product?.title || i.productId} x${i.quantity}`).join("\n");
         return `🔍 <b>THÔNG TIN ĐƠN ${ord.orderCode}:</b>\n• Khách hàng: <code>${ord.customerEmail || "Khách vãng lai"}</code>\n• Tổng tiền: <b>${ord.totalAmount.toLocaleString("vi-VN")}đ</b>\n• Trạng thái: <b>${ord.status}</b>\n• Sản phẩm:\n${items}\n• Upstream: <b>${ord.upstreamStatus}</b>`;
+      }
+
+      if (fnName === "set_order_pending_manual") {
+        const res = await setOrderPendingManual(args.order_code);
+        return res.success ? `⏳ ${res.message}` : `❌ ${res.message}`;
       }
 
       if (fnName === "list_products") {

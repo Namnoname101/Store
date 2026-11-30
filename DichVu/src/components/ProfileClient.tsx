@@ -401,6 +401,14 @@ export default function ProfileClient() {
                       <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${currentStatus.cls}`}>
                         {currentStatus.label}
                       </span>
+                      {ord.status === "PAID" &&
+                        (ord.upstreamStatus === "PENDING_MANUAL" ||
+                          ord.upstreamStatus === "PENDING_UPSTREAM" ||
+                          ord.upstreamStatus === "AWAITING_SUPPLIER_PAYMENT") && (
+                          <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold border bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+                            Đang đợi xử lý
+                          </span>
+                        )}
                       {ord.paymentMethod === "WALLET" && (
                         <span className="text-[11px] bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded-md font-medium">
                           Ví số dư
