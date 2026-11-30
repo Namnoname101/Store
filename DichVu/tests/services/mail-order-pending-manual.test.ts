@@ -131,6 +131,8 @@ describe("Mail/Family Upgrade Pending Manual & KhoMmo Idempotency", () => {
 
     const prevNodeEnv = process.env.NODE_ENV;
     const prevVitest = process.env.VITEST;
+    const prevCi = process.env.CI;
+    const prevJestWorkerId = process.env.JEST_WORKER_ID;
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -143,6 +145,8 @@ describe("Mail/Family Upgrade Pending Manual & KhoMmo Idempotency", () => {
     try {
       (process.env as any).NODE_ENV = "production";
       delete process.env.VITEST;
+      delete process.env.CI;
+      delete process.env.JEST_WORKER_ID;
       global.fetch = fetchSpy as any;
 
       const res = await adapter.buyProduct(
@@ -160,7 +164,12 @@ describe("Mail/Family Upgrade Pending Manual & KhoMmo Idempotency", () => {
       );
     } finally {
       (process.env as any).NODE_ENV = prevNodeEnv;
-      process.env.VITEST = prevVitest;
+      if (prevVitest === undefined) delete process.env.VITEST;
+      else process.env.VITEST = prevVitest;
+      if (prevCi === undefined) delete process.env.CI;
+      else process.env.CI = prevCi;
+      if (prevJestWorkerId === undefined) delete process.env.JEST_WORKER_ID;
+      else process.env.JEST_WORKER_ID = prevJestWorkerId;
       global.fetch = origFetch;
     }
   });
