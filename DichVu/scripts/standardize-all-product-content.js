@@ -146,8 +146,8 @@ const PRODUCT_CONTENT_STANDARDS = [
   {
     slug: 'gemini-pro-5tb-1-nam-slot-chinh-chu',
     originalPrice: 249000,
-    description: `• Hình thức nhận: Hệ thống cấp link kích hoạt tự động 24/7. Bạn chỉ cần mở link và điền địa chỉ Gmail chính chủ của mình (không cần đưa mật khẩu).
-• Thời gian hoàn tất: Lời mời tham gia nhóm Google Family 5TB sẽ được gửi về hộp thư Gmail của bạn trong khoảng 15 – 60 phút.
+    description: `• Hình thức nhận: Nhập trực tiếp địa chỉ Gmail chính chủ cần nâng cấp ngay khi đặt hàng (không cần mật khẩu, không bắt buộc trùng email đăng ký tài khoản).
+• Thời gian hoàn tất: Lời mời tham gia nhóm Google Family 5TB sẽ được gửi về hộp thư Gmail bạn đã nhập trong khoảng 15 – 60 phút.
 • Quyền lợi 1 năm: Sở hữu 5.000GB (5TB) Google One, mở khóa mô hình Gemini 4 Argon & Gemini 3.8 Flash trong Google Antigravity, AI Studio, NotebookLM và 1.000 Credit Google Veo 3.
 • Bảo hành: Bảo hành 3 tháng 1 đổi 1 (hỗ trợ mời lại nhóm mới nhanh chóng nếu nhóm Family gặp sự cố).`,
   },

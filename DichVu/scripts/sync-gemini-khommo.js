@@ -61,8 +61,8 @@ async function main() {
 • Nâng mail chính chủ: Kích hoạt trực tiếp trên Gmail của bạn, không đổi tài khoản, bảo mật dữ liệu tuyệt đối.
 
 🚀 QUY TRÌNH KÍCH HOẠT & NHẬN HÀNG:
-• Hình thức: Sau khi thanh toán, hệ thống tự động cấp link kích hoạt tức thì 24/7.
-• Thao tác: Quý khách chỉ cần mở link và nhập địa chỉ Gmail chính chủ cần nâng cấp.
+• Hình thức: Nhập trực tiếp địa chỉ Gmail chính chủ cần nâng cấp ngay khi đặt hàng (không cần mật khẩu, không bắt buộc trùng email đăng ký tài khoản).
+• Thao tác: Hệ thống tiếp nhận Gmail và tự động kích hoạt lời mời vào nhóm Google Family 5TB (hoặc cấp link xác nhận trên đơn hàng).
 • Thời gian hoàn thành: Đơn hàng hoàn tất và lời mời gia nhập Family gửi về hộp thư trong khoảng 15 - 60 phút.
 • Chính sách bảo hành: Bảo hành 3 tháng 1 đổi 1 chu đáo trong suốt quá trình sử dụng.`;
 

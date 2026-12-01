@@ -25,6 +25,11 @@ import {
   isAccountUpgradeProduct,
   validateUpgradeAccountsInput,
 } from "@/lib/account-upgrade";
+import {
+  buildSlotInviteNote,
+  extractInviteEmailFromNote,
+  isSlotEmailInviteProduct,
+} from "@/lib/slot-invite";
 import type { Order, OrderItem, Product } from "@prisma/client";
 
 export interface OrderItemInput {
@@ -153,6 +158,32 @@ export async function createOrder(data: CreateOrderInput) {
 
       if (check.formattedNote) {
         data.customerNote = check.formattedNote;
+      }
+    }
+
+    if (product && isSlotEmailInviteProduct(product)) {
+      const inviteSource =
+        (item.customerNote && item.customerNote.trim()) ||
+        (data.customerNote && data.customerNote.trim()) ||
+        "";
+      const resolvedInviteEmail = extractInviteEmailFromNote(
+        inviteSource,
+        data.customerEmail
+      );
+      if (!resolvedInviteEmail || !isValidEmailAddress(resolvedInviteEmail)) {
+        throw new Error(
+          `Sản phẩm "${product.title}" bắt buộc phải nhập địa chỉ Email / Gmail nhận nâng cấp Slot hợp lệ.`
+        );
+      }
+
+      if (!item.customerNote || !item.customerNote.trim()) {
+        item.customerNote = buildSlotInviteNote(resolvedInviteEmail);
+      }
+      if (!data.customerNote && data.items.length === 1 && item.customerNote) {
+        data.customerNote = item.customerNote;
+      }
+      if (!data.customerEmail && data.items.length === 1) {
+        data.customerEmail = resolvedInviteEmail;
       }
     }
   }

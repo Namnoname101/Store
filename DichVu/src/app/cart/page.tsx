@@ -30,6 +30,12 @@ import {
   isAccountUpgradeProduct,
   validateUpgradeAccountsInput,
 } from "@/lib/account-upgrade";
+import {
+  buildSlotInviteNote,
+  extractInviteEmailFromNote,
+  isSlotEmailInviteProduct,
+  SLOT_INVITE_MARKER,
+} from "@/lib/slot-invite";
 
 export default function CartPage() {
   const router = useRouter();
@@ -77,7 +83,7 @@ export default function CartPage() {
   const [itemErrors, setItemErrors] = useState<Record<string, string>>({});
 
   // Authentication state for mandatory account-bound orders
-  const [currentUser, setCurrentUser] = useState<{ id: string; username: string } | null>(null);
+  const [currentUser, setCurrentUser] = useState<{ id: string; username: string; email?: string } | null>(null);
   const [isLoadingAuth, setIsLoadingAuth] = useState<boolean>(true);
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
 
@@ -221,6 +227,16 @@ export default function CartPage() {
         }
       }
 
+      if (isSlotEmailInviteProduct(item)) {
+        const inviteEmail = extractInviteEmailFromNote(item.customerNote, null);
+        if (!inviteEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail)) {
+          const msg = `Vui lòng nhập Email / Gmail nhận nâng cấp Slot hợp lệ cho "${item.title}".`;
+          setItemErrors({ [item.productId]: msg });
+          setErrorMessage(msg);
+          return;
+        }
+      }
+
       if (isAccountUpgradeProduct(item)) {
         const upgradeCheck = validateUpgradeAccountsInput(item.customerNote, item.quantity);
         if (!upgradeCheck.valid) {
@@ -268,13 +284,20 @@ export default function CartPage() {
 
       // Build customer notes (combining general note + item links)
       const noteParts: string[] = [];
+      let primarySlotEmail: string | null = null;
       if (customerNote.trim()) {
         noteParts.push(`Ghi chú: ${customerNote.trim()}`);
       }
       selectedItems.forEach((i) => {
         if (i.requiresLink && i.targetLink) {
           noteParts.push(`[${i.title}]: ${i.targetLink.trim()}`);
-        } else if (i.customerNote && i.customerNote.startsWith("SLOT_EMAIL_INVITE")) {
+        } else if (isSlotEmailInviteProduct(i)) {
+          const slotEmail = extractInviteEmailFromNote(i.customerNote, null);
+          if (slotEmail) {
+            if (!primarySlotEmail) primarySlotEmail = slotEmail;
+            noteParts.push(buildSlotInviteNote(slotEmail));
+          }
+        } else if (i.customerNote && i.customerNote.startsWith(SLOT_INVITE_MARKER)) {
           noteParts.push(i.customerNote.trim());
         } else if (isAccountUpgradeProduct(i) && i.customerNote) {
           const checked = validateUpgradeAccountsInput(i.customerNote, i.quantity);
@@ -290,14 +313,19 @@ export default function CartPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          customerEmail: null,
+          customerEmail: primarySlotEmail,
           customerNote: combinedNote,
           couponCode: appliedCoupon?.code,
           items: selectedItems.map((i) => ({
             productId: i.productId,
             quantity: i.quantity,
             targetLink: i.targetLink,
-            customerNote: i.customerNote,
+            customerNote: isSlotEmailInviteProduct(i)
+              ? (() => {
+                  const e = extractInviteEmailFromNote(i.customerNote, null);
+                  return e ? buildSlotInviteNote(e) : i.customerNote;
+                })()
+              : i.customerNote,
           })),
         }),
       });
@@ -413,7 +441,9 @@ export default function CartPage() {
                 const typeInfo = getProductTypeInfo(item.fulfillmentType);
                 const TypeIcon = typeInfo.icon;
                 const minQty = Math.max(1, item.minQuantity || 1);
-                const maxQty = item.maxQuantity || (item.fulfillmentType === "LOCAL_STOCK" ? Math.max(minQty, item.stockCount) : 100000);
+                const maxQty = isSlotEmailInviteProduct(item)
+                  ? 1
+                  : item.maxQuantity || (item.fulfillmentType === "LOCAL_STOCK" ? Math.max(minQty, item.stockCount) : 100000);
 
                 return (
                   <div
@@ -571,6 +601,64 @@ export default function CartPage() {
                             className="w-full min-h-[44px] rounded-xl border border-border bg-background py-2.5 pl-9 pr-3 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors"
                           />
                           <Globe className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-primary pointer-events-none" />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Slot Email Invite Input inside Cart */}
+                    {isSlotEmailInviteProduct(item) && (
+                      <div className="mt-3.5 rounded-xl border border-border bg-secondary/40 p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-[11px] font-bold text-foreground uppercase tracking-wider">
+                            Email / Gmail nhận nâng cấp Slot chính chủ <span className="text-destructive">*</span>
+                          </label>
+                          <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                            Không cần mật khẩu
+                          </span>
+                        </div>
+                        <input
+                          type="email"
+                          placeholder="Nhập Email / Gmail tài khoản cần nâng cấp..."
+                          value={extractInviteEmailFromNote(item.customerNote, null) || ""}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            updateItemAttributes(item.productId, {
+                              customerNote: nextVal.trim() ? buildSlotInviteNote(nextVal) : "",
+                              quantity: 1,
+                            });
+                            if (itemErrors[item.productId]) {
+                              setItemErrors((prev) => {
+                                const next = { ...prev };
+                                delete next[item.productId];
+                                return next;
+                              });
+                            }
+                          }}
+                          className="w-full min-h-[44px] rounded-xl border border-border bg-background py-2.5 px-3 text-xs sm:text-sm font-mono text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors"
+                        />
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                          <span>Nhập đúng email muốn nâng (không bắt buộc giống email đăng ký)</span>
+                          {currentUser?.email && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateItemAttributes(item.productId, {
+                                  customerNote: buildSlotInviteNote(currentUser.email!),
+                                  quantity: 1,
+                                });
+                                if (itemErrors[item.productId]) {
+                                  setItemErrors((prev) => {
+                                    const next = { ...prev };
+                                    delete next[item.productId];
+                                    return next;
+                                  });
+                                }
+                              }}
+                              className="text-primary hover:underline font-medium shrink-0"
+                            >
+                              Dùng {currentUser.email}
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}

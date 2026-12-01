@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
+  buildSlotInviteNote,
   isSlotEmailInviteProduct,
   extractInviteEmailFromNote,
 } from "@/lib/slot-invite";
+import { isAccountUpgradeProduct } from "@/lib/account-upgrade";
 import { resolveProductInstruction } from "@/lib/product-guides";
 import {
   isDisallowedShortTermApiPackage,
@@ -13,7 +15,31 @@ import {
 import { matchProductBrand } from "@/lib/brand-matching";
 
 describe("Slot Email Invite & Batch 1 Guide Regression Tests", () => {
-  it("correctly identifies Canboso email-invite slot products without matching multi-slot admin accounts", () => {
+  it("correctly identifies Canboso & Gemini email-invite slot products without matching multi-slot admin or password-upgrade products", () => {
+    expect(
+      isSlotEmailInviteProduct({
+        slug: "gemini-pro-5tb-1-nam-slot-chinh-chu",
+        title: "Slot Gemini Pro & Google One 5TB Hạn 1 Năm (Nâng Mail Chính Chủ) - BH 3 Tháng",
+      })
+    ).toBe(true);
+    expect(
+      isAccountUpgradeProduct({
+        slug: "gemini-pro-5tb-1-nam-slot-chinh-chu",
+        title: "Slot Gemini Pro & Google One 5TB Hạn 1 Năm (Nâng Mail Chính Chủ) - BH 3 Tháng",
+      })
+    ).toBe(false);
+    expect(
+      isSlotEmailInviteProduct({
+        slug: "tai-khoan-gemini-pro-argon-4-chu-family-3-thang",
+        title: "Tài Khoản Gemini Pro 5TB, Argon 4 (Chủ Family Mời 5 Gmail) 3 Tháng - BH 1 Tuần",
+      })
+    ).toBe(false);
+    expect(
+      isSlotEmailInviteProduct({
+        slug: "up-gemini-pro-5tb-12-thang-chinh-chu-kbh",
+        title: "Nâng Cấp Gemini Pro & Google One 5TB 12 Tháng Chính Chủ (Gói KBH)",
+      })
+    ).toBe(false);
     expect(
       isSlotEmailInviteProduct({
         slug: "canva-pro-12-thang-slot",
@@ -41,10 +67,16 @@ describe("Slot Email Invite & Batch 1 Guide Regression Tests", () => {
     ).toBe(false);
   });
 
-  it("extracts customer email cleanly from invite notes and falls back safely", () => {
+  it("extracts customer email cleanly from invite notes (including combined cart notes) and falls back safely", () => {
     expect(
-      extractInviteEmailFromNote("SLOT_EMAIL_INVITE\nbuyer@gmail.com", "acct@example.com")
+      extractInviteEmailFromNote(buildSlotInviteNote("buyer@gmail.com"), "acct@example.com")
     ).toBe("buyer@gmail.com");
+    expect(
+      extractInviteEmailFromNote(
+        "Ghi chú: contact@other.com | SLOT_EMAIL_INVITE\ntarget-upgrade@gmail.com",
+        "acct@example.com"
+      )
+    ).toBe("target-upgrade@gmail.com");
     expect(
       extractInviteEmailFromNote("YOUTUBE_FAMILY_INVITE\nytuser@gmail.com", "acct@example.com")
     ).toBe("ytuser@gmail.com");

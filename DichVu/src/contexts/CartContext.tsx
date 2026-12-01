@@ -91,13 +91,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (existingIndex > -1) {
         // Item already in cart: increase quantity within bounds
         const current = prevItems[existingIndex];
-        const maxQty = current.maxQuantity || (current.fulfillmentType === "LOCAL_STOCK" ? current.stockCount : 100000);
-        const nextQty = Math.min(maxQty, current.quantity + (newItem.quantity || 1));
+        const effectiveMaxQty =
+          newItem.maxQuantity ??
+          current.maxQuantity ??
+          (current.fulfillmentType === "LOCAL_STOCK" ? current.stockCount : 100000);
+        const nextQty = Math.min(effectiveMaxQty, current.quantity + (newItem.quantity || 1));
 
         const updated = [...prevItems];
         updated[existingIndex] = {
           ...current,
           quantity: nextQty,
+          maxQuantity: newItem.maxQuantity ?? current.maxQuantity,
           selected: true, // Auto-select when modified
           targetLink: newItem.targetLink || current.targetLink,
           customerNote: newItem.customerNote || current.customerNote,

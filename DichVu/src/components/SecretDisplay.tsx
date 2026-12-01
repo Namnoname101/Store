@@ -24,6 +24,7 @@ import {
   Activity,
   Eye,
   EyeOff,
+  Mail,
 } from "lucide-react";
 import type { Product } from "@prisma/client";
 import { playSuccessChime } from "@/lib/sound";
@@ -39,6 +40,11 @@ import {
   InstructionGuide,
   resolveProductInstruction,
 } from "@/lib/product-guides";
+import { isAccountUpgradeProduct } from "@/lib/account-upgrade";
+import {
+  extractInviteEmailFromNote,
+  isSlotEmailInviteProduct,
+} from "@/lib/slot-invite";
 
 export type { InstructionGuide };
 
@@ -232,6 +238,7 @@ export interface SecretDisplayProps {
     productId: string;
     price: number;
     quantity: number;
+    customerNote?: string | null;
     product: Partial<Product>;
   }>;
   paidAt?: string | Date | null;
@@ -298,19 +305,39 @@ export default function SecretDisplay({
     })
   );
 
-  const isGeminiUpgradeOrder = !isYoutubeOrder && Boolean(
-    orderItems?.some((item) => {
-      const slug = (item.product?.slug || "").toLowerCase();
-      const title = (item.product?.title || "").toLowerCase();
-      return (
-        slug.includes("up-gemini") ||
-        slug.includes("gemini-pro-5tb") ||
-        slug.includes("chinh-chu") ||
-        title.includes("up pro 5tb") ||
-        title.includes("nâng cấp gemini") ||
-        title.includes("gemini pro & google one 5tb")
-      );
-    })
+  const isSlotInviteOrder = !isYoutubeOrder && Boolean(
+    orderItems?.some((item) =>
+      isSlotEmailInviteProduct({
+        slug: item.product?.slug,
+        title: item.product?.title,
+      })
+    )
+  );
+
+  const isGeminiSlotOrder =
+    isSlotInviteOrder &&
+    Boolean(
+      orderItems?.some(
+        (item) =>
+          (item.product?.slug || "").toLowerCase().includes("gemini") ||
+          (item.product?.title || "").toLowerCase().includes("gemini")
+      )
+    );
+
+  const slotInviteEmail = isSlotInviteOrder
+    ? extractInviteEmailFromNote(
+        customerNote || orderItems?.find((i) => i.customerNote)?.customerNote,
+        customerEmail
+      )
+    : null;
+
+  const isGeminiUpgradeOrder = !isYoutubeOrder && !isSlotInviteOrder && Boolean(
+    orderItems?.some((item) =>
+      isAccountUpgradeProduct({
+        slug: item.product?.slug,
+        title: item.product?.title,
+      })
+    )
   );
 
   const isWaitingManual =
@@ -320,7 +347,9 @@ export default function SecretDisplay({
   // Fulfillment window countdown (60 minutes for Family/mail upgrade or manual queue, 30 minutes otherwise)
   useEffect(() => {
     const waitWindowMs =
-      isGeminiUpgradeOrder || isWaitingManual ? 60 * 60 * 1000 : 30 * 60 * 1000;
+      isGeminiUpgradeOrder || isGeminiSlotOrder || isWaitingManual
+        ? 60 * 60 * 1000
+        : 30 * 60 * 1000;
     const updateCountdown = () => {
       const refTime = orderPaidAt || orderCreatedAt;
       if (!refTime) return;
@@ -334,11 +363,12 @@ export default function SecretDisplay({
     updateCountdown();
     const timer = setInterval(updateCountdown, 1000);
     return () => clearInterval(timer);
-  }, [orderPaidAt, orderCreatedAt, isGeminiUpgradeOrder, isWaitingManual]);
+  }, [orderPaidAt, orderCreatedAt, isGeminiUpgradeOrder, isGeminiSlotOrder, isWaitingManual]);
 
   const isBuffService =
     !isYoutubeOrder &&
     !isGeminiUpgradeOrder &&
+    !isSlotInviteOrder &&
     Boolean(
       orderItems?.some(
         (item) =>
@@ -869,24 +899,49 @@ export default function SecretDisplay({
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
                 </span>
                 <span>
-                  {isGeminiUpgradeOrder
-                    ? "ĐÃ THANH TOÁN THÀNH CÔNG • ĐANG ĐỢI THÊM VÀO FAMILY"
+                  {isGeminiUpgradeOrder || isSlotInviteOrder
+                    ? isSlotInviteOrder && !isGeminiSlotOrder
+                      ? "ĐÃ THANH TOÁN THÀNH CÔNG • ĐANG GỬI LỜI MỜI SLOT"
+                      : "ĐÃ THANH TOÁN THÀNH CÔNG • ĐANG ĐỢI THÊM VÀO FAMILY"
                     : "ĐÃ THANH TOÁN THÀNH CÔNG • ĐANG CẤP PHÁT MÃ"}
                 </span>
               </div>
 
               <h3 className="text-xl sm:text-2xl font-extrabold text-foreground mb-2 tracking-tight">
-                {isGeminiUpgradeOrder
+                {isGeminiUpgradeOrder || isGeminiSlotOrder
                   ? "Đang đợi hệ thống thêm vào nhóm Google Family 5TB... ⏳"
+                  : isSlotInviteOrder
+                  ? "Đang gửi lời mời Slot tới Email của bạn... ⏳"
                   : "Đang chuẩn bị mã riêng cho bạn... 🚀"}
               </h3>
 
               <p className="text-sm sm:text-base text-muted-foreground max-w-lg mx-auto leading-relaxed">
-                {isGeminiUpgradeOrder
-                  ? customerEmail
+                {isGeminiUpgradeOrder ? (
+                  customerEmail
                     ? `Đơn hàng đã thanh toán thành công và đang trong hàng đợi nâng cấp Google One 5TB & Gemini Pro 12 Tháng cho mail ${customerEmail}. Lời mời tham gia Google Family sẽ được gửi về hộp thư Gmail trong khoảng 15 – 60 phút. Ngay khi hoàn tất, màn hình này sẽ tự động cập nhật!`
                     : "Đơn hàng đã được chuyển tới Quản trị viên. Shop đang tiến hành nạp gói Google One 5TB và Gemini Pro 12 Tháng vào tài khoản của bạn. Ngay khi hoàn tất, màn hình này sẽ tự động chuyển sang giao diện chúc mừng hoành tráng!"
-                  : "Bạn vui lòng đợi trong giây lát nha! Shop đang điều phối nguồn cấp hoặc cập nhật key riêng cho đơn hàng này, cập nhật xong hệ thống sẽ tự động hiển thị mã ngay tại màn hình này mà không cần bấm tải lại trang!"}
+                ) : isSlotInviteOrder ? (
+                  isGeminiSlotOrder ? (
+                    slotInviteEmail ? (
+                      <>
+                        Đơn hàng đã thanh toán thành công và đang đợi hệ thống mời Gmail{" "}
+                        <strong className="text-foreground font-mono">{slotInviteEmail}</strong>{" "}
+                        vào nhóm Google Family 5TB & Gemini Pro 12 Tháng. Vui lòng kiểm tra hộp thư Gmail trong khoảng 15 – 60 phút để bấm <strong>Chấp nhận lời mời</strong>!
+                      </>
+                    ) : (
+                      "Đơn hàng đã thanh toán thành công và đang đợi hệ thống gửi lời mời tham gia nhóm Google Family 5TB về Gmail bạn đã nhập. Ngay khi hoàn tất, màn hình này sẽ tự động cập nhật!"
+                    )
+                  ) : slotInviteEmail ? (
+                    <>
+                      Đơn hàng đã thanh toán thành công và đang gửi lời mời kích hoạt Slot tới Email{" "}
+                      <strong className="text-foreground font-mono">{slotInviteEmail}</strong>. Vui lòng kiểm tra hộp thư đến / Spam để chấp nhận lời mời!
+                    </>
+                  ) : (
+                    "Đơn hàng đã thanh toán thành công và đang gửi lời mời kích hoạt Slot tới Email của bạn."
+                  )
+                ) : (
+                  "Bạn vui lòng đợi trong giây lát nha! Shop đang điều phối nguồn cấp hoặc cập nhật key riêng cho đơn hàng này, cập nhật xong hệ thống sẽ tự động hiển thị mã ngay tại màn hình này mà không cần bấm tải lại trang!"
+                )}
               </p>
 
               {/* Countdown Box */}
@@ -894,7 +949,7 @@ export default function SecretDisplay({
                 <div className="flex items-center justify-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300 uppercase tracking-wider mb-1">
                   <Clock className="w-3.5 h-3.5" />
                   <span>
-                    {isGeminiUpgradeOrder || isWaitingManual
+                    {isGeminiUpgradeOrder || isGeminiSlotOrder || isWaitingManual
                       ? "Thời gian xử lý dự kiến (15 – 60 phút)"
                       : "Thời gian cấp phát dự kiến (Tối đa 30p)"}
                   </span>
@@ -1077,8 +1132,20 @@ export default function SecretDisplay({
       <div className="space-y-3.5">
         {validDeliveredItems.map((item, index) => {
           const product = productMap.get(item.productId);
+          const orderItemMatch = orderItems?.find((oi) => oi.productId === item.productId);
+          const isSlotItem = isSlotEmailInviteProduct({
+            slug: product?.slug,
+            title: product?.title,
+          });
+          const slotInviteEmail = isSlotItem
+            ? extractInviteEmailFromNote(
+                orderItemMatch?.customerNote || customerNote,
+                customerEmail
+              )
+            : undefined;
           const secretContent = item.secretContent || "";
           const parsed = parseSecretItem(secretContent, product?.type);
+          const isLegacySlotNotice = isSlotItem && secretContent.startsWith("TÀI KHOẢN #");
           const isCopied = copiedId === item.id;
           const isUsernameCopied = copiedId === `${item.id}-user`;
           const isPasswordCopied = copiedId === `${item.id}-pass`;
@@ -1108,8 +1175,20 @@ export default function SecretDisplay({
                 </span>
               </div>
 
+              {isSlotItem && slotInviteEmail && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    <Mail className="h-3.5 w-3.5 text-primary shrink-0" />
+                    <span>Email nhận nâng cấp Slot:</span>
+                  </span>
+                  <span className="font-mono font-bold text-foreground select-all">
+                    {slotInviteEmail}
+                  </span>
+                </div>
+              )}
+
               {/* Secret display content based on format */}
-              {parsed.isAccount && parsed.username && parsed.password ? (
+              {parsed.isAccount && !isLegacySlotNotice && parsed.username && parsed.password ? (
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {/* Username Box */}
@@ -1362,6 +1441,38 @@ export default function SecretDisplay({
                       )}
                     </button>
                   </div>
+                </div>
+              ) : isSlotItem ? (
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <span className="block text-[10px] uppercase font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                      TRẠNG THÁI KÍCH HOẠT SLOT CHÍNH CHỦ
+                    </span>
+                    <p className="text-xs sm:text-sm font-medium text-foreground break-words select-all leading-relaxed">
+                      {parsed.raw}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(item.id, secretContent, "nội dung bàn giao")}
+                    className={`min-h-[44px] min-w-[44px] flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-all shrink-0 focus-visible:ring-2 focus-visible:ring-ring ${
+                      isCopied
+                        ? "bg-emerald-600 text-white shadow-xs"
+                        : "bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs"
+                    }`}
+                  >
+                    {isCopied ? (
+                      <>
+                        <Check className="h-4 w-4" />
+                        <span>Đã chép</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-4 w-4" />
+                        <span>Sao chép</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               ) : (
                 /* Standard License Key box - Tech Studio Style with Masked Secret Toggle */

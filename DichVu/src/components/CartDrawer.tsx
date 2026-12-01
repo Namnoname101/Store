@@ -19,6 +19,11 @@ import {
 } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 import { formatVND } from "@/lib/product-types";
+import {
+  buildSlotInviteNote,
+  extractInviteEmailFromNote,
+  isSlotEmailInviteProduct,
+} from "@/lib/slot-invite";
 
 export default function CartDrawer() {
   const {
@@ -28,6 +33,7 @@ export default function CartDrawer() {
     removeFromCart,
     updateQuantity,
     updateItemLink,
+    updateItemAttributes,
     toggleSelectItem,
     selectAll,
     selectedItems,
@@ -192,6 +198,28 @@ export default function CartDrawer() {
                   </div>
                 )}
 
+                {/* Slot Email Invite input inside Drawer */}
+                {isSlotEmailInviteProduct(item) && (
+                  <div className="pt-2 border-t border-border">
+                    <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">
+                      Email / Gmail nhận nâng cấp Slot:
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="Nhập Email / Gmail cần nâng cấp..."
+                      value={extractInviteEmailFromNote(item.customerNote, null) || ""}
+                      onChange={(e) => {
+                        const nextVal = e.target.value.trim();
+                        updateItemAttributes(item.productId, {
+                          customerNote: nextVal ? buildSlotInviteNote(nextVal) : "",
+                          quantity: 1,
+                        });
+                      }}
+                      className="w-full min-h-[44px] rounded-xl border border-border bg-secondary/60 py-2 px-3 text-xs font-mono text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors"
+                    />
+                  </div>
+                )}
+
                 {/* Stepper Row */}
                 <div className="flex items-center justify-between pt-1 text-xs">
                   <span className="text-muted-foreground text-[11px]">
@@ -216,8 +244,12 @@ export default function CartDrawer() {
                     </span>
                     <button
                       type="button"
+                      disabled={
+                        isSlotEmailInviteProduct(item) ||
+                        (item.maxQuantity ? item.quantity >= item.maxQuantity : false)
+                      }
                       onClick={() => updateQuantity(item.productId, 1)}
-                      className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-foreground hover:bg-background transition-colors focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-foreground hover:bg-background disabled:opacity-30 transition-colors focus-visible:ring-2 focus-visible:ring-ring"
                       aria-label="Tăng số lượng"
                     >
                       <Plus className="h-4 w-4" />

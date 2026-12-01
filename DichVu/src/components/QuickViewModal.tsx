@@ -32,7 +32,7 @@ import {
   isAccountUpgradeProduct,
   validateUpgradeAccountsInput,
 } from "@/lib/account-upgrade";
-import { isSlotEmailInviteProduct } from "@/lib/slot-invite";
+import { buildSlotInviteNote, isSlotEmailInviteProduct } from "@/lib/slot-invite";
 import LocketUsernameVerifier from "@/components/LocketUsernameVerifier";
 import {
   isLocketDnsProduct,
@@ -110,6 +110,8 @@ export default function QuickViewModal({
     !isSMM &&
     !isYoutubeProduct &&
     isSlotEmailInviteProduct({ slug: product?.slug, title: product?.title });
+
+  const isGeminiSlotInvite = isSlotEmailInvite && slugLower.includes("gemini");
 
   const isLocketDns =
     Boolean(product) &&
@@ -485,6 +487,8 @@ export default function QuickViewModal({
         setErrorMessage(
           isYoutubeProduct
             ? "Vui lòng nhập Gmail nhận lời mời YouTube Family."
+            : isGeminiSlotInvite
+            ? "Vui lòng nhập Gmail nhận nâng cấp Slot 5TB chính chủ."
             : "Vui lòng nhập Email nhận lời mời nâng cấp Slot."
         );
         return;
@@ -569,7 +573,7 @@ export default function QuickViewModal({
         ? customerApiKey.trim()
         : undefined,
       customerNote: isSlotEmailInvite && parsedYoutubeEmails[0]
-        ? `SLOT_EMAIL_INVITE\n${parsedYoutubeEmails[0].email}`
+        ? buildSlotInviteNote(parsedYoutubeEmails[0].email)
         : isLocketDns && locketVerifiedProfile
         ? `${LOCKET_USERNAME_MARKER}\n${locketVerifiedProfile.username}`
         : isAccountUpgrade
@@ -594,6 +598,8 @@ export default function QuickViewModal({
         setErrorMessage(
           isYoutubeProduct
             ? "Vui lòng nhập Gmail nhận lời mời YouTube Family."
+            : isGeminiSlotInvite
+            ? "Vui lòng nhập Gmail nhận nâng cấp Slot 5TB chính chủ."
             : "Vui lòng nhập Email nhận lời mời nâng cấp Slot."
         );
         return;
@@ -659,10 +665,15 @@ export default function QuickViewModal({
     setIsLoading(true);
 
     try {
+      const slotInviteNote =
+        isSlotEmailInvite && parsedYoutubeEmails[0]
+          ? buildSlotInviteNote(parsedYoutubeEmails[0].email)
+          : undefined;
+
       const finalCustomerNote = isYoutubeProduct
         ? `YOUTUBE_FAMILY_INVITE\n` + parsedYoutubeEmails.map((e) => e.email).join("\n")
-        : isSlotEmailInvite && parsedYoutubeEmails[0]
-        ? `SLOT_EMAIL_INVITE\n${parsedYoutubeEmails[0].email}`
+        : isSlotEmailInvite
+        ? slotInviteNote
         : isLocketDns && locketVerifiedProfile
         ? `${LOCKET_USERNAME_MARKER}\n${locketVerifiedProfile.username}`
         : isAccountUpgrade
@@ -688,6 +699,7 @@ export default function QuickViewModal({
             {
               productId: product.id,
               quantity,
+              ...(slotInviteNote ? { customerNote: slotInviteNote } : {}),
             },
           ],
         }),
@@ -934,6 +946,8 @@ export default function QuickViewModal({
                     <span>
                       {isYoutubeProduct
                         ? "Gmail nhận lời mời YouTube"
+                        : isGeminiSlotInvite
+                        ? "Gmail nhận nâng cấp Slot chính chủ"
                         : "Email nhận nâng cấp Slot chính chủ"}
                     </span>
                   </label>
@@ -952,7 +966,11 @@ export default function QuickViewModal({
                       setQuantity(1);
                       if (errorMessage) setErrorMessage(null);
                     }}
-                    placeholder="Nhập Email / Gmail tài khoản cần nâng cấp..."
+                    placeholder={
+                      isGeminiSlotInvite
+                        ? "Nhập địa chỉ Gmail cần nâng cấp 5TB..."
+                        : "Nhập Email / Gmail tài khoản cần nâng cấp..."
+                    }
                     className="w-full rounded-xl border border-border bg-background py-2 px-3 text-xs sm:text-sm font-mono text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
                   />
                 ) : (
@@ -977,10 +995,12 @@ export default function QuickViewModal({
                     className="w-full rounded-xl border border-border bg-background py-2 px-3 text-xs sm:text-sm font-mono text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
                   />
                 )}
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span>
                     {isYoutubeProduct
                       ? "Shop gửi thư mời Family vào Gmail này"
+                      : isGeminiSlotInvite
+                      ? "Nhập đúng Gmail muốn nâng (không bắt buộc giống email đăng ký)"
                       : "Hệ thống gửi lời mời Add Slot vào Email này"}
                   </span>
                   {currentUser?.email && (

@@ -167,7 +167,9 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     : isYoutube
     ? "Gửi thư mời vào Gmail chính chủ"
     : isSlotInvite
-    ? "Gửi lời mời Add Slot vào Email chính chủ"
+    ? isGeminiSlot
+      ? "Nhập Gmail chính chủ • Mời vào Family 5TB"
+      : "Gửi lời mời Add Slot vào Email chính chủ"
     : isGeminiUpPro5TB
     ? "Nâng trực tiếp trên Gmail của bạn"
     : isCodex

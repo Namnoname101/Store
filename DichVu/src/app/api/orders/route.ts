@@ -5,6 +5,10 @@ import { checkRateLimit, getClientIp } from "@/lib/rate-limiter";
 import { getUserSession } from "@/lib/user-auth";
 import { isValidEmailAddress } from "@/lib/email-validation";
 import prisma from "@/lib/prisma";
+import {
+  extractInviteEmailFromNote,
+  isSlotEmailInviteProduct,
+} from "@/lib/slot-invite";
 
 export async function POST(request: Request) {
   try {
@@ -45,19 +49,44 @@ export async function POST(request: Request) {
     const { customerEmail, items, customerNote, couponCode } = body || {};
 
     // 2. Tự động lấy email từ tài khoản người dùng nếu chưa có email nhập tay
+    // (Không tự động điền email tài khoản cho sản phẩm Slot Chính Chủ nếu khách chưa nhập email nâng cấp)
     let finalEmail =
       typeof customerEmail === "string" && customerEmail.trim()
         ? customerEmail.trim()
         : null;
 
     if (!finalEmail && session.userId) {
-      const dbUser = await prisma.user.findUnique({
-        where: { id: session.userId },
-        select: { email: true },
-      });
-      // Ignore legacy/malformed DB email during silent fallback so checkout isn't blocked on no-email flows
-      if (dbUser?.email && isValidEmailAddress(dbUser.email)) {
-        finalEmail = dbUser.email.trim();
+      let hasSlotInviteWithoutEmail = false;
+      if (Array.isArray(items) && items.length > 0) {
+        const itemIds = items
+          .map((i: any) => (typeof i?.productId === "string" ? i.productId : null))
+          .filter(Boolean) as string[];
+        if (itemIds.length > 0) {
+          const orderedProducts = await prisma.product.findMany({
+            where: { id: { in: itemIds } },
+            select: { id: true, slug: true, title: true },
+          });
+          hasSlotInviteWithoutEmail = orderedProducts.some((p) => {
+            if (!isSlotEmailInviteProduct(p)) return false;
+            const matchingItem = items.find((i: any) => i?.productId === p.id);
+            const itemEmail = extractInviteEmailFromNote(
+              matchingItem?.customerNote || customerNote,
+              null
+            );
+            return !itemEmail;
+          });
+        }
+      }
+
+      if (!hasSlotInviteWithoutEmail) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: session.userId },
+          select: { email: true },
+        });
+        // Ignore legacy/malformed DB email during silent fallback so checkout isn't blocked on no-email flows
+        if (dbUser?.email && isValidEmailAddress(dbUser.email)) {
+          finalEmail = dbUser.email.trim();
+        }
       }
     }
 

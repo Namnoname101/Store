@@ -238,13 +238,12 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
   "gemini-pro-5tb-1-nam-slot-chinh-chu": {
     title: "Hướng dẫn kích hoạt Slot Gemini Pro & Google One 5TB 1 Năm Chính Chủ",
     steps: [
-      "Sao chép đường link kích hoạt nhận được sau khi thanh toán thành công.",
-      "Mở trình duyệt, truy cập đường link và nhập địa chỉ Gmail chính chủ mà bạn cần nâng cấp gói.",
-      "Hệ thống tự động kích hoạt mời Gmail của bạn vào nhóm Google One Family bản quyền trong vòng 15-60 phút.",
-      "Mở hộp thư Gmail, kiểm tra thư mời từ Google và bấm 'Chấp nhận lời mời' (Accept Invitation).",
-      "Truy cập https://gemini.google.com và https://one.google.com để tận hưởng 5TB lưu trữ cùng mô hình Gemini 4 Argon & Gemini 3.8 Flash.",
+      "Nhập chính xác địa chỉ Gmail chính chủ bạn muốn nâng cấp ở khung đặt hàng (không cần mật khẩu, không bắt buộc trùng email đăng ký tài khoản).",
+      "Sau khi thanh toán, hệ thống tự động gửi lời mời tham gia nhóm Google One Family 5TB về Gmail bạn đã nhập (hoặc cấp đường link kích hoạt trực tiếp trên màn hình đơn hàng) trong khoảng 15 – 60 phút.",
+      "Mở hộp thư Gmail của bạn (kiểm tra cả mục Quảng cáo / Thư rác), tìm thư mời từ Google Families và bấm 'Chấp nhận lời mời' (Accept Invitation).",
+      "Truy cập https://gemini.google.com và https://one.google.com để kiểm tra 5TB lưu trữ cùng mô hình Gemini 4 Argon & Gemini 3.8 Flash.",
     ],
-    note: "Bảo hành 3 tháng 1 đổi 1 chu đáo. Quý khách vui lòng nhập chính xác Gmail cần nâng cấp để hệ thống xử lý nhanh chóng.",
+    note: "Bảo hành 3 tháng 1 đổi 1 chu đáo. Lưu ý: trong 12 tháng qua Gmail của bạn chưa từng đổi nhóm Google Family quá 1 lần để tránh bị Google giới hạn nhận lời mời.",
   },
 
   "tai-khoan-gemini-pro-argon-4-chu-family-3-thang": {

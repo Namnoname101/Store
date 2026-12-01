@@ -23,8 +23,14 @@ import {
   Eye,
   EyeOff,
   Play,
+  Mail,
 } from "lucide-react";
 import type { AdminOrderDetail } from "@/services/admin.service";
+import { isAccountUpgradeProduct } from "@/lib/account-upgrade";
+import {
+  extractInviteEmailFromNote,
+  isSlotEmailInviteProduct,
+} from "@/lib/slot-invite";
 
 interface OrdersManagerClientProps {
   initialOrders: AdminOrderDetail[];
@@ -1022,23 +1028,140 @@ export default function OrdersManagerClient({
                                 );
                               })()}
 
+                              {/* Dedicated Slot Email Invite Task Card (Gemini 5TB Slot / Canva Slot / Adobe Slot) */}
+                              {(() => {
+                                const note = order.customerNote || "";
+                                const isYoutubeCheck =
+                                  note.includes("YOUTUBE_FAMILY") ||
+                                  order.orderItems?.some((i) => i.product?.slug?.includes("youtube") || i.product?.title?.toLowerCase().includes("youtube"));
+                                const isSlotInviteOrder =
+                                  !isYoutubeCheck &&
+                                  (note.includes("SLOT_EMAIL_INVITE") ||
+                                    order.orderItems?.some((i) =>
+                                      isSlotEmailInviteProduct({
+                                        slug: i.product?.slug,
+                                        title: i.product?.title,
+                                      })
+                                    ));
+
+                                if (!isSlotInviteOrder) return null;
+
+                                const itemNote = order.orderItems?.find((i) => i.customerNote)?.customerNote;
+                                const targetInviteEmail =
+                                  extractInviteEmailFromNote(itemNote || note, order.customerEmail) ||
+                                  "Khách chưa nhập email";
+                                const isDone = order.upstreamStatus === "COMPLETED";
+                                const primaryTitle = order.orderItems?.[0]?.product?.title || "Gói Slot Chính Chủ";
+
+                                return (
+                                  <div className="rounded-xl border border-indigo-500/40 bg-indigo-950/20 p-4 space-y-3 shadow-md mb-4">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-indigo-500/20 pb-3">
+                                      <div className="flex items-center gap-2">
+                                        <div className="h-7 w-7 rounded-lg bg-indigo-600/30 border border-indigo-500/40 flex items-center justify-center text-indigo-200">
+                                          <Mail className="h-4 w-4" />
+                                        </div>
+                                        <div>
+                                          <span className="text-xs font-bold uppercase tracking-wider text-indigo-200">
+                                            Email nhận nâng cấp Slot chính chủ
+                                          </span>
+                                          <div className="text-[11px] text-indigo-300/70">
+                                            {primaryTitle} • Đơn #{order.orderCode}
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleCopy(targetInviteEmail)}
+                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white text-xs font-medium transition-all"
+                                        >
+                                          {copiedKey === targetInviteEmail ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-indigo-400" />}
+                                          <span>Copy Email</span>
+                                        </button>
+
+                                        <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full font-mono ${
+                                          isDone
+                                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                                            : "bg-amber-500/20 text-amber-300 border border-amber-500/30 animate-pulse"
+                                        }`}>
+                                          {isDone ? "✓ ĐÃ MỜI SLOT XONG" : "⏳ CHỜ MỜI / CẤP SLOT"}
+                                        </span>
+
+                                        {!isDone && order.upstreamStatus !== "REFUNDED" && (
+                                          <button
+                                            type="button"
+                                            disabled={isSubmittingFulfill}
+                                            onClick={async () => {
+                                              const confirmDone = window.confirm(
+                                                `Xác nhận đã gửi lời mời nâng cấp Slot cho email: ${targetInviteEmail}?`
+                                              );
+                                              if (!confirmDone) return;
+                                              const deliveredMsg = `EMAIL: ${targetInviteEmail} | GÓI: ${primaryTitle} | TRẠNG THÁI: Đã gửi lời mời nâng cấp Slot chính chủ thành công! Quý khách vui lòng mở hộp thư Gmail (${targetInviteEmail}) và bấm "Chấp nhận lời mời" (Accept Invitation) để hoàn tất kích hoạt.`;
+                                              await handleManualFulfillWithSecret(
+                                                order.id,
+                                                deliveredMsg,
+                                                `Admin đã gửi lời mời Slot cho ${targetInviteEmail}`
+                                              );
+                                            }}
+                                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/25 cursor-pointer disabled:opacity-50"
+                                          >
+                                            <CheckCircle2 className="h-3.5 w-3.5" />
+                                            <span>Xác nhận đã mời Slot</span>
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-900/90 p-3 rounded-xl border border-slate-800 text-xs">
+                                      <div>
+                                        <span className="text-slate-400 block text-[10px] uppercase font-semibold mb-0.5">
+                                          Email cần nâng cấp (Khách nhập):
+                                        </span>
+                                        <span className="font-mono font-bold text-emerald-300 text-sm select-all">
+                                          {targetInviteEmail}
+                                        </span>
+                                      </div>
+                                      {order.customerEmail && order.customerEmail !== targetInviteEmail && (
+                                        <div className="sm:text-right">
+                                          <span className="text-slate-500 block text-[10px] uppercase font-semibold mb-0.5">
+                                            Email tài khoản đặt đơn:
+                                          </span>
+                                          <span className="font-mono text-slate-400">
+                                            {order.customerEmail}
+                                          </span>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })()}
+
                               {/* Dedicated Account Upgrade Task Card */}
                                 {(() => {
                                   const note = order.customerNote || "";
                                   const isYoutubeCheck =
                                     note.includes("YOUTUBE_FAMILY") ||
                                     order.orderItems?.some((i) => i.product?.slug?.includes("youtube") || i.product?.title?.toLowerCase().includes("youtube"));
+                                  const isSlotInviteCheck =
+                                    note.includes("SLOT_EMAIL_INVITE") ||
+                                    order.orderItems?.some((i) =>
+                                      isSlotEmailInviteProduct({
+                                        slug: i.product?.slug,
+                                        title: i.product?.title,
+                                      })
+                                    );
                                   const isUpgrade =
                                     !isYoutubeCheck &&
+                                    !isSlotInviteCheck &&
                                     (note.includes("UPGRADE_ACCOUNT") ||
                                     note.includes("GMAIL:") ||
-                                    order.orderItems?.some(
-                                      (i) =>
-                                        i.product?.slug?.includes("up-gemini") ||
-                                        i.product?.slug?.includes("gemini-pro-5tb") ||
-                                        i.product?.title?.toLowerCase().includes("up pro") ||
-                                        i.product?.title?.toLowerCase().includes("chính chủ"))
-                                    );
+                                    order.orderItems?.some((i) =>
+                                      isAccountUpgradeProduct({
+                                        slug: i.product?.slug,
+                                        title: i.product?.title,
+                                      })
+                                    ));
 
                                   if (!isUpgrade) return null;
 
