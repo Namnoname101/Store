@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { hashPassword, createUserSessionToken, getUserCookieOptions } from "@/lib/user-auth";
+import { isValidEmailAddress } from "@/lib/email-validation";
 
 export async function POST(req: NextRequest) {
   try {
@@ -33,6 +34,13 @@ export async function POST(req: NextRequest) {
     const cleanEmail = email && typeof email === "string" && email.trim().length > 0
       ? email.trim().toLowerCase()
       : null;
+
+    if (cleanEmail && !isValidEmailAddress(cleanEmail)) {
+      return NextResponse.json(
+        { success: false, message: "Email không đúng định dạng (ví dụ: ten@gmail.com)" },
+        { status: 400 }
+      );
+    }
 
     // Check unique username
     const existingUsername = await prisma.user.findUnique({

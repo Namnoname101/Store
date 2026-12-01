@@ -1,4 +1,5 @@
 import { getLiveProductStock } from "@/services/live-stock.service";
+import { isValidEmailAddress } from "@/lib/email-validation";
 import {
   prisma,
   OrderStatus,
@@ -81,20 +82,13 @@ export interface OrderDetailsResponse {
   updatedAt?: Date;
 }
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function validateEmail(email: string): boolean {
-  if (!email || typeof email !== "string") return false;
-  return EMAIL_REGEX.test(email.trim());
-}
-
 /**
  * Creates a new order with reserved inventory and VietQR checkout link.
  */
 export async function createOrder(data: CreateOrderInput) {
   // Validate email if provided; allow omitted/null for guest checkout
   if (data.customerEmail !== undefined && data.customerEmail !== null) {
-    if (!validateEmail(data.customerEmail)) {
+    if (!isValidEmailAddress(data.customerEmail)) {
       throw new Error("Invalid customer email address");
     }
   }

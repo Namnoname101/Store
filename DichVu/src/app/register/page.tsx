@@ -4,6 +4,7 @@ import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { UserPlus, User, Mail, Lock, ArrowRight, AlertCircle, CheckCircle } from "lucide-react";
+import { isValidEmailAddress } from "@/lib/email-validation";
 
 function RegisterForm() {
   const [username, setUsername] = useState("");
@@ -38,6 +39,12 @@ function RegisterForm() {
 
     if (password !== confirmPassword) {
       setError("Mật khẩu xác nhận không khớp");
+      return;
+    }
+
+    const cleanEmail = email.trim();
+    if (cleanEmail && !isValidEmailAddress(cleanEmail)) {
+      setError("Email không đúng định dạng (ví dụ: ten@gmail.com)");
       return;
     }
 

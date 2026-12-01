@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createOrder } from "@/services/order.service";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limiter";
 import { getUserSession } from "@/lib/user-auth";
+import { isValidEmailAddress } from "@/lib/email-validation";
 import prisma from "@/lib/prisma";
 
 export async function POST(request: Request) {
@@ -54,7 +55,10 @@ export async function POST(request: Request) {
         where: { id: session.userId },
         select: { email: true },
       });
-      finalEmail = dbUser?.email || null;
+      // Ignore legacy/malformed DB email during silent fallback so checkout isn't blocked on no-email flows
+      if (dbUser?.email && isValidEmailAddress(dbUser.email)) {
+        finalEmail = dbUser.email.trim();
+      }
     }
 
     // 3. Tạo đơn hàng và gán cố định userId từ phiên đăng nhập
