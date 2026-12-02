@@ -225,7 +225,13 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     : "Giao tự động 24/7";
 
   const durationLabel = isSMM
-    ? "Theo số lượng đặt mua"
+    ? slugLower.includes("sieu-toc-len-lien")
+      ? "Lên liền ~1–2 phút"
+      : slugLower.includes("nhanh-on-dinh")
+      ? "Hoàn thành ~2–4 phút"
+      : slugLower.includes("tay-hiem-tut")
+      ? "Tốc độ ~5.000 follow/ngày"
+      : "Theo số lượng đặt mua"
     : slugLower.includes("6-thang") || titleLower.includes("6 tháng")
     ? "Hạn 180 ngày (6 tháng)"
     : slugLower.includes("3-thang") || slugLower.includes("90-ngay") || titleLower.includes("3 tháng") || titleLower.includes("90 ngày")
@@ -341,7 +347,17 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       slugLower.includes("grok"));
 
   const warrantyLabel = isSMM
-    ? titleLower.includes("bảo hành 30 ngày") || titleLower.includes("bh 30 ngày")
+    ? slugLower.includes("tay-hiem-tut")
+      ? "Không bảo hành (Nguồn Tây hiếm tụt)"
+      : titleLower.includes("không bảo hành") ||
+        titleLower.includes("không bh") ||
+        titleLower.includes("kbh") ||
+        slugLower.includes("sieu-toc-len-lien") ||
+        slugLower.includes("nhanh-on-dinh")
+      ? titleLower.includes("bù dư") || slugLower.includes("sieu-toc-len-lien")
+        ? "Không bảo hành (Chạy bù dư ~20–35%)"
+        : "Không bảo hành (Giữ ổn định ~98%)"
+      : titleLower.includes("bảo hành 30 ngày") || titleLower.includes("bh 30 ngày")
       ? "Bảo hành bù tụt 30 ngày"
       : titleLower.includes("bảo hành")
       ? "Bảo hành tự động theo server"

@@ -7,6 +7,17 @@ import {
 } from "../supplier-adapter.interface";
 
 export class HackTimAdapter implements ISupplierAdapter {
+  private servicesCache = new Map<string, { timestamp: number; services: any[] }>();
+  private inFlightServices = new Map<string, Promise<any[]>>();
+  private readonly CACHE_TTL_MS = 60 * 1000;
+
+  constructor(private readonly providerLabel: string = "HackTim") {}
+
+  public clearCache(): void {
+    this.servicesCache.clear();
+    this.inFlightServices.clear();
+  }
+
   private formatBaseUrl(baseUrl: string): string {
     const trimmed = (baseUrl || "https://hacktim.com/api/v2").replace(/\/+$/, "");
     return trimmed.endsWith("/api/v2") ? trimmed : `${trimmed}/api/v2`;
@@ -35,12 +46,12 @@ export class HackTimAdapter implements ISupplierAdapter {
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      throw new Error(`HackTim balance API error (${res.status}): ${errText}`);
+      throw new Error(`${this.providerLabel} balance API error (${res.status}): ${errText}`);
     }
 
     const data = await res.json();
     if (data.error) {
-      throw new Error(`HackTim error: ${data.error}`);
+      throw new Error(`${this.providerLabel} error: ${data.error}`);
     }
 
     const usdBalance = Number(data.balance || 0);
@@ -48,35 +59,61 @@ export class HackTimAdapter implements ISupplierAdapter {
     return Math.round(usdBalance * rate);
   }
 
+  private async fetchServicesList(creds: SupplierCredentials): Promise<any[]> {
+    const url = this.formatBaseUrl(creds.baseUrl);
+    const cacheKey = `${url}::${creds.apiKey.trim()}`;
+    const now = Date.now();
+    const cached = this.servicesCache.get(cacheKey);
+    if (cached && now - cached.timestamp < this.CACHE_TTL_MS) {
+      return cached.services;
+    }
+
+    const pending = this.inFlightServices.get(cacheKey);
+    if (pending) {
+      return pending;
+    }
+
+    const promise = (async () => {
+      const body = new URLSearchParams({
+        key: creds.apiKey.trim(),
+        action: "services",
+      });
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body,
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        throw new Error(`${this.providerLabel} services API error (${res.status}): ${errText}`);
+      }
+
+      const services = await res.json();
+      if (!Array.isArray(services)) {
+        throw new Error(
+          `${this.providerLabel} API response invalid: ${JSON.stringify(services)}`
+        );
+      }
+
+      this.servicesCache.set(cacheKey, { timestamp: Date.now(), services });
+      return services;
+    })().finally(() => {
+      this.inFlightServices.delete(cacheKey);
+    });
+
+    this.inFlightServices.set(cacheKey, promise);
+    return promise;
+  }
+
   public async fetchProductInfo(
     creds: SupplierCredentials,
     supplierProductCode: string
   ): Promise<SupplierProductInfo> {
-    const url = this.formatBaseUrl(creds.baseUrl);
-    const body = new URLSearchParams({
-      key: creds.apiKey.trim(),
-      action: "services",
-    });
-
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body,
-    });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      throw new Error(`HackTim services API error (${res.status}): ${errText}`);
-    }
-
-    const services = await res.json();
-    if (!Array.isArray(services)) {
-      throw new Error(
-        `HackTim API response invalid: ${JSON.stringify(services)}`
-      );
-    }
+    const services = await this.fetchServicesList(creds);
 
     const targetCode = String(supplierProductCode).trim();
     const found = services.find(
@@ -84,7 +121,7 @@ export class HackTimAdapter implements ISupplierAdapter {
     );
 
     if (!found) {
-      throw new Error(`Service ${supplierProductCode} not found on HackTim`);
+      throw new Error(`Service ${supplierProductCode} not found on ${this.providerLabel}`);
     }
 
     const rateUSD = Number(found.rate || 0);
@@ -138,7 +175,7 @@ export class HackTimAdapter implements ISupplierAdapter {
         const errText = await res.text().catch(() => "");
         return {
           success: false,
-          error: `HackTim order API error (${res.status}): ${errText}`,
+          error: `${this.providerLabel} order API error (${res.status}): ${errText}`,
           deliveredKeys: [],
         };
       }
@@ -166,7 +203,7 @@ export class HackTimAdapter implements ISupplierAdapter {
     } catch (err: any) {
       return {
         success: false,
-        error: err?.message || "Lỗi kết nối tới máy chủ HackTim",
+        error: err?.message || `Lỗi kết nối tới máy chủ ${this.providerLabel}`,
         deliveredKeys: [],
       };
     }
@@ -198,7 +235,7 @@ export class HackTimAdapter implements ISupplierAdapter {
         return {
           success: false,
           status: "PROCESSING",
-          error: `HackTim status error (${res.status}): ${errText}`,
+          error: `${this.providerLabel} status error (${res.status}): ${errText}`,
         };
       }
 
@@ -223,7 +260,7 @@ export class HackTimAdapter implements ISupplierAdapter {
         status = "COMPLETED";
       } else if (raw.includes("partial")) {
         status = "PARTIAL";
-      } else if (raw.includes("cancel")) {
+      } else if (raw.includes("cancel") || raw.includes("refund")) {
         status = "CANCELLED";
       }
 

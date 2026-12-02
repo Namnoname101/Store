@@ -928,4 +928,14 @@ describe("Supplier Adapter Engine", () => {
       );
     });
   });
+
+  describe("HACKLIKE17 registry resolution", () => {
+    it("should resolve HackTimAdapter for HACKLIKE17 and HACKLIKE17_API", () => {
+      resetAdapterRegistry();
+      const primary = getSupplierAdapter(SupplierType.HACKLIKE17);
+      const alias = getSupplierAdapter("HACKLIKE17_API");
+      expect(primary).toBeDefined();
+      expect(alias).toBe(primary);
+    });
+  });
 });

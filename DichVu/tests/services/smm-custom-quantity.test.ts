@@ -201,14 +201,14 @@ describe("SMM Custom Quantity & Min/Max Validation", () => {
     expect(getSmmLinkMeta("Tăng View Video / Reels Facebook (Không Tụt)", "dich-vu-mxh").placeholder).toContain("facebook.com/reel");
   });
 
-  it("should satisfy pricing, min-order floor, and CTV net profit safety across all 68 HackTim SMM catalog items", async () => {
+  it("should satisfy pricing, min-order floor, and CTV net profit safety across all 86 HackTim SMM catalog items", async () => {
     const { HACKTIM_SMM_PRODUCTS } = await import("../../prisma/seed-hacktim");
     const { getProductCommissionRate } = await import("@/services/affiliate.service");
     const { getSmmLinkMeta, getSmmUnitLabel, validateSmmTargetLink } = await import("@/lib/product-types");
     const { resolveProductInstruction } = await import("@/lib/product-guides");
     const { getBuffServiceType, extractBuffServerBadges } = await import("@/lib/smm-buff");
 
-    expect(HACKTIM_SMM_PRODUCTS.length).toBe(85);
+    expect(HACKTIM_SMM_PRODUCTS.length).toBe(86);
 
     for (const item of HACKTIM_SMM_PRODUCTS) {
       const ctvRate = getProductCommissionRate("Dịch Vụ MXH", 10, item.slug);
@@ -265,5 +265,17 @@ describe("SMM Custom Quantity & Min/Max Validation", () => {
     expect(getBuffServiceType("Tăng Lượt Bot Start Telegram", "tang-bot-start-telegram").key).toBe("bot");
     expect(extractBuffServerBadges("Tăng Mắt Xem Shopee Live - 120 Phút")).toContain("120 Phút");
     expect(extractBuffServerBadges("Tăng View Video YouTube SEO (Bảo Hành Trọn Đời)")).toContain("BH Trọn Đời");
+    expect(
+      extractBuffServerBadges("Tăng Tim TikTok Siêu Tốc (Lên liền ~1 phút, Chạy dư +20%, Không BH)")
+    ).toEqual(expect.arrayContaining(["Lên liền ~1 phút", "Chạy dư +20%", "Không BH"]));
+    expect(
+      extractBuffServerBadges("Tăng Tim TikTok Nhanh Ổn Định (2–4 phút, Không BH)")
+    ).toEqual(expect.arrayContaining(["2–4 phút", "Không BH"]));
+    expect(
+      getBuffServiceType("Tăng Follower TikTok Tây Hiếm Tụt (5K/Ngày · Max 12K)", "tang-follow-tiktok-tay-hiem-tut").key
+    ).toBe("follow");
+    expect(
+      extractBuffServerBadges("Tăng Follower TikTok Tây Hiếm Tụt (5K/Ngày · Max 12K)")
+    ).toEqual(["Quốc Tế", "Hiếm tụt", "5K/Ngày"]);
   });
 });

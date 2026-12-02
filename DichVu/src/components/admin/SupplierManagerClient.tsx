@@ -1078,6 +1078,10 @@ export default function SupplierManagerClient({
                           newBaseUrl = "https://shopxoainon.online/api/v1";
                         } else if (newType === SupplierType.CAIDAT_LOCKET_API) {
                           newBaseUrl = "https://caidat.xyz/api/v1";
+                        } else if (newType === SupplierType.HACKTIM) {
+                          newBaseUrl = "https://hacktim.com/api/v2";
+                        } else if (newType === SupplierType.HACKLIKE17) {
+                          newBaseUrl = "https://hacklike17.com/api/v2";
                         }
                       }
                       setSupplierFormData({
@@ -1094,6 +1098,8 @@ export default function SupplierManagerClient({
                     <option value={SupplierType.LOCKET_VN}>LOCKET_VN (Nghiện Trick / Locket Reseller v1)</option>
                     <option value={SupplierType.XOAINON_API}>XOAINON_API (Shop Xoài Non Customer API v1)</option>
                     <option value={SupplierType.CAIDAT_LOCKET_API}>CAIDAT_LOCKET_API (Locket Gold iOS DNS API v1)</option>
+                    <option value={SupplierType.HACKTIM}>HACKTIM (SMM Panel API v2)</option>
+                    <option value={SupplierType.HACKLIKE17}>HACKLIKE17 (Hacklike17 SMM API v2)</option>
                     <option value={SupplierType.TELEGRAM_BOT}>TELEGRAM_BOT (Telegram Userbot Auto Buy)</option>
                     <option value={SupplierType.CUSTOM_REST}>CUSTOM_REST (API Tùy biến)</option>
                   </select>

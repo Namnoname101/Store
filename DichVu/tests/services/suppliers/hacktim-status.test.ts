@@ -67,4 +67,21 @@ describe("HackTimAdapter checkOrderStatus", () => {
     expect(result.status).toBe("PROCESSING");
     expect(result.error).toContain("Incorrect order ID");
   });
+
+  it("should map Refunded status to CANCELLED", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        status: "Refunded",
+        remains: "100",
+        start_count: "12",
+      }),
+    } as Response);
+
+    const result = await adapter.checkOrderStatus(mockCreds, "85399999");
+
+    expect(result.status).toBe("CANCELLED");
+    expect(result.remains).toBe(100);
+    expect(result.startCount).toBe(12);
+  });
 });

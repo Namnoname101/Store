@@ -218,8 +218,65 @@ export async function syncAllActiveSuppliers(): Promise<BulkSyncResult> {
     },
     select: {
       id: true,
+      supplier: {
+        select: {
+          id: true,
+          type: true,
+          baseUrl: true,
+          apiKey: true,
+          apiSecret: true,
+          currentBalance: true,
+        },
+      },
     },
   });
+
+  // Refresh cached wallet balance once per unique active HTTP API supplier
+  const strictThrowingBalanceTypes = new Set([
+    "CANBOSO_BUYER",
+    "DKEY",
+    "HXN",
+    "HACKTIM",
+    "HACKLIKE17",
+    "HACKLIKE17_API",
+    "GENZSHOP",
+  ]);
+  const seenSupplierIds = new Set<string>();
+  for (const m of mappings) {
+    const sup = m.supplier;
+    if (
+      !sup ||
+      sup.type === "TELEGRAM_BOT" ||
+      sup.type === "DBOT_API" ||
+      seenSupplierIds.has(sup.id)
+    ) {
+      continue;
+    }
+    seenSupplierIds.add(sup.id);
+    try {
+      const adapter = getSupplierAdapter(sup.type);
+      if (typeof adapter.checkBalance === "function") {
+        const balance = await adapter.checkBalance({
+          baseUrl: sup.baseUrl,
+          apiKey: sup.apiKey,
+          apiSecret: sup.apiSecret,
+        });
+        const rounded = typeof balance === "number" ? Math.round(balance) : NaN;
+        if (
+          Number.isFinite(rounded) &&
+          rounded >= 0 &&
+          (rounded > 0 || sup.currentBalance === 0 || strictThrowingBalanceTypes.has(sup.type))
+        ) {
+          await prisma.supplier.update({
+            where: { id: sup.id },
+            data: { currentBalance: rounded },
+          });
+        }
+      }
+    } catch {
+      // Preserve existing currentBalance when balance endpoint transiently fails
+    }
+  }
 
   const totalMappings = mappings.length;
   let syncedCount = 0;

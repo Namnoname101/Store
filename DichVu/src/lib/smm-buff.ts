@@ -158,16 +158,29 @@ export function extractBuffServerBadges(title?: string | null): string[] {
 
   if (lower.includes("việt nam") || lower.includes("việt +")) {
     badges.push("Việt Nam");
-  } else if (lower.includes("quốc tế")) {
+  } else if (
+    lower.includes("quốc tế") ||
+    lower.includes("ngoại") ||
+    /(?:^|\s)tây(?=\s|$|[·,()])/.test(lower)
+  ) {
     badges.push("Quốc Tế");
   }
 
-  const durMatch = (title || "").match(/(\d+\s*(?:Phút|Giờ|Tiếng))/i);
-  if (durMatch) {
-    badges.push(durMatch[1]);
+  if (
+    !lower.includes("lên liền") &&
+    !lower.includes("2–4 phút") &&
+    !lower.includes("2-4 phút") &&
+    !/\d\s*[–-]\s*\d+\s*phút/.test(lower)
+  ) {
+    const durMatch = (title || "").match(/(\d+\s*(?:Phút|Giờ|Tiếng))/i);
+    if (durMatch) {
+      badges.push(durMatch[1]);
+    }
   }
 
-  if (lower.includes("trọn đời")) {
+  if (lower.includes("không bảo hành") || lower.includes("không bh") || lower.includes("kbh")) {
+    badges.push("Không BH");
+  } else if (lower.includes("trọn đời")) {
     badges.push("BH Trọn Đời");
   } else if (lower.includes("60 ngày")) {
     badges.push("BH 60 Ngày");
@@ -177,14 +190,28 @@ export function extractBuffServerBadges(title?: string | null): string[] {
     badges.push("Auto Refill");
   }
 
+  if (lower.includes("lên liền")) {
+    badges.push("Lên liền ~1 phút");
+  } else if (lower.includes("siêu tốc") || lower.includes("tức thì")) {
+    badges.push("Tốc độ cao");
+  }
+  if (lower.includes("bù dư") || lower.includes("chạy dư")) {
+    badges.push("Chạy dư +20%");
+  }
   if (lower.includes("không tụt") || lower.includes("non-drop")) {
     badges.push("Không tụt");
+  } else if (lower.includes("hiếm tụt") || lower.includes("ít tụt")) {
+    badges.push("Hiếm tụt");
+  }
+  const dailySpeedMatch = (title || "").match(/(\d+\s*K\/Ngày)/i);
+  if (dailySpeedMatch) {
+    badges.push(dailySpeedMatch[1].replace(/\s+/g, "").replace(/k\/ngày/i, "K/Ngày"));
+  }
+  if (lower.includes("2–4 phút") || lower.includes("2-4 phút")) {
+    badges.push("2–4 phút");
   }
   if (lower.includes("avatar đẹp") || lower.includes("profile đẹp")) {
     badges.push("Avatar đẹp");
-  }
-  if (lower.includes("siêu tốc") || lower.includes("tức thì")) {
-    badges.push("Tốc độ cao");
   }
   if (lower.includes("tiết kiệm") || lower.includes("siêu rẻ") || lower.includes("giá rẻ")) {
     badges.push("Giá rẻ");

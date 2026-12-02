@@ -47,6 +47,11 @@ const CAPCUT_TARGETS = [
         supplierProductCode: "6b0a346295c1656488e2b202",
         supplierPrice: 40000,
       },
+      {
+        supplierCode: "DKEY_API",
+        supplierProductCode: "6b0b724a4430d2e65c6c505e",
+        supplierPrice: 43000,
+      },
     ],
   },
   {

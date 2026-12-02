@@ -120,5 +120,31 @@ describe("HackTimAdapter", () => {
       expect(result.success).toBe(false);
       expect(result.error).toContain("Not enough funds");
     });
+
+    it("should convert Hacklike17 USD rates with 27500 FX and coalesce concurrent services calls", async () => {
+      const hlCreds = {
+        ...mockCreds,
+        baseUrl: "https://hacklike17.com/api/v2",
+        apiKey: "hl17-cache-fx-key",
+        apiSecret: "27500",
+      };
+
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          { service: 213, name: "TikTok Likes sv5", rate: "1.16364", min: "100", max: "3000" },
+          { service: 656, name: "TikTok Likes sv10", rate: "1.01818", min: "47", max: "100000" },
+        ],
+      } as Response);
+
+      const [svc213, svc656] = await Promise.all([
+        adapter.fetchProductInfo(hlCreds, "213"),
+        adapter.fetchProductInfo(hlCreds, "656"),
+      ]);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(svc213.price).toBe(33);
+      expect(svc656.price).toBe(28);
+    });
   });
 });

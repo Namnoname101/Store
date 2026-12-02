@@ -76,6 +76,9 @@ describe("Affiliate & CTV System Unit Tests", () => {
       { slug: "api-deepseek-100-1-thang-bhf", retailPrice: 259000, worstSupplierCost: 169000 },
       { slug: "api-grok-50-1-thang-bhf", retailPrice: 149000, worstSupplierCost: 95000 },
       { slug: "api-grok-100-1-thang-bhf", retailPrice: 259000, worstSupplierCost: 169000 },
+      { slug: "tang-tim-tiktok-sieu-toc-len-lien", retailPrice: 65, worstSupplierCost: 33 },
+      { slug: "tang-tim-tiktok-nhanh-on-dinh", retailPrice: 55, worstSupplierCost: 28 },
+      { slug: "tang-follow-tiktok-tay-hiem-tut", retailPrice: 45, worstSupplierCost: 20 },
     ];
     for (const item of guardedProducts) {
       const ctvRate = getProductCommissionRate("Phần mềm & Bản quyền", 10.0, item.slug);

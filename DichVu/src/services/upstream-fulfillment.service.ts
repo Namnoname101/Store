@@ -390,7 +390,7 @@ export async function fulfillOrderViaUpstream(
             const info = await Promise.race([
               infoPromise,
               new Promise<null>((resolve) =>
-                setTimeout(() => resolve(null), 2500)
+                setTimeout(() => resolve(null), 5500)
               ),
             ]);
             if (info) {

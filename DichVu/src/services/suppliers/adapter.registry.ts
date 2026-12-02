@@ -19,7 +19,8 @@ function initDefaultAdapters(): void {
   const taphoa = new TaphoammoAdapter();
   const trumthe = new TrumtheAdapter();
   const locket = new LocketAdapter();
-  const hacktim = new HackTimAdapter();
+  const hacktim = new HackTimAdapter("HackTim");
+  const hacklike17 = new HackTimAdapter("Hacklike17");
   const telegramBot = new TelegramBotAdapter();
   const genzshop = new GenzShopAdapter();
   const canboso = new CanbosoAdapter();
@@ -32,6 +33,8 @@ function initDefaultAdapters(): void {
   adapterRegistry.set(SupplierType.TRUMTHE, trumthe);
   adapterRegistry.set(SupplierType.LOCKET_VN, locket);
   adapterRegistry.set(SupplierType.HACKTIM, hacktim);
+  adapterRegistry.set(SupplierType.HACKLIKE17, hacklike17);
+  adapterRegistry.set("HACKLIKE17_API", hacklike17);
   adapterRegistry.set(SupplierType.GENZSHOP, genzshop);
   adapterRegistry.set(SupplierType.CUSTOM_REST, taphoa);
   adapterRegistry.set(SupplierType.TELEGRAM_BOT, telegramBot);

@@ -83,6 +83,27 @@ const HACKTIM_SMM_PRODUCTS = [
     markupValue: 28,
   },
   {
+    title: "Tăng Follower TikTok Tây Hiếm Tụt (5K/Ngày · Max 12K)",
+    slug: "tang-follow-tiktok-tay-hiem-tut",
+    description: `• Hình thức chạy: Dán đường link kênh TikTok công khai của bạn (https://www.tiktok.com/@username) và chọn số lượng cần tăng.
+• Nguồn & chất lượng: Follower tài khoản Quốc tế (Tây), tỷ lệ hiếm tụt, hỗ trợ kéo follow ổn định để mở Livestream, gắn giỏ hàng TikTok Shop hoặc tăng độ uy tín kênh.
+• Tốc độ & giới hạn: Tốc độ ~5.000 follow/ngày; nhận đơn tối thiểu 50 follow, tối đa 12.000 follow/đơn.
+• Chính sách bảo hành: Gói KHÔNG bảo hành tự động (nhờ nguồn Tây hiếm tụt); có hỗ trợ hủy đơn hoàn tiền nếu đơn bị treo trước khi chạy.
+• Điều kiện chạy: Để tài khoản TikTok ở chế độ Công khai (Public) và không đổi username/ID kênh trong suốt quá trình xử lý.`,
+    price: 45,
+    originalPrice: 79,
+    type: "COURSE_LINK",
+    fulfillmentType: "API_DROPSHIP",
+    minQuantity: 50,
+    maxQuantity: 12000,
+    thumbnailUrl: "/images/products/tiktok-follow-intl.svg",
+    supplierProductCode: "6943",
+    supplierPrice: 20,
+    supplierStock: 999999,
+    markupType: "FIXED_AMOUNT",
+    markupValue: 25,
+  },
+  {
     title: "Tăng View Video TikTok (Không Tụt - Siêu Tốc)",
     slug: "tang-view-tiktok-1000",
     description: `• Hình thức chạy: Dán link video TikTok công khai và nhập số lượng lượt xem cần tăng (tối thiểu 1.000 view = 3.000đ).

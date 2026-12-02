@@ -21,66 +21,157 @@ interface CanbosoProduct {
 
 export class CanbosoAdapter implements ISupplierAdapter {
   private cache = new Map<string, { timestamp: number; products: CanbosoProduct[] }>();
-  private CACHE_TTL_MS = 30 * 1000; // 30s cache
+  private inFlightFetches = new Map<string, Promise<CanbosoProduct[]>>();
+  private CACHE_TTL_MS = 60 * 1000; // 60s fresh cache covers a full cron sync cycle
+  private STALE_CACHE_TTL_MS = 15 * 60 * 1000; // Fallback stale cache during transient CATALOG_BUSY
+
+  public clearCache(): void {
+    this.cache.clear();
+    this.inFlightFetches.clear();
+  }
+
+  private getRetryDelayMs(attempt: number): number {
+    if (
+      process.env.NODE_ENV === "test" ||
+      process.env.VITEST ||
+      process.env.JEST_WORKER_ID !== undefined
+    ) {
+      return 10;
+    }
+    return attempt * 800;
+  }
 
   public async checkBalance(creds: SupplierCredentials): Promise<number> {
-    try {
-      const baseUrl = (creds.baseUrl || "https://canboso.com").replace(/\/+$/, "");
-      const url = `${baseUrl}/api/v2/telegram-buyer/balance?key=${encodeURIComponent(creds.apiKey)}`;
-      const res = await fetch(url, {
-        headers: {
-          "x-buyer-key": creds.apiKey,
-          Accept: "application/json",
-        },
-      });
+    const baseUrl = (creds.baseUrl || "https://canboso.com").replace(/\/+$/, "");
+    const url = `${baseUrl}/api/v2/telegram-buyer/balance?key=${encodeURIComponent(creds.apiKey)}`;
+    let lastError: string | null = null;
 
-      if (!res.ok) {
-        return 0;
-      }
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const res = await fetch(url, {
+          headers: {
+            "x-buyer-key": creds.apiKey,
+            Accept: "application/json",
+          },
+        });
+        const data = await res.json().catch(() => null);
 
-      const data = await res.json();
-      if (data && typeof data.balanceVnd === "number") {
-        return data.balanceVnd;
+        if (res.ok && data?.success !== false) {
+          if (typeof data?.balanceVnd === "number") {
+            return data.balanceVnd;
+          }
+          if (typeof data?.balance === "number") {
+            return data.balance;
+          }
+          throw new Error("Canboso balance payload missing numeric balance");
+        }
+
+        lastError =
+          data?.message || data?.error || data?.code || `HTTP ${res.status}`;
+        if ((res.status === 503 || res.status === 429 || res.status >= 500) && attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, this.getRetryDelayMs(attempt)));
+          continue;
+        }
+        break;
+      } catch (e: any) {
+        lastError = e?.message || String(e);
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, this.getRetryDelayMs(attempt)));
+          continue;
+        }
       }
-      if (data && typeof data.balance === "number") {
-        return data.balance;
-      }
-      return 0;
-    } catch (e) {
-      return 0;
     }
+
+    throw new Error(`Canboso checkBalance failed: ${lastError || "Unknown error"}`);
   }
 
   private async fetchProducts(creds: SupplierCredentials): Promise<CanbosoProduct[]> {
-    const cacheKey = creds.apiKey;
+    const baseUrl = (creds.baseUrl || "https://canboso.com").replace(/\/+$/, "");
+    const cacheKey = `${baseUrl}::${creds.apiKey}`;
     const now = Date.now();
     const cached = this.cache.get(cacheKey);
     if (cached && now - cached.timestamp < this.CACHE_TTL_MS) {
       return cached.products;
     }
 
-    const baseUrl = (creds.baseUrl || "https://canboso.com").replace(/\/+$/, "");
-    const url = `${baseUrl}/api/v2/telegram-buyer/products?key=${encodeURIComponent(creds.apiKey)}`;
-    const res = await fetch(url, {
-      headers: {
-        "x-buyer-key": creds.apiKey,
-        Accept: "application/json",
-      },
-    });
-
-    if (!res.ok) {
-      throw new Error(`Canboso products request failed with HTTP ${res.status}`);
+    const existingInFlight = this.inFlightFetches.get(cacheKey);
+    if (existingInFlight) {
+      return existingInFlight;
     }
 
-    const data = await res.json();
-    const products: CanbosoProduct[] = Array.isArray(data.products)
-      ? data.products
-      : Array.isArray(data)
-      ? data
-      : [];
+    const fetchPromise = this.fetchProductsWithRetry(
+      baseUrl,
+      creds.apiKey,
+      cacheKey,
+      cached
+    ).finally(() => {
+      this.inFlightFetches.delete(cacheKey);
+    });
 
-    this.cache.set(cacheKey, { timestamp: now, products });
-    return products;
+    this.inFlightFetches.set(cacheKey, fetchPromise);
+    return fetchPromise;
+  }
+
+  private async fetchProductsWithRetry(
+    baseUrl: string,
+    apiKey: string,
+    cacheKey: string,
+    cached?: { timestamp: number; products: CanbosoProduct[] }
+  ): Promise<CanbosoProduct[]> {
+    const url = `${baseUrl}/api/v2/telegram-buyer/products?key=${encodeURIComponent(apiKey)}`;
+    let lastError = "Unknown error";
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const res = await fetch(url, {
+          headers: {
+            "x-buyer-key": apiKey,
+            Accept: "application/json",
+          },
+        });
+        const data = await res.json().catch(() => null);
+        const list: CanbosoProduct[] | null = Array.isArray(data?.products)
+          ? data.products
+          : Array.isArray(data)
+          ? data
+          : null;
+
+        if (res.ok && data?.success !== false && list) {
+          this.cache.set(cacheKey, { timestamp: Date.now(), products: list });
+          return list;
+        }
+
+        const errCode = data?.code ? `${data.code}: ` : "";
+        const errDetail = data?.message || data?.error || `HTTP ${res.status}`;
+        lastError = `HTTP ${res.status} (${errCode}${errDetail})`;
+
+        const isRetryable =
+          res.status === 503 ||
+          res.status === 429 ||
+          res.status >= 500 ||
+          data?.code === "CATALOG_BUSY";
+        if (isRetryable && attempt < 3) {
+          await new Promise((resolve) => setTimeout(resolve, this.getRetryDelayMs(attempt)));
+          continue;
+        }
+        break;
+      } catch (e: any) {
+        lastError = e?.message || String(e);
+        if (attempt < 3) {
+          await new Promise((resolve) => setTimeout(resolve, this.getRetryDelayMs(attempt)));
+          continue;
+        }
+      }
+    }
+
+    if (cached && Date.now() - cached.timestamp < this.STALE_CACHE_TTL_MS) {
+      console.warn(
+        `[CanbosoAdapter] ${lastError}; serving stale cached catalog (${cached.products.length} products).`
+      );
+      return cached.products;
+    }
+
+    throw new Error(`Canboso products request failed with ${lastError}`);
   }
 
   public async fetchProductInfo(

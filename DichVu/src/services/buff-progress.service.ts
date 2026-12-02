@@ -452,7 +452,7 @@ export async function getBuffProgress(orderCode: string): Promise<BuffProgressRe
           where: { id: order.id },
           data: {
             buffStartCount: resolvedBaseline,
-            buffBaselineSource: liveRes?.source || "HACKTIM",
+            buffBaselineSource: liveRes?.source || supplier.code || supplier.type,
           },
         })
         .catch(() => {});
