@@ -153,7 +153,14 @@ describe("Multi-Supplier Versatile Telegram Assistant Hub", () => {
       if (url.includes("xoainon.example.com")) {
         return new Response(
           JSON.stringify({
-            data: [{ id: "local_35", title: "CapCut Pro 30 Ngày BHF", price_vnd: 32900, available_quantity: 12 }],
+            data: [
+              {
+                id: "local_35",
+                title: "CapCut Pro 30 Ngày BHF",
+                in_stock: true,
+                variants: [{ available_quantity: 12, prices: { vnd: 32900 } }],
+              },
+            ],
           }),
           { status: 200 }
         );
@@ -191,7 +198,14 @@ describe("Multi-Supplier Versatile Telegram Assistant Hub", () => {
       if (url.includes("xoainon.example.com")) {
         return new Response(
           JSON.stringify({
-            data: [{ id: "local_35", title: "CapCut Pro 30 Ngày BHF", price_vnd: 32900, available_quantity: 12 }],
+            data: [
+              {
+                id: "local_35",
+                title: "CapCut Pro 30 Ngày BHF",
+                in_stock: true,
+                variants: [{ available_quantity: 12, prices: { vnd: 32900 } }],
+              },
+            ],
           }),
           { status: 200 }
         );

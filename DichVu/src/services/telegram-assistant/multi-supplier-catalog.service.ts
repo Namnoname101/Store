@@ -638,17 +638,27 @@ async function fetchCatalogUncached(sup: {
     if (!res.ok) throw new Error(`${sup.code} HTTP ${res.status}`);
     const json = await res.json();
     const products: any[] = Array.isArray(json?.data) ? json.data : [];
-    return products.map((p) => ({
-      supplierId: sup.id,
-      supplierCode: sup.code,
-      supplierName: sup.name,
-      supplierType: sup.type,
-      supplierProductCode: String(p.id),
-      rawName: String(p.title || p.name || p.id),
-      costVnd: Math.round(Number(p.price_vnd ?? p.price ?? 0)),
-      inStock: Math.max(0, Number(p.available_quantity ?? p.stock ?? 0)),
-      isSmm: false,
-    }));
+    return products.map((p) => {
+      const variant = p.variants?.[0] || {};
+      const costVnd = Math.round(
+        Number(variant.prices?.vnd ?? p.price_vnd ?? p.price ?? 0)
+      );
+      const stockQty = Number(
+        variant.available_quantity ?? p.available_quantity ?? p.stock ?? (p.in_stock ? 1 : 0)
+      );
+      const inStock = p.in_stock === false || stockQty <= 0 ? 0 : Math.max(0, stockQty);
+      return {
+        supplierId: sup.id,
+        supplierCode: sup.code,
+        supplierName: sup.name,
+        supplierType: sup.type,
+        supplierProductCode: String(p.id),
+        rawName: String(p.title || p.name || p.id),
+        costVnd,
+        inStock,
+        isSmm: false,
+      };
+    });
   }
 
   if (normType === "GENZSHOP") {
@@ -712,17 +722,23 @@ async function fetchCatalogUncached(sup: {
     if (!res.ok) throw new Error(`${sup.code} HTTP ${res.status}`);
     const data = await res.json();
     const plans: any[] = Array.isArray(data?.plans) ? data.plans : [];
-    return plans.map((p) => ({
-      supplierId: sup.id,
-      supplierCode: sup.code,
-      supplierName: sup.name,
-      supplierType: sup.type,
-      supplierProductCode: String(p.id),
-      rawName: String(p.name || p.id),
-      costVnd: Math.round(Number(p.amount ?? 0)),
-      inStock: p.id === "vv" ? (data?.lifetime_available === false ? 0 : 99) : 99,
-      isSmm: false,
-    }));
+    return plans.map((p) => {
+      const rawPlanName = String(p.name || p.id);
+      const qualifiedName = rawPlanName.toLowerCase().includes("locket")
+        ? rawPlanName
+        : `Locket Gold iOS DNS (${rawPlanName})`;
+      return {
+        supplierId: sup.id,
+        supplierCode: sup.code,
+        supplierName: sup.name,
+        supplierType: sup.type,
+        supplierProductCode: String(p.id),
+        rawName: qualifiedName,
+        costVnd: Math.round(Number(p.amount ?? 0)),
+        inStock: p.id === "vv" ? (data?.lifetime_available === false ? 0 : 99) : 99,
+        isSmm: false,
+      };
+    });
   }
 
   if (normType === "DBOT_API" || normType === "CHODAUMOI") {
