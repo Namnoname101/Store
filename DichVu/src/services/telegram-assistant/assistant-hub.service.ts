@@ -1,0 +1,729 @@
+import { prisma, FulfillmentType, ItemStatus, MarkupType, OrderStatus, UpstreamStatus } from "@/lib/prisma";
+import { importKeysForProduct } from "@/services/bulk-import.service";
+import { syncAllActiveSuppliers } from "@/services/pricing.service";
+import { retryUpstreamFulfillment } from "@/services/upstream-fulfillment.service";
+import { getProductCommissionRate } from "@/services/affiliate.service";
+import {
+  createProductDraft,
+  deleteProductDraft,
+  getProductDraft,
+  inspectSupplierItem,
+  ProductDraftPayload,
+  publishProductDraft,
+  sanitizeWhiteLabelText,
+  searchMultiSupplierCatalog,
+  stripVietnameseAccents,
+  updateProductDraft,
+} from "./multi-supplier-catalog.service";
+
+const STORE_BASE_URL = process.env.NEXT_PUBLIC_APP_URL || "https://daitruongstore.fly.dev";
+
+function escapeHtml(str: unknown): string {
+  if (str === null || str === undefined) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatVnd(n: number): string {
+  return `${Math.round(n).toLocaleString("vi-VN")}đ`;
+}
+
+export function formatDraftPreviewCard(draft: ProductDraftPayload): {
+  text: string;
+  keyboard: { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> };
+} {
+  const a = draft.analysis;
+  const discountPct =
+    draft.originalPrice > draft.price
+      ? Math.round(((draft.originalPrice - draft.price) / draft.originalPrice) * 100)
+      : 0;
+
+  const warningBlock =
+    a.warnings.length > 0
+      ? `\n\n⚠️ <b>Cảnh báo biên lãi / CTV:</b>\n${a.warnings.map((w) => `• ${escapeHtml(w)}`).join("\n")}`
+      : `\n✅ <i>Biên lãi (${a.grossMarginPct}%) &amp; CTV (${a.ctvRatePct}% = ${a.ctvCommissionVnd.toLocaleString("vi-VN")}đ, Lãi ròng = ${a.shopNetProfitVnd.toLocaleString("vi-VN")}đ) đạt chuẩn an toàn.</i>`;
+
+  const actionHeader = draft.existingProductId
+    ? `♻️ <b>PREVIEW CẬP NHẬT SẢN PHẨM ĐÃ CÓ</b>`
+    : `🆕 <b>PREVIEW THÊM SẢN PHẨM / KÊNH MỚI</b>`;
+
+  const sourceLine =
+    draft.mode === "SUPPLIER"
+      ? `🏢 Nguồn: <b>${escapeHtml(draft.supplierName)}</b> (<code>${escapeHtml(draft.supplierCode)}</code> #<code>${escapeHtml(draft.supplierProductCode)}</code>)`
+      : `📦 Nguồn: <b>Kho nội bộ tự tạo (Local Stock)</b>`;
+
+  const stockLine =
+    draft.mode === "SUPPLIER"
+      ? draft.isSmm
+        ? `Min <b>${draft.minQuantity.toLocaleString("vi-VN")}</b> · Max <b>${(draft.maxQuantity || 100000).toLocaleString("vi-VN")}</b>`
+        : `Tồn nguồn: <b>${draft.inStock}</b>`
+      : `Kho local: <i>nạp key sau khi tạo</i>`;
+
+  const text =
+    `${actionHeader} (Mã nháp: <code>${draft.draftId}</code>)\n\n` +
+    `📌 <b>Tên hiển thị (White-label):</b>\n${escapeHtml(draft.title)}\n` +
+    `🔗 Slug: <code>${escapeHtml(draft.slug)}</code>\n` +
+    `📂 Danh mục: <b>${escapeHtml(draft.categoryName)}</b> (${escapeHtml(draft.productType)})\n` +
+    `${sourceLine}\n` +
+    (draft.rawSupplierName
+      ? `🏷️ Tên gốc NCC: <i>${escapeHtml(draft.rawSupplierName.slice(0, 110))}</i>\n`
+      : "") +
+    `💰 Giá nhập: <b>${formatVnd(a.supplierCost)}</b> | Giá bán: <b>${formatVnd(draft.price)}</b>` +
+    (discountPct > 0 ? ` <i>(gạch ${formatVnd(draft.originalPrice)}, -${discountPct}%)</i>` : "") +
+    `\n📈 Lãi gộp: <b>+${formatVnd(a.markupValue)}</b> (${a.grossMarginPct}%) | ${stockLine}\n\n` +
+    `📝 <b>Mô tả sẽ đăng:</b>\n<i>${escapeHtml(draft.description)}</i>` +
+    warningBlock;
+
+  return {
+    text,
+    keyboard: {
+      inline_keyboard: [
+        [{ text: "✅ Xác nhận lên Web", callback_data: `draft_publish:${draft.draftId}` }],
+        [
+          { text: "💰 Đổi giá", callback_data: `draft_edit_price:${draft.draftId}` },
+          { text: "✏️ Đổi tên", callback_data: `draft_edit_title:${draft.draftId}` },
+        ],
+        [
+          { text: "❌ Hủy bỏ", callback_data: `draft_cancel:${draft.draftId}` },
+          { text: "🔙 Về Menu", callback_data: "cmd:main_menu" },
+        ],
+      ],
+    },
+  };
+}
+
+async function findProductFlexible(slugOrTitleOrId: string) {
+  const q = (slugOrTitleOrId || "").trim();
+  if (!q) return null;
+
+  const direct = await prisma.product.findFirst({
+    where: {
+      OR: [{ id: q }, { slug: q.toLowerCase() }],
+    },
+    include: { category: true, supplierMapping: { include: { supplier: true } } },
+  });
+  if (direct) return direct;
+
+  const contains = await prisma.product.findFirst({
+    where: {
+      title: { contains: q },
+    },
+    include: { category: true, supplierMapping: { include: { supplier: true } } },
+    orderBy: [{ isActive: "desc" }, { createdAt: "desc" }],
+  });
+  if (contains) return contains;
+
+  // Accent-insensitive fallback across active + recent products
+  const all = await prisma.product.findMany({
+    include: { category: true, supplierMapping: { include: { supplier: true } } },
+    orderBy: [{ isActive: "desc" }, { createdAt: "desc" }],
+    take: 200,
+  });
+  const tokens = stripVietnameseAccents(q).toLowerCase().split(/\s+/).filter(Boolean);
+  return (
+    all.find((p) => {
+      const hay = stripVietnameseAccents(`${p.title} ${p.slug}`).toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    }) || null
+  );
+}
+
+export async function searchCatalogAction(params: {
+  query?: string;
+  supplier_query?: string;
+  limit?: number;
+  only_in_stock?: boolean;
+}) {
+  const res = await searchMultiSupplierCatalog({
+    query: params.query,
+    supplierQuery: params.supplier_query,
+    limit: params.limit || 10,
+    onlyInStock: params.only_in_stock,
+  });
+
+  if (res.items.length === 0) {
+    const errText =
+      res.supplierErrors.length > 0
+        ? `\n⚠️ Lỗi nguồn: ${res.supplierErrors.map((e) => `${e.code} (${e.error})`).join("; ")}`
+        : "";
+    return {
+      success: true,
+      items: [],
+      text:
+        `🔍 Không tìm thấy sản phẩm/kênh phù hợp với "${escapeHtml(params.query || "")}"` +
+        (params.supplier_query ? ` trên nguồn <b>${escapeHtml(params.supplier_query)}</b>` : "") +
+        `.${errText}`,
+      keyboard: {
+        inline_keyboard: [[{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]],
+      },
+    };
+  }
+
+  const lines = res.items.map((item, idx) => {
+    const stockBadge = item.isSmm
+      ? `Min ${item.minQuantity ?? 10} - Max ${(item.maxQuantity ?? 100000).toLocaleString("vi-VN")}`
+      : item.inStock > 0
+      ? `Tồn: ${item.inStock}`
+      : "Hết hàng";
+    const mappedTag = item.alreadyOnWeb
+      ? ` • 🟢 Đã có trên web (${formatVnd(item.alreadyOnWeb.price)})`
+      : "";
+    return (
+      `<b>${idx + 1}. [${escapeHtml(item.supplierCode)} #<code>${escapeHtml(item.supplierProductCode)}</code>]</b> ` +
+      `Giá nhập: <b>${formatVnd(item.costVnd)}</b> (${stockBadge})${mappedTag}\n` +
+      `   ${escapeHtml(item.rawName.slice(0, 95))}`
+    );
+  });
+
+  const actionButtons = res.items.slice(0, 6).map((item) => [
+    {
+      text: `➕ Preview ${item.supplierCode} #${item.supplierProductCode} (${formatVnd(item.costVnd)})`,
+      callback_data: `quick_add:${item.supplierCode}:${item.supplierProductCode}`,
+    },
+  ]);
+  actionButtons.push([{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]);
+
+  const errNote =
+    res.supplierErrors.length > 0
+      ? `\n<i>⚠️ Nguồn tạm lỗi: ${res.supplierErrors.map((e) => escapeHtml(e.code)).join(", ")}</i>`
+      : "";
+
+  return {
+    success: true,
+    items: res.items,
+    text:
+      `🔍 <b>KẾT QUẢ TÌM KIẾM ĐA NGUỒN (${res.items.length}):</b>\n<i>(Sắp xếp theo còn hàng &amp; giá nhập thấp nhất)</i>\n\n` +
+      lines.join("\n\n") +
+      `${errNote}\n\n👉 <i>Bấm nút bên dưới để xem Preview &amp; Đăng lên Web!</i>`,
+    keyboard: { inline_keyboard: actionButtons },
+  };
+}
+
+export async function previewAddProductAction(params: {
+  supplier_query?: string;
+  supplier_product_code?: string;
+  custom_price?: number;
+  custom_original_price?: number;
+  custom_title?: string;
+  custom_slug?: string;
+  custom_description?: string;
+  min_quantity?: number;
+  max_quantity?: number;
+  category_slug?: string;
+  product_type?: string;
+  cost_vnd?: number;
+  auto_publish?: boolean;
+}) {
+  const draft = await createProductDraft({
+    supplierQuery: params.supplier_query,
+    supplierProductCode: params.supplier_product_code,
+    customPrice: params.custom_price,
+    customOriginalPrice: params.custom_original_price,
+    customTitle: params.custom_title,
+    customSlug: params.custom_slug,
+    customDescription: params.custom_description,
+    minQuantity: params.min_quantity,
+    maxQuantity: params.max_quantity,
+    categorySlug: params.category_slug,
+    productType: params.product_type,
+    costVnd: params.cost_vnd,
+  });
+
+  if (params.auto_publish && draft.analysis.warnings.length === 0) {
+    const published = await publishProductDraft(draft.draftId);
+    const card = formatPublishedCard(published, draft);
+    return { success: true, published: true, draft, ...card };
+  }
+
+  const card = formatDraftPreviewCard(draft);
+  return {
+    success: true,
+    published: false,
+    draft,
+    text: card.text,
+    keyboard: card.keyboard,
+  };
+}
+
+function formatPublishedCard(
+  published: { product: any; mapping: any | null; isUpdate: boolean },
+  draft: ProductDraftPayload
+) {
+  const p = published.product;
+  const link = `${STORE_BASE_URL}/products/${p.slug}`;
+  return {
+    text:
+      `✅ <b>${published.isUpdate ? "ĐÃ CẬP NHẬT LÊN WEB" : "ĐÃ ĐĂNG SẢN PHẨM LÊN WEB"}!</b>\n\n` +
+      `📦 <b>${escapeHtml(p.title)}</b>\n` +
+      `💰 Giá bán: <b>${formatVnd(p.price)}</b> (Vốn: ${formatVnd(draft.analysis.supplierCost)} · Lãi ròng CTV: +${formatVnd(draft.analysis.shopNetProfitVnd)})\n` +
+      (published.mapping
+        ? `🔗 Nguồn: <code>${escapeHtml(draft.supplierCode)}</code> #<code>${escapeHtml(published.mapping.supplierProductCode)}</code>\n`
+        : `📦 Nguồn: Kho Local (nạp key bằng lệnh thêm kho)\n`) +
+      `🌐 Link: ${link}`,
+    keyboard: {
+      inline_keyboard: [[{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]],
+    },
+  };
+}
+
+export async function editDraftAction(params: {
+  draft_id: string;
+  price?: number;
+  original_price?: number;
+  title?: string;
+  description?: string;
+  min_quantity?: number;
+  max_quantity?: number;
+}) {
+  const draft = await updateProductDraft(params.draft_id, {
+    price: params.price,
+    originalPrice: params.original_price,
+    title: params.title,
+    description: params.description,
+    minQuantity: params.min_quantity,
+    maxQuantity: params.max_quantity,
+  });
+  const card = formatDraftPreviewCard(draft);
+  return { success: true, draft, text: card.text, keyboard: card.keyboard };
+}
+
+export async function publishDraftAction(draftId: string) {
+  const draft = await getProductDraft(draftId);
+  if (!draft) {
+    throw new Error(`Bản nháp #${draftId} không tồn tại hoặc đã hết hạn.`);
+  }
+  const published = await publishProductDraft(draftId);
+  const card = formatPublishedCard(published, draft);
+  return { success: true, product: published.product, mapping: published.mapping, ...card };
+}
+
+export async function cancelDraftAction(draftId: string) {
+  await deleteProductDraft(draftId);
+  return {
+    success: true,
+    text: `🗑️ Đã hủy bản nháp #<code>${escapeHtml(draftId)}</code>.`,
+    keyboard: {
+      inline_keyboard: [[{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]],
+    },
+  };
+}
+
+export async function bindProductSupplierAction(params: {
+  product_query: string;
+  supplier_query: string;
+  supplier_product_code: string;
+  new_price?: number;
+}) {
+  const prod = await findProductFlexible(params.product_query);
+  if (!prod) {
+    throw new Error(`Không tìm thấy sản phẩm khớp "${params.product_query}" trên web.`);
+  }
+
+  const { supplier, entry } = await inspectSupplierItem({
+    supplierQuery: params.supplier_query,
+    supplierProductCode: params.supplier_product_code,
+  });
+
+  const targetPrice =
+    params.new_price && params.new_price > 0 ? Math.round(params.new_price) : prod.price;
+  const markupValue = targetPrice - entry.costVnd;
+
+  await prisma.supplierProductMapping.upsert({
+    where: { productId: prod.id },
+    update: {
+      supplierId: supplier.id,
+      supplierProductCode: entry.supplierProductCode,
+      supplierPrice: entry.costVnd,
+      supplierStock: entry.inStock,
+      markupType: MarkupType.FIXED_AMOUNT,
+      markupValue,
+      isAutoSync: true,
+      lastSyncAt: new Date(),
+    },
+    create: {
+      productId: prod.id,
+      supplierId: supplier.id,
+      supplierProductCode: entry.supplierProductCode,
+      supplierPrice: entry.costVnd,
+      supplierStock: entry.inStock,
+      markupType: MarkupType.FIXED_AMOUNT,
+      markupValue,
+      isAutoSync: true,
+      lastSyncAt: new Date(),
+    },
+  });
+
+  await prisma.product.update({
+    where: { id: prod.id },
+    data: {
+      fulfillmentType: FulfillmentType.API_DROPSHIP,
+      ...(params.new_price && params.new_price > 0 ? { price: targetPrice } : {}),
+      ...(entry.minQuantity ? { minQuantity: Math.max(prod.minQuantity, entry.minQuantity) } : {}),
+      ...(entry.maxQuantity ? { maxQuantity: entry.maxQuantity } : {}),
+    },
+  });
+
+  return {
+    success: true,
+    text:
+      `🔗 <b>ĐÃ ĐẤU NỐI LẠI NGUỒN CHO SẢN PHẨM!</b>\n\n` +
+      `📦 SP: <b>${escapeHtml(prod.title)}</b>\n` +
+      `🏢 Nguồn mới: <b>${escapeHtml(supplier.code)}</b> #<code>${escapeHtml(entry.supplierProductCode)}</code>\n` +
+      `💰 Giá nhập mới: <b>${formatVnd(entry.costVnd)}</b> | Giá bán: <b>${formatVnd(targetPrice)}</b> (Lãi +${formatVnd(markupValue)})`,
+  };
+}
+
+export async function updateProductInfoAction(params: {
+  product_query: string;
+  title?: string;
+  description?: string;
+  price?: number;
+  original_price?: number;
+  reseller_price?: number;
+  min_quantity?: number;
+  max_quantity?: number;
+  is_active?: boolean;
+}) {
+  const prod = await findProductFlexible(params.product_query);
+  if (!prod) {
+    throw new Error(`Không tìm thấy sản phẩm "${params.product_query}".`);
+  }
+
+  const data: Record<string, any> = {};
+  if (params.title) data.title = sanitizeWhiteLabelText(params.title);
+  if (params.description) data.description = sanitizeWhiteLabelText(params.description);
+  if (params.price !== undefined && params.price > 0) data.price = Math.round(params.price);
+  if (params.original_price !== undefined && params.original_price > 0) {
+    data.originalPrice = Math.round(params.original_price);
+  }
+  if (params.min_quantity !== undefined && params.min_quantity > 0) {
+    data.minQuantity = Math.round(params.min_quantity);
+  }
+  if (params.max_quantity !== undefined && params.max_quantity > 0) {
+    data.maxQuantity = Math.round(params.max_quantity);
+  }
+  if (params.is_active !== undefined) {
+    data.isActive = Boolean(params.is_active);
+  }
+
+  if (Object.keys(data).length === 0 && params.reseller_price === undefined) {
+    throw new Error("Không có trường thông tin nào cần cập nhật.");
+  }
+
+  const updated = await prisma.product.update({
+    where: { id: prod.id },
+    data,
+  });
+
+  if (prod.supplierMapping && (data.price !== undefined || params.reseller_price !== undefined)) {
+    let conf: Record<string, any> = {};
+    try {
+      conf = prod.supplierMapping.customConfig ? JSON.parse(prod.supplierMapping.customConfig) : {};
+    } catch {}
+    if (data.price !== undefined) conf.retailPrice = data.price;
+    if (params.reseller_price !== undefined && params.reseller_price > 0) {
+      conf.resellerPrice = Math.round(params.reseller_price);
+    }
+    const cost = prod.supplierMapping.supplierPrice || 0;
+    await prisma.supplierProductMapping.update({
+      where: { id: prod.supplierMapping.id },
+      data: {
+        customConfig: JSON.stringify(conf),
+        ...(data.price !== undefined && prod.supplierMapping.markupType === MarkupType.FIXED_AMOUNT
+          ? { markupValue: data.price - cost }
+          : {}),
+      },
+    });
+  }
+
+  return {
+    success: true,
+    product: updated,
+    text:
+      `✅ <b>ĐÃ CẬP NHẬT SẢN PHẨM</b>\n` +
+      `📦 <b>${escapeHtml(updated.title)}</b>\n` +
+      `💰 Giá bán: <b>${formatVnd(updated.price)}</b>` +
+      (updated.originalPrice ? ` (Gốc: ${formatVnd(updated.originalPrice)})` : "") +
+      `\n📊 Min/Max: ${updated.minQuantity} / ${updated.maxQuantity || "∞"} | ${updated.isActive ? "🟢 Đang bán" : "🔴 Đang ẩn"}`,
+  };
+}
+
+export async function addStockKeysAction(params: { product_query: string; keys_text: string }) {
+  const prod = await findProductFlexible(params.product_query);
+  if (!prod) {
+    throw new Error(`Không tìm thấy sản phẩm "${params.product_query}".`);
+  }
+  const result = await importKeysForProduct(prod.id, params.keys_text);
+  const availCount = await prisma.productItem.count({
+    where: { productId: prod.id, status: ItemStatus.AVAILABLE },
+  });
+  return {
+    success: true,
+    added: result.count,
+    totalAvailable: availCount,
+    text:
+      `📥 <b>ĐÃ NẠP KHO THÀNH CÔNG!</b>\n` +
+      `📦 SP: <b>${escapeHtml(prod.title)}</b>\n` +
+      `➕ Vừa thêm: <b>${result.count}</b> key/tài khoản\n` +
+      `🗄️ Tổng tồn kho local hiện tại: <b>${availCount}</b>`,
+  };
+}
+
+export async function listOrdersAction(params: {
+  filter?: "attention" | "error" | "pending_manual" | "paid" | "all";
+  limit?: number;
+}) {
+  const filter = params.filter || "attention";
+  const limit = Math.min(Math.max(1, params.limit || 8), 15);
+
+  const where: any = {};
+  if (filter === "error") {
+    where.status = OrderStatus.PAID;
+    where.upstreamStatus = UpstreamStatus.FAILED;
+  } else if (filter === "pending_manual") {
+    where.status = OrderStatus.PAID;
+    where.upstreamStatus = UpstreamStatus.PENDING_MANUAL;
+  } else if (filter === "attention") {
+    where.status = OrderStatus.PAID;
+    where.upstreamStatus = {
+      in: [
+        UpstreamStatus.FAILED,
+        UpstreamStatus.PENDING_MANUAL,
+        UpstreamStatus.AWAITING_SUPPLIER_PAYMENT,
+        UpstreamStatus.PENDING_UPSTREAM,
+      ],
+    };
+  } else if (filter === "paid") {
+    where.status = OrderStatus.PAID;
+  }
+
+  const orders = await prisma.order.findMany({
+    where,
+    include: { orderItems: { include: { product: true } } },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+
+  if (orders.length === 0) {
+    return {
+      success: true,
+      orders: [],
+      text: `📋 Không có đơn hàng nào ở bộ lọc <b>${escapeHtml(filter)}</b>.`,
+      keyboard: {
+        inline_keyboard: [[{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]],
+      },
+    };
+  }
+
+  const lines = orders.map((o) => {
+    const prodName = o.orderItems[0]?.product?.title || "Sản phẩm";
+    const err = o.upstreamError ? ` — <i>${escapeHtml(o.upstreamError.slice(0, 60))}</i>` : "";
+    return (
+      `• <code>${o.orderCode}</code> | <b>${formatVnd(o.totalAmount)}</b> | ` +
+      `<b>${escapeHtml(o.upstreamStatus)}</b>\n` +
+      `  ${escapeHtml(prodName)}${err}`
+    );
+  });
+
+  const buttons = orders.slice(0, 5).map((o) => [
+    { text: `🔍 ${o.orderCode} (${o.upstreamStatus})`, callback_data: `view_order:${o.orderCode}` },
+    { text: `🔄 Retry`, callback_data: `retry_order:${o.orderCode}` },
+  ]);
+  buttons.push([{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]);
+
+  return {
+    success: true,
+    orders,
+    text: `📋 <b>DANH SÁCH ĐƠN (${escapeHtml(filter)} · ${orders.length}):</b>\n\n${lines.join("\n\n")}`,
+    keyboard: { inline_keyboard: buttons },
+  };
+}
+
+export async function manualFulfillOrderAction(params: {
+  order_code: string;
+  secrets: string;
+  note?: string;
+}) {
+  const cleanCode = (params.order_code || "").trim().toUpperCase();
+  const order = await prisma.order.findFirst({
+    where: { OR: [{ orderCode: cleanCode }, { id: cleanCode }] },
+    include: { orderItems: true },
+  });
+  if (!order) {
+    throw new Error(`Không tìm thấy đơn hàng "${params.order_code}".`);
+  }
+
+  const secretList = (params.secrets || "")
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (secretList.length === 0) {
+    throw new Error("Cần nhập ít nhất 1 nội dung bàn giao (key, tài khoản hoặc link).");
+  }
+
+  const productId = order.orderItems[0]?.productId;
+  if (!productId) {
+    throw new Error("Đơn hàng không có sản phẩm hợp lệ.");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.productItem.createMany({
+      data: secretList.map((secretContent) => ({
+        productId,
+        secretContent,
+        status: ItemStatus.SOLD,
+        orderId: order.id,
+      })),
+    });
+
+    await tx.order.update({
+      where: { id: order.id },
+      data: {
+        status: OrderStatus.PAID,
+        paidAt: order.paidAt || new Date(),
+        upstreamStatus: UpstreamStatus.COMPLETED,
+        upstreamError: null,
+        reconciliationNote: params.note
+          ? `[Giao tay Telegram]: ${params.note}`
+          : "[Giao tay từ Telegram Assistant]",
+      },
+    });
+  });
+
+  return {
+    success: true,
+    text: `✅ Đã giao tay <b>${secretList.length}</b> mục cho đơn <code>${order.orderCode}</code> và chuyển sang <b>COMPLETED</b>.`,
+  };
+}
+
+export async function listProductsDetailedAction(params: { search?: string; only_active?: boolean }) {
+  const q = (params.search || "").trim();
+  const products = await prisma.product.findMany({
+    where: params.only_active ? { isActive: true } : undefined,
+    include: {
+      category: true,
+      supplierMapping: { include: { supplier: { select: { code: true } } } },
+      items: { where: { status: ItemStatus.AVAILABLE }, select: { id: true } },
+    },
+    orderBy: [{ isActive: "desc" }, { updatedAt: "desc" }],
+    take: 150,
+  });
+
+  const tokens = q ? stripVietnameseAccents(q).toLowerCase().split(/\s+/).filter(Boolean) : [];
+  const filtered = tokens.length
+    ? products.filter((p) => {
+        const hay = stripVietnameseAccents(`${p.title} ${p.slug} ${p.supplierMapping?.supplierProductCode || ""}`).toLowerCase();
+        return tokens.every((t) => hay.includes(t));
+      })
+    : products;
+
+  const shown = filtered.slice(0, 15);
+  if (shown.length === 0) {
+    return {
+      success: true,
+      products: [],
+      text: `📦 Không tìm thấy sản phẩm nào khớp "${escapeHtml(q)}".`,
+    };
+  }
+
+  const lines = shown.map((p) => {
+    const supTag = p.supplierMapping
+      ? `${p.supplierMapping.supplier?.code || ""}#${p.supplierMapping.supplierProductCode} (Vốn ${formatVnd(p.supplierMapping.supplierPrice)})`
+      : `Kho sẵn: ${p.items.length}`;
+    const ctvRate = getProductCommissionRate(p.category?.name, 10, p.slug);
+    return (
+      `${p.isActive ? "🟢" : "🔴"} <b>${escapeHtml(p.title)}</b>\n` +
+      `   Giá: <b>${formatVnd(p.price)}</b> | ${escapeHtml(supTag)} | CTV ${ctvRate}%`
+    );
+  });
+
+  return {
+    success: true,
+    products: shown,
+    text: `📦 <b>DANH SÁCH SẢN PHẨM (${filtered.length}):</b>\n\n${lines.join("\n\n")}`,
+  };
+}
+
+export async function listSuppliersAction() {
+  const sups = await prisma.supplier.findMany({
+    where: { isActive: true },
+    include: { _count: { select: { mappings: true } } },
+    orderBy: { code: "asc" },
+  });
+
+  const lines = sups.map(
+    (s) =>
+      `• <code>${escapeHtml(s.code)}</code> (${escapeHtml(s.type)}) — <b>${escapeHtml(s.name)}</b> | Dư: <b>${formatVnd(s.currentBalance)}</b> | ${s._count.mappings} SP`
+  );
+  return {
+    success: true,
+    suppliers: sups,
+    text: `🏢 <b>NHÀ CUNG CẤP ĐANG HOẠT ĐỘNG (${sups.length}):</b>\n\n${lines.join("\n")}`,
+  };
+}
+
+export async function executeAssistantHubAction(action: string, payload: Record<string, any> = {}) {
+  switch (action) {
+    case "search_supplier_catalog":
+      return searchCatalogAction(payload as any);
+    case "preview_add_product":
+      return previewAddProductAction(payload as any);
+    case "edit_draft":
+      return editDraftAction(payload as any);
+    case "publish_draft":
+      return publishDraftAction(payload.draft_id);
+    case "cancel_draft":
+      return cancelDraftAction(payload.draft_id);
+    case "bind_product_supplier":
+      return bindProductSupplierAction(payload as any);
+    case "update_product":
+      return updateProductInfoAction(payload as any);
+    case "add_stock_keys":
+      return addStockKeysAction(payload as any);
+    case "list_products":
+      return listProductsDetailedAction(payload as any);
+    case "list_orders":
+      return listOrdersAction(payload as any);
+    case "retry_order": {
+      const cleanCode = String(payload.order_code || "").trim().toUpperCase();
+      const targetOrder = await prisma.order.findFirst({
+        where: { OR: [{ orderCode: cleanCode }, { id: String(payload.order_code || "").trim() }] },
+        select: { id: true, orderCode: true },
+      });
+      if (!targetOrder) {
+        return {
+          success: false,
+          text: `❌ Không tìm thấy đơn hàng <code>${escapeHtml(payload.order_code)}</code>.`,
+        };
+      }
+      const res = await retryUpstreamFulfillment(targetOrder.id);
+      return {
+        success: res.success,
+        text: res.success
+          ? `✅ Cấp phát lại đơn <code>${escapeHtml(targetOrder.orderCode)}</code> thành công!`
+          : `⚠️ Retry đơn <code>${escapeHtml(targetOrder.orderCode)}</code> thất bại: ${escapeHtml(res.error || "Lỗi")}`,
+      };
+    }
+    case "manual_fulfill_order":
+      return manualFulfillOrderAction(payload as any);
+    case "list_suppliers":
+      return listSuppliersAction();
+    case "sync_suppliers": {
+      const sync = await syncAllActiveSuppliers();
+      return {
+        success: true,
+        result: sync,
+        text:
+          `✅ <b>ĐỒNG BỘ TOÀN BỘ NCC HOÀN TẤT:</b>\n` +
+          `• Thành công: <b>${sync.syncedCount}/${sync.totalMappings}</b> mapping\n` +
+          `• Tạm ẩn hết hàng: <b>${sync.pausedCount}</b>\n` +
+          (sync.errors.length > 0 ? `• Lỗi nguồn khác: ${sync.errors.length}` : "• 0 lỗi"),
+      };
+    }
+    default:
+      throw new Error(`Unsupported assistant action: ${action}`);
+  }
+}

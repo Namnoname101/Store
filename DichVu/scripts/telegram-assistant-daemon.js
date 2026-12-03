@@ -49,9 +49,11 @@ async function callTelegram(method, body) {
 }
 
 async function sendMessage(chatId, text, replyMarkup) {
+  const rawStr = String(text || "");
+  const safeText = rawStr.length > 3950 ? `${rawStr.slice(0, 3930)}...\n<i>(Đã rút gọn)</i>` : rawStr;
   const res = await callTelegram("sendMessage", {
     chat_id: chatId,
-    text,
+    text: safeText,
     parse_mode: "HTML",
     disable_web_page_preview: true,
     reply_markup: replyMarkup,
@@ -62,7 +64,7 @@ async function sendMessage(chatId, text, replyMarkup) {
     console.warn("[AssistantDaemon] Retrying sendMessage without HTML parse_mode due to entity parsing error...");
     return callTelegram("sendMessage", {
       chat_id: chatId,
-      text: text.replace(/<[^>]*>/g, ""),
+      text: safeText.replace(/<[^>]*>/g, ""),
       disable_web_page_preview: true,
       reply_markup: replyMarkup,
     });
@@ -161,21 +163,26 @@ function getMainKeyboard() {
   return {
     inline_keyboard: [
       [
+        { text: "🔍 Tìm nguồn NCC", callback_data: "cmd:prompt_search" },
+        { text: "➕ Thêm SP / Kênh", callback_data: "cmd:prompt_add" },
+      ],
+      [
+        { text: "📋 Đơn lỗi / Chờ", callback_data: "cmd:orders_attention" },
         { text: "📦 Kho & Tồn kho", callback_data: "cmd:stock" },
+      ],
+      [
         { text: "💰 Doanh thu hôm nay", callback_data: "cmd:revenue_today" },
-      ],
-      [
         { text: "📊 Doanh thu 7 ngày", callback_data: "cmd:revenue_week" },
+      ],
+      [
         { text: "⚡ Sync Nhà cung cấp", callback_data: "cmd:sync" },
-      ],
-      [
         { text: "🏷️ Bảng giá (Lẻ/CTV)", callback_data: "cmd:prices" },
-        { text: "🔘 Bật/Tắt sản phẩm", callback_data: "cmd:toggles" },
       ],
       [
-        { text: "💳 Nạp tiền NCC (VietQR)", callback_data: "cmd:topup_menu" },
-        { text: "🏢 Số dư NCC", callback_data: "cmd:supplier_balances" },
+        { text: "🔘 Bật/Tắt sản phẩm", callback_data: "cmd:toggles" },
+        { text: "💳 Nạp tiền NCC", callback_data: "cmd:topup_menu" },
       ],
+      [{ text: "🏢 Số dư NCC", callback_data: "cmd:supplier_balances" }],
     ],
   };
 }
@@ -904,20 +911,161 @@ async function checkBalanceFluctuations() {
 }
 
 // -----------------------------------------------------------------------------
-// GEMINI FLASH AI WITH FUNCTION CALLING
+// MULTI-SUPPLIER HUB API BRIDGE & CHAT STATE
+// -----------------------------------------------------------------------------
+
+const chatHistoryMap = new Map();
+const pendingPromptMap = new Map();
+
+function pushChatHistory(chatId, role, text) {
+  const key = String(chatId);
+  const entry = chatHistoryMap.get(key) || { updatedAt: 0, turns: [] };
+  if (Date.now() - entry.updatedAt > 30 * 60 * 1000) {
+    entry.turns = [];
+  }
+  entry.updatedAt = Date.now();
+  entry.turns.push({ role, text: String(text || "").slice(0, 600) });
+  if (entry.turns.length > 6) {
+    entry.turns = entry.turns.slice(-6);
+  }
+  chatHistoryMap.set(key, entry);
+}
+
+async function callAssistantHubApi(action, payload = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (CRON_SECRET) headers["x-internal-secret"] = CRON_SECRET;
+
+  const res = await fetch(`${APP_INTERNAL_URL}/api/admin/assistant`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ action, payload }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || data.success === false) {
+    throw new Error(data?.error || data?.text || `Assistant Hub HTTP ${res.status}`);
+  }
+  return data;
+}
+
+// -----------------------------------------------------------------------------
+// GEMINI FLASH AI WITH MULTI-SUPPLIER FUNCTION CALLING
 // -----------------------------------------------------------------------------
 
 const TOOLS_DECLARATION = [
   {
     function_declarations: [
       {
+        name: "search_supplier_catalog",
+        description:
+          "Tìm kiếm hoặc so sánh sản phẩm/kênh trên TẤT CẢ nhà cung cấp đang bật (HACKTIM, HACKLIKE17, DKEY_API, SHOPHXN_API, KHOMMO_API, XOAINON_API, LOCKET_VN, CAIDAT_LOCKET, GENZSHOP, CHODAUMOI_API) hoặc lọc theo 1 NCC.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            query: {
+              type: "STRING",
+              description: "Từ khóa hoặc mã ID sản phẩm (vd: 'follow tiktok', '6943', 'capcut 30 ngay', 'gemini')",
+            },
+            supplier_query: {
+              type: "STRING",
+              description: "Tên hoặc mã NCC cần lọc (tùy chọn, bỏ trống để tìm mọi NCC cùng lúc)",
+            },
+            limit: { type: "NUMBER", description: "Số kết quả tối đa (mặc định 8)" },
+            only_in_stock: { type: "BOOLEAN", description: "true nếu chỉ lấy món còn hàng" },
+          },
+        },
+      },
+      {
+        name: "preview_add_product",
+        description:
+          "Tạo bản xem trước (Preview) thêm sản phẩm/kênh mới từ bất kỳ NCC nào (hoặc supplier_query='MANUAL' để tự tạo kho riêng), tự làm sạch White-Label và tính giá chuẩn CTV-safe. Hỗ trợ auto_publish=true nếu chủ shop bảo thêm thẳng không cần hỏi.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            supplier_query: {
+              type: "STRING",
+              description: "Tên/mã NCC (vd: HACKTIM, HACKLIKE17, DKEY_API, KHOMMO_API, XOAINON_API, LOCKET_VN, CAIDAT_LOCKET, GENZSHOP, hoặc MANUAL)",
+            },
+            supplier_product_code: {
+              type: "STRING",
+              description: "Mã/ID dịch vụ hoặc sản phẩm ở nguồn (vd: '6943', '213', '35', 'year', 'local_35')",
+            },
+            custom_price: { type: "NUMBER", description: "Giá bán lẻ VND (tùy chọn, bỏ trống bot tự tính)" },
+            custom_title: { type: "STRING", description: "Tên white-label mong muốn (tùy chọn)" },
+            min_quantity: { type: "NUMBER", description: "Số lượng tối thiểu (tùy chọn)" },
+            max_quantity: { type: "NUMBER", description: "Số lượng tối đa (tùy chọn)" },
+            cost_vnd: { type: "NUMBER", description: "Giá vốn VND (dùng khi supplier_query='MANUAL')" },
+            auto_publish: { type: "BOOLEAN", description: "true chỉ khi chủ shop nói đăng ngay không cần preview" },
+          },
+          required: ["supplier_query"],
+        },
+      },
+      {
+        name: "edit_product_draft",
+        description: "Sửa giá, tên, min hoặc max của một bản nháp đang preview",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            draft_id: { type: "STRING", description: "Mã bản nháp (vd A1B2C3D4)" },
+            price: { type: "NUMBER", description: "Giá bán mới VND" },
+            title: { type: "STRING", description: "Tên mới" },
+            min_quantity: { type: "NUMBER", description: "Min mới" },
+            max_quantity: { type: "NUMBER", description: "Max mới" },
+          },
+          required: ["draft_id"],
+        },
+      },
+      {
+        name: "publish_product_draft",
+        description: "Đăng bản nháp đang preview lên web chính thức",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            draft_id: { type: "STRING", description: "Mã bản nháp" },
+          },
+          required: ["draft_id"],
+        },
+      },
+      {
+        name: "bind_product_supplier",
+        description: "Đấu nối hoặc đổi nhà cung cấp + mã dịch vụ nguồn cho sản phẩm đã tồn tại trên web",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            product_query: { type: "STRING", description: "Tên hoặc slug sản phẩm trên web" },
+            supplier_query: { type: "STRING", description: "Mã/tên NCC mới" },
+            supplier_product_code: { type: "STRING", description: "Mã sản phẩm bên NCC mới" },
+            new_price: { type: "NUMBER", description: "Giá bán lẻ mới VND (tùy chọn)" },
+          },
+          required: ["product_query", "supplier_query", "supplier_product_code"],
+        },
+      },
+      {
+        name: "update_product_info",
+        description: "Cập nhật thông tin sản phẩm trên web: giá bán, giá gốc, giá CTV, tên, mô tả, min/max, trạng thái ẩn/hiện",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            product_query: { type: "STRING", description: "Tên hoặc slug sản phẩm" },
+            price: { type: "NUMBER", description: "Giá bán lẻ mới VND" },
+            original_price: { type: "NUMBER", description: "Giá gốc gạch ngang VND" },
+            reseller_price: { type: "NUMBER", description: "Giá CTV mới VND" },
+            title: { type: "STRING", description: "Tên mới" },
+            min_quantity: { type: "NUMBER", description: "Min mới" },
+            max_quantity: { type: "NUMBER", description: "Max mới" },
+            is_active: { type: "BOOLEAN", description: "true mở bán, false ẩn" },
+          },
+          required: ["product_query"],
+        },
+      },
+      {
         name: "update_product_price",
-        description: "Cập nhật giá bán lẻ hoặc giá CTV của sản phẩm trên web",
+        description: "Cập nhật nhanh giá bán lẻ hoặc giá CTV của sản phẩm trên web",
         parameters: {
           type: "OBJECT",
           properties: {
             product_name: { type: "STRING", description: "Tên hoặc slug sản phẩm" },
-            new_price: { type: "NUMBER", description: "Giá bán lẻ mới bằng VND (ví dụ: 35000, 150000)" },
+            new_price: { type: "NUMBER", description: "Giá bán lẻ mới bằng VND" },
             new_reseller_price: { type: "NUMBER", description: "Giá CTV mới bằng VND (tùy chọn)" },
           },
           required: ["product_name", "new_price"],
@@ -933,6 +1081,28 @@ const TOOLS_DECLARATION = [
             is_active: { type: "BOOLEAN", description: "true để mở bán, false để tạm ẩn" },
           },
           required: ["product_name", "is_active"],
+        },
+      },
+      {
+        name: "add_stock_keys",
+        description: "Nạp danh sách key, tài khoản hoặc link vào kho local của sản phẩm",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            product_query: { type: "STRING", description: "Tên hoặc slug sản phẩm" },
+            keys_text: { type: "STRING", description: "Danh sách mỗi dòng 1 key/tài khoản" },
+          },
+          required: ["product_query", "keys_text"],
+        },
+      },
+      {
+        name: "list_products",
+        description: "Liệt kê sản phẩm trên web kèm giá bán, nguồn nhập, CTV và kho",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            search: { type: "STRING", description: "Từ khóa lọc sản phẩm (tùy chọn)" },
+          },
         },
       },
       {
@@ -956,12 +1126,48 @@ const TOOLS_DECLARATION = [
         parameters: { type: "OBJECT", properties: {} },
       },
       {
+        name: "list_orders",
+        description: "Liệt kê danh sách đơn hàng theo trạng thái (lỗi, đang đợi thủ công, đang xử lý, đã thanh toán)",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            filter: {
+              type: "STRING",
+              enum: ["attention", "error", "pending_manual", "paid", "all"],
+              description: "attention: đơn lỗi/chờ; error: đơn lỗi; pending_manual: đơn đang đợi; paid: đơn đã trả tiền",
+            },
+          },
+        },
+      },
+      {
         name: "lookup_order",
         description: "Tra cứu thông tin đơn hàng theo mã đơn ORD...",
         parameters: {
           type: "OBJECT",
           properties: { order_code: { type: "STRING", description: "Mã đơn hàng" } },
           required: ["order_code"],
+        },
+      },
+      {
+        name: "retry_order",
+        description: "Thử đẩy lại cấp phát tự động cho đơn hàng bị lỗi hoặc treo",
+        parameters: {
+          type: "OBJECT",
+          properties: { order_code: { type: "STRING", description: "Mã đơn ORD..." } },
+          required: ["order_code"],
+        },
+      },
+      {
+        name: "manual_fulfill_order",
+        description: "Giao tay key/tài khoản/link cho đơn hàng đang chờ xử lý",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            order_code: { type: "STRING", description: "Mã đơn ORD..." },
+            secrets: { type: "STRING", description: "Nội dung bàn giao cho khách (mỗi dòng 1 mục)" },
+            note: { type: "STRING", description: "Ghi chú thêm (tùy chọn)" },
+          },
+          required: ["order_code", "secrets"],
         },
       },
       {
@@ -976,7 +1182,7 @@ const TOOLS_DECLARATION = [
       },
       {
         name: "trigger_supplier_sync",
-        description: "Đồng bộ tồn kho và giá từ các bot Telegram nhà cung cấp",
+        description: "Chạy đồng bộ tồn kho và giá thực tế từ tất cả nhà cung cấp ngay lập tức",
         parameters: { type: "OBJECT", properties: {} },
       },
       {
@@ -984,38 +1190,49 @@ const TOOLS_DECLARATION = [
         description: "Xem danh sách và số dư ví tại tất cả các nhà cung cấp hoặc bot nguồn",
         parameters: { type: "OBJECT", properties: {} },
       },
+      {
+        name: "list_suppliers",
+        description: "Xem danh sách nhanh mã NCC, loại kết nối và số sản phẩm liên kết",
+        parameters: { type: "OBJECT", properties: {} },
+      },
     ],
   },
 ];
 
 const SYSTEM_PROMPT = `
-Bạn là Trợ lý Quản trị Cửa hàng Thông minh (Store Assistant) của KhoDee MMO Hub (daitruongstore.fly.dev).
+Bạn là Trợ lý Quản trị Cửa hàng Đa năng (AI Store Manager) của KhoDee MMO Hub (daitruongstore.fly.dev).
 Bạn đang trao đổi trực tiếp với Chủ Shop qua Telegram.
-Hãy phân tích yêu cầu của Chủ shop và gọi đúng Function Call phù hợp:
-- Sửa giá, đổi giá: update_product_price
-- Bật/tắt sản phẩm: toggle_product_status
-- Xem doanh thu, đơn hàng: get_revenue_report
-- Xem tồn kho: handle_stock_summary
-- Tra cứu đơn hàng ORD...: lookup_order
-- Chuyển đơn sang trạng thái đang đợi / chờ xử lý / không phải lỗi hoàn tiền: set_order_pending_manual
-- Đồng bộ nguồn: trigger_supplier_sync
-- Xem số dư nhà cung cấp, ví bot nguồn: get_supplier_balances
-Nếu là câu hỏi thông thường, hãy trả lời ngắn gọn, lịch sự, dùng emoji thân thiện.
+Bạn có thể thao tác đa nhà cung cấp (HACKTIM, HACKLIKE17, DKEY_API, SHOPHXN_API, KHOMMO_API, XOAINON_API, LOCKET_VN, CAIDAT_LOCKET, GENZSHOP, CHODAUMOI_API và kho MANUAL):
+- Tìm/so sánh hàng đa nguồn: search_supplier_catalog
+- Thêm kênh/sản phẩm mới (mặc định preview kèm nút bấm): preview_add_product
+- Sửa/đăng bản nháp preview: edit_product_draft, publish_product_draft
+- Đổi/đấu nối nguồn cho SP có sẵn: bind_product_supplier
+- Sửa thông tin/giá/min/max/ẩn/hiện SP: update_product_info, update_product_price, toggle_product_status
+- Nạp key vào kho local: add_stock_keys
+- Liệt kê SP trên web: list_products
+- Doanh thu, tồn kho: get_revenue_report, handle_stock_summary
+- Quản lý đơn hàng toàn diện: list_orders, lookup_order, retry_order, set_order_pending_manual, manual_fulfill_order
+- Đồng bộ & ví NCC: trigger_supplier_sync, get_supplier_balances, list_suppliers
+Nếu chủ shop dán dòng dịch vụ hoặc chỉ nói "thêm kênh X bên Y", ưu tiên gọi search_supplier_catalog hoặc preview_add_product ngay, trả lời ngắn gọn bằng tiếng Việt.
 `;
 
-async function callGeminiAI(userText) {
+async function callGeminiAI(userText, chatId) {
   if (!GEMINI_API_KEY) {
     return "Dạ tôi đã nhận được tin nhắn. (Cần cấu hình GEMINI_API_KEY để bật tính năng hiểu tiếng Việt tự nhiên).";
   }
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
+  const history = (chatHistoryMap.get(String(chatId))?.turns || []).map((t) => ({
+    role: t.role,
+    parts: [{ text: t.text }],
+  }));
 
   try {
     const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: userText }] }],
+        contents: [...history, { role: "user", parts: [{ text: userText }] }],
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         tools: TOOLS_DECLARATION,
       }),
@@ -1053,13 +1270,14 @@ async function callGeminiAI(userText) {
       }
       if (fnName === "lookup_order") {
         const result = await handleViewOrder(args.order_code);
-        return result.text || result.message;
+        return result;
       }
       if (fnName === "set_order_pending_manual") {
         return await handleSetOrderPendingManual(args.order_code);
       }
       if (fnName === "trigger_supplier_sync") {
-        return "⏳ Đã gửi yêu cầu đồng bộ nhà cung cấp. Bấm nút 'Sync' trên menu để kiểm tra tiến độ!";
+        const result = await callAssistantHubApi("sync_suppliers", {});
+        return result.text;
       }
       if (fnName === "get_supplier_balances") {
         const textBalances = await handleSupplierBalances();
@@ -1075,10 +1293,42 @@ async function callGeminiAI(userText) {
           },
         };
       }
+
+      const hubActionMap = {
+        search_supplier_catalog: "search_supplier_catalog",
+        preview_add_product: "preview_add_product",
+        edit_product_draft: "edit_draft",
+        publish_product_draft: "publish_draft",
+        bind_product_supplier: "bind_product_supplier",
+        update_product_info: "update_product",
+        add_stock_keys: "add_stock_keys",
+        list_products: "list_products",
+        list_orders: "list_orders",
+        retry_order: "retry_order",
+        manual_fulfill_order: "manual_fulfill_order",
+        list_suppliers: "list_suppliers",
+      };
+      const mappedAction = hubActionMap[fnName];
+      if (mappedAction) {
+        try {
+          const hubRes = await callAssistantHubApi(mappedAction, args);
+          pushChatHistory(chatId, "user", userText);
+          pushChatHistory(chatId, "model", hubRes.text || "Đã xử lý");
+          return {
+            text: hubRes.text,
+            keyboard: hubRes.keyboard || getMainKeyboard(),
+          };
+        } catch (err) {
+          return `⚠️ ${err.message}`;
+        }
+      }
     }
 
     const textPart = parts.find((p) => p.text);
-    return textPart?.text || "Dạ tôi đã nhận được lệnh từ bạn.";
+    const finalReply = textPart?.text || "Dạ tôi đã nhận được lệnh từ bạn.";
+    pushChatHistory(chatId, "user", userText);
+    pushChatHistory(chatId, "model", finalReply);
+    return finalReply;
   } catch (err) {
     console.error("[AssistantDaemon] Gemini error:", err);
     return `Dạ tôi đã nhận tin nhắn: "${userText}". Bạn có thể gõ /menu để mở bảng điều khiển nhé!`;
@@ -1090,16 +1340,23 @@ async function callGeminiAI(userText) {
 // -----------------------------------------------------------------------------
 
 function parsePriceNumber(raw) {
-  let clean = raw.toLowerCase().trim();
+  let clean = String(raw || "").toLowerCase().trim();
   let mult = 1;
-  if (clean.endsWith("k") || clean.endsWith("tr")) {
-    if (clean.endsWith("k")) mult = 1000;
-    if (clean.endsWith("tr")) mult = 1000000;
-    clean = clean.replace(/[ktr]/g, "");
+  if (clean.includes("tr")) {
+    mult = 1000000;
+    clean = clean.replace(/tr.*$/i, "");
+    const val = parseFloat(clean.replace(/,/g, "."));
+    return Number.isFinite(val) ? Math.round(val * mult) : 0;
+  }
+  if (clean.endsWith("k") || /\dk\b/.test(clean)) {
+    mult = 1000;
+    clean = clean.replace(/k.*$/i, "");
+    const val = parseFloat(clean.replace(/,/g, "."));
+    return Number.isFinite(val) ? Math.round(val * mult) : 0;
   }
   clean = clean.replace(/[^0-9]/g, "");
   const num = parseInt(clean, 10);
-  return isNaN(num) ? 0 : num * mult;
+  return isNaN(num) ? 0 : num;
 }
 
 async function tryFastRegex(text) {
@@ -1107,6 +1364,39 @@ async function tryFastRegex(text) {
   // Set deposit config command: /set_deposit
   if (t.startsWith("/set_deposit")) {
     return await handleSetDeposit(t);
+  }
+
+  if (t === "/help" || /^hướng\s*dẫn$/i.test(t)) {
+    return (
+      `🤖 <b>TRỢ LÝ QUẢN TRỊ ĐA NĂNG (@Quanlykhodeebot)</b>\n\n` +
+      `<b>1. Tìm nguồn &amp; Thêm SP đa NCC:</b>\n` +
+      `• <i>"tìm follow tiktok rẻ nhất"</i> / <i>"tìm capcut bên dkey"</i>\n` +
+      `• <i>"thêm kênh 6943 hacktim giá 45đ"</i>\n` +
+      `• <i>"thêm mã 35 xoainon"</i> / <i>"tự tạo gói ABC giá 99k"</i>\n` +
+      `• Hoặc dán thẳng 1 dòng dịch vụ từ bảng giá SMM (vd: <code>6943 | TikTok Followers | ...</code>)\n\n` +
+      `<b>2. Sửa giá, nguồn &amp; nạp kho:</b>\n` +
+      `• <i>"đổi giá capcut 7 ngày 19k"</i> / <i>"tắt meitu"</i> / <i>"mở canva"</i>\n` +
+      `• <i>"đổi nguồn capcut 30 ngày sang xoainon mã 35"</i>\n` +
+      `• <i>"nạp key cho windows pro: KEY1..."</i>\n\n` +
+      `<b>3. Đơn hàng &amp; NCC:</b>\n` +
+      `• <i>"đơn lỗi"</i> / <i>"ORD123456"</i> / <i>"retry đơn ORD..."</i>\n` +
+      `• <i>"chuyển đơn ORD... sang đang đợi"</i>\n` +
+      `• <i>"số dư"</i> / <i>"nạp xoainon 100k"</i> / <i>"doanh thu"</i> / <i>"kho"</i>`
+    );
+  }
+
+  // Quick orders list: "đơn lỗi", "đơn chờ", "đơn cần xử lý"
+  if (/^(?:đơn\s*(?:lỗi|chờ|treo|cần\s*xử\s*l[ýy]|đợi)|orders)$/i.test(t)) {
+    return await callAssistantHubApi("list_orders", { filter: "attention" });
+  }
+
+  // Raw SMM panel row paste: "6943 | TikTok Followers | ..."
+  const smmPasteMatch = t.match(/^(\d{2,7})\s*\|\s*([^\n]+)/);
+  if (smmPasteMatch) {
+    return await callAssistantHubApi("search_supplier_catalog", {
+      query: smmPasteMatch[1],
+      limit: 6,
+    });
   }
 
   // Supplier balances
@@ -1202,12 +1492,11 @@ async function tryFastRegex(text) {
     return await handleSetOrderPendingManual(t);
   }
 
-  // 5. Order check: "ORD..." or "Đơn ORD..."
-  const orderRegex = /(?:đơn\s*)?(ORD[A-Z0-9]{5,})/i;
+  // 5. Order check: standalone "ORD..." or "Đơn ORD..."
+  const orderRegex = /^(?:đơn\s*)?(ORD[A-Z0-9]{5,})$/i;
   const orderMatch = t.match(orderRegex);
   if (orderMatch) {
-    const res = await handleViewOrder(orderMatch[1]);
-    return res.text || res.message;
+    return await handleViewOrder(orderMatch[1]);
   }
 
   return null;
@@ -1251,25 +1540,78 @@ async function pollUpdates() {
             }
 
             if (text === "/start" || text === "/menu" || text.toLowerCase() === "menu") {
+              pendingPromptMap.delete(String(msg.chat.id));
               const welcome =
-                `👋 <b>Chào Chủ Shop! Tôi là Trợ lý Quản lý KhoDee 24/7.</b>\n\n` +
-                `Tôi đang theo dõi cửa hàng <b>daitruongstore.fly.dev</b> theo thời gian thực.\n\n` +
-                `Bạn có thể bấm các nút điều khiển nhanh bên dưới hoặc nhắn tin tiếng Việt tự nhiên bất cứ lúc nào!`;
+                `👋 <b>Chào Chủ Shop! Tôi là Trợ lý Quản trị Đa năng KhoDee 24/7.</b>\n\n` +
+                `Hỗ trợ toàn bộ NCC (<b>HACKTIM, HACKLIKE17, DKEY, KHOMMO, XOAINON, LOCKET, GENZSHOP</b> &amp; kho tự tạo):\n` +
+                `• Tìm &amp; so sánh giá nguồn nhập\n` +
+                `• Thêm kênh/SP mới (Preview + Nút bấm xác nhận)\n` +
+                `• Sửa giá/tên/nguồn/min-max, nạp kho key\n` +
+                `• Xem đơn lỗi, Retry &amp; Giao tay đơn hàng\n\n` +
+                `<i>Gõ /help để xem mẫu lệnh nhanh hoặc nhắn tiếng Việt tự nhiên!</i>`;
               await sendMessage(msg.chat.id, welcome, getMainKeyboard());
               continue;
             }
 
+            // Check interactive multi-step pending prompt first (e.g. editing draft price/title)
+            const chatKey = String(msg.chat.id);
+            const pendingState = pendingPromptMap.get(chatKey);
+            if (pendingState && Date.now() - pendingState.createdAt < 10 * 60 * 1000 && !text.startsWith("/")) {
+              pendingPromptMap.delete(chatKey);
+              try {
+                if (pendingState.type === "draft_price") {
+                  const newPrice = parsePriceNumber(text);
+                  if (newPrice <= 0) {
+                    await sendMessage(msg.chat.id, "⚠️ Giá mới không hợp lệ. Vui lòng bấm lại nút <b>💰 Đổi giá</b> và nhập số (vd: <code>45</code> hoặc <code>49k</code>).");
+                    continue;
+                  }
+                  const updated = await callAssistantHubApi("edit_draft", {
+                    draft_id: pendingState.draftId,
+                    price: newPrice,
+                  });
+                  await sendMessage(msg.chat.id, updated.text, updated.keyboard);
+                  continue;
+                }
+                if (pendingState.type === "draft_title") {
+                  const updated = await callAssistantHubApi("edit_draft", {
+                    draft_id: pendingState.draftId,
+                    title: text,
+                  });
+                  await sendMessage(msg.chat.id, updated.text, updated.keyboard);
+                  continue;
+                }
+                if (pendingState.type === "search_catalog") {
+                  const sRes = await callAssistantHubApi("search_supplier_catalog", {
+                    query: text,
+                    limit: 10,
+                  });
+                  await sendMessage(msg.chat.id, sRes.text, sRes.keyboard || getMainKeyboard());
+                  continue;
+                }
+              } catch (promptErr) {
+                await sendMessage(msg.chat.id, `❌ ${promptErr.message}`, getMainKeyboard());
+                continue;
+              }
+            } else {
+              pendingPromptMap.delete(chatKey);
+            }
+
             // Check fast regex first for zero latency
-            const fastReply = await tryFastRegex(text);
-            if (fastReply) {
-              const replyText = typeof fastReply === "object" ? fastReply.text : fastReply;
-              const replyKb = typeof fastReply === "object" && fastReply.keyboard ? fastReply.keyboard : getMainKeyboard();
-              await sendMessage(msg.chat.id, replyText, replyKb);
+            try {
+              const fastReply = await tryFastRegex(text);
+              if (fastReply) {
+                const replyText = typeof fastReply === "object" ? fastReply.text : fastReply;
+                const replyKb = typeof fastReply === "object" && fastReply.keyboard ? fastReply.keyboard : getMainKeyboard();
+                await sendMessage(msg.chat.id, replyText, replyKb);
+                continue;
+              }
+            } catch (fastErr) {
+              await sendMessage(msg.chat.id, `⚠️ ${fastErr.message}`, getMainKeyboard());
               continue;
             }
 
-            // Fallback to Gemini Flash Function Calling AI
-            const aiReply = await callGeminiAI(text);
+            // Fallback to Gemini Flash Multi-Tool Function Calling AI
+            const aiReply = await callGeminiAI(text, msg.chat.id);
             const aiText = typeof aiReply === "object" ? aiReply.text : aiReply;
             const aiKb = typeof aiReply === "object" && aiReply.keyboard ? aiReply.keyboard : getMainKeyboard();
             await sendMessage(msg.chat.id, aiText, aiKb);
@@ -1289,12 +1631,118 @@ async function pollUpdates() {
             await answerCallbackQuery(cb.id);
 
             if (dataStr === "cmd:main_menu") {
+              pendingPromptMap.delete(String(cb.message.chat.id));
               await editMessageText(
                 cb.message.chat.id,
                 cb.message.message_id,
-                "👋 <b>BẢNG ĐIỀU KHIỂN CỬA HÀNG KHODEE:</b>",
+                "👋 <b>BẢNG ĐIỀU KHIỂN ĐA NĂNG KHODEE:</b>",
                 getMainKeyboard()
               );
+              continue;
+            }
+
+            if (dataStr === "cmd:prompt_search") {
+              pendingPromptMap.set(String(cb.message.chat.id), {
+                type: "search_catalog",
+                createdAt: Date.now(),
+              });
+              await sendMessage(
+                cb.message.chat.id,
+                "🔍 <b>TÌM HÀNG ĐA NHÀ CUNG CẤP</b>\n\nNhập từ khóa hoặc mã dịch vụ cần tìm (vd: <code>follow tiktok</code>, <code>capcut 30</code>, <code>6943</code>, <code>gemini</code>):",
+                { inline_keyboard: [[{ text: "❌ Đóng", callback_data: "cmd:main_menu" }]] }
+              );
+              continue;
+            }
+
+            if (dataStr === "cmd:prompt_add") {
+              await sendMessage(
+                cb.message.chat.id,
+                `➕ <b>THÊM SẢN PHẨM / KÊNH MỚI ĐA NCC</b>\n\n` +
+                  `Bạn nhắn theo 1 trong các cách sau:\n` +
+                  `• <code>thêm kênh 6943 hacktim giá 45đ</code>\n` +
+                  `• <code>thêm kênh 213 hacklike17</code>\n` +
+                  `• <code>thêm sản phẩm 35 bên xoainon</code>\n` +
+                  `• Dán nguyên dòng dịch vụ (vd: <code>6943 | TikTok Followers | ...</code>)\n` +
+                  `• Tự tạo kho riêng: <code>tự tạo sản phẩm Tài khoản VIP giá 99k vốn 40k</code>\n\n` +
+                  `<i>Bot sẽ hiện Preview + Tính biên lãi/CTV trước khi bạn bấm xác nhận!</i>`,
+                getMainKeyboard()
+              );
+              continue;
+            }
+
+            if (dataStr === "cmd:orders_attention") {
+              try {
+                const ordRes = await callAssistantHubApi("list_orders", { filter: "attention" });
+                await sendMessage(cb.message.chat.id, ordRes.text, ordRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("quick_add:")) {
+              const parts = dataStr.split(":");
+              const supCode = parts[1];
+              const prodCode = parts.slice(2).join(":");
+              try {
+                const prevRes = await callAssistantHubApi("preview_add_product", {
+                  supplier_query: supCode,
+                  supplier_product_code: prodCode,
+                });
+                await sendMessage(cb.message.chat.id, prevRes.text, prevRes.keyboard);
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `❌ Không tạo được preview: ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("draft_publish:")) {
+              const draftId = dataStr.replace("draft_publish:", "");
+              try {
+                const pubRes = await callAssistantHubApi("publish_draft", { draft_id: draftId });
+                await sendMessage(cb.message.chat.id, pubRes.text, pubRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `❌ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("draft_edit_price:")) {
+              const draftId = dataStr.replace("draft_edit_price:", "");
+              pendingPromptMap.set(String(cb.message.chat.id), {
+                type: "draft_price",
+                draftId,
+                createdAt: Date.now(),
+              });
+              await sendMessage(
+                cb.message.chat.id,
+                `💰 Nhập <b>giá bán mới (VND)</b> cho bản nháp #<code>${escapeHtml(draftId)}</code> (vd: <code>45</code>, <code>49k</code>, <code>129000</code>):`
+              );
+              continue;
+            }
+
+            if (dataStr.startsWith("draft_edit_title:")) {
+              const draftId = dataStr.replace("draft_edit_title:", "");
+              pendingPromptMap.set(String(cb.message.chat.id), {
+                type: "draft_title",
+                draftId,
+                createdAt: Date.now(),
+              });
+              await sendMessage(
+                cb.message.chat.id,
+                `✏️ Nhập <b>tên hiển thị mới (White-label)</b> cho bản nháp #<code>${escapeHtml(draftId)}</code>:`
+              );
+              continue;
+            }
+
+            if (dataStr.startsWith("draft_cancel:")) {
+              const draftId = dataStr.replace("draft_cancel:", "");
+              try {
+                const cRes = await callAssistantHubApi("cancel_draft", { draft_id: draftId });
+                await sendMessage(cb.message.chat.id, cRes.text, cRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${err.message}`, getMainKeyboard());
+              }
               continue;
             }
 
@@ -1463,13 +1911,13 @@ async function pollUpdates() {
             }
 
             if (dataStr === "cmd:sync") {
-              await sendMessage(cb.message.chat.id, "⏳ Đang kết nối các bot Telegram để đồng bộ kho...");
+              await sendMessage(cb.message.chat.id, "⏳ Đang kết nối các nhà cung cấp để đồng bộ kho...");
               try {
                 const APP_PORT = process.env.PORT || "3000";
                 const syncUrl = `http://127.0.0.1:${APP_PORT}/api/cron/sync-suppliers`;
                 const sres = await fetch(syncUrl, {
                   method: "POST",
-                  headers: { "x-cron-secret": "internal_sync_secret_token" },
+                  headers: { "x-cron-secret": CRON_SECRET || "internal_sync_secret_token" },
                 });
                 const sdata = await sres.json();
                 await sendMessage(
