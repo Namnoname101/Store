@@ -360,6 +360,43 @@ describe("Dynamic Pricing & Auto Stock Sync Engine", () => {
       ).rejects.toThrow(/mapping not found/i);
     });
 
+    it("should keep fixed retail price when customConfig.priceLock is true while still syncing live stock", async () => {
+      await prisma.product.update({
+        where: { id: productId1 },
+        data: { price: 299000 },
+      });
+      await prisma.supplierProductMapping.update({
+        where: { id: mappingId1 },
+        data: {
+          customConfig: JSON.stringify({ priceLock: true }),
+          isAutoSync: true,
+        },
+      });
+
+      mockAdapter.setProduct("NETFLIX_MOCK_01", {
+        name: "Netflix Locked Price Live",
+        price: 148000,
+        inStock: 0,
+      });
+
+      const result = await syncProductFromSupplier(mappingId1);
+      expect(result.newSupplierPrice).toBe(148000);
+      expect(result.newRetailPrice).toBe(299000);
+      expect(result.inStock).toBe(0);
+      expect(result.isPaused).toBe(true);
+
+      const dbProduct = await prisma.product.findUnique({
+        where: { id: productId1 },
+      });
+      expect(dbProduct?.price).toBe(299000);
+
+      // Restore customConfig so subsequent tests run with standard pricing
+      await prisma.supplierProductMapping.update({
+        where: { id: mappingId1 },
+        data: { customConfig: null },
+      });
+    });
+
     describe("syncAllActiveSuppliers", () => {
       it(
         "should sync only active mappings from active suppliers and report bulk results",

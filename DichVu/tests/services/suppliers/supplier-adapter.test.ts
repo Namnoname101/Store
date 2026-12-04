@@ -722,6 +722,24 @@ describe("Supplier Adapter Engine", () => {
       expect(infoCapcut30.price).toBe(32900);
       expect(infoCapcut30.inStock).toBe(11);
     });
+
+    it("fetchProductInfo never reports fake positive static stock for DKey/DShop Telegram bots", async () => {
+      const adapter = getSupplierAdapter(SupplierType.TELEGRAM_BOT);
+
+      const dkeyInfo = await adapter.fetchProductInfo(
+        { baseUrl: "@dkey_shop_bot", apiKey: "test" },
+        "6af3cae3f438034400606787"
+      );
+      expect(dkeyInfo.supplierProductCode).toBe("6af3cae3f438034400606787");
+      expect(dkeyInfo.inStock).toBe(0);
+
+      const dshopInfo = await adapter.fetchProductInfo(
+        { baseUrl: "@mmo_dshop_bot", apiKey: "test" },
+        "prod:4:2"
+      );
+      expect(dshopInfo.supplierProductCode).toBe("prod:4:2");
+      expect(dshopInfo.inStock).toBe(0);
+    });
   });
 
   describe("CaidatLocketAdapter", () => {

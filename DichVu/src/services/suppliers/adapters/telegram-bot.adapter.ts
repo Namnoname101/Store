@@ -1168,11 +1168,12 @@ export class TelegramBotAdapter implements ISupplierAdapter {
     if (botUsername.includes("dkey")) {
       const known = DKEY_KNOWN_PRODUCTS[supplierProductCode];
       if (known) {
+        // Static Telegram bot snapshots cannot verify real-time inventory; never report stale positive stock.
         return {
           supplierProductCode,
           name: known.name,
           price: known.price,
-          inStock: known.inStock,
+          inStock: 0,
         };
       }
     }
@@ -1180,11 +1181,12 @@ export class TelegramBotAdapter implements ISupplierAdapter {
     if (botUsername.includes("dshop") || botUsername.includes("mmo_dshop")) {
       const known = DSHOP_KNOWN_PRODUCTS[supplierProductCode];
       if (known) {
+        // Static Telegram bot snapshots cannot verify real-time inventory; never report stale positive stock.
         return {
           supplierProductCode,
           name: known.name,
           price: known.price,
-          inStock: known.inStock,
+          inStock: 0,
         };
       }
     }

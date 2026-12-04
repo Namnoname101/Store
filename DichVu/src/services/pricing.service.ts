@@ -109,53 +109,55 @@ export async function syncProductFromSupplier(
   let totalStock = Math.max(0, info.inStock);
   let effectiveSupplierPrice = info.price > 0 ? info.price : mapping.supplierPrice;
 
-  // Aggregate live stock from alternative HTTP API suppliers (and Telegram fallbacks when primary is 0)
+  let parsedCustomConfig: Record<string, any> | null = null;
   if (mapping.customConfig) {
     try {
-      const parsed = JSON.parse(mapping.customConfig);
-      if (Array.isArray(parsed.alternativeSuppliers)) {
-        const seenAltKeys = new Set<string>([
-          `${mapping.supplierId}:${mapping.supplierProductCode}`,
-        ]);
-        for (const alt of parsed.alternativeSuppliers) {
-          const altSupplier = await prisma.supplier.findFirst({
-            where: {
-              OR: [{ code: alt.supplierCode }, { id: alt.supplierId }],
-              isActive: true,
-            },
-          });
-          if (!altSupplier) continue;
-          const altKey = `${altSupplier.id}:${alt.supplierProductCode}`;
-          if (seenAltKeys.has(altKey)) continue;
-          seenAltKeys.add(altKey);
+      parsedCustomConfig = JSON.parse(mapping.customConfig);
+    } catch {
+      parsedCustomConfig = null;
+    }
+  }
 
-          if (altSupplier.type === "TELEGRAM_BOT" && totalStock > 0) {
-            continue;
-          }
+  // Aggregate live stock from alternative HTTP API suppliers (and Telegram fallbacks when primary is 0)
+  if (Array.isArray(parsedCustomConfig?.alternativeSuppliers)) {
+    const seenAltKeys = new Set<string>([
+      `${mapping.supplierId}:${mapping.supplierProductCode}`,
+    ]);
+    for (const alt of parsedCustomConfig.alternativeSuppliers) {
+      const altSupplier = await prisma.supplier.findFirst({
+        where: {
+          OR: [{ code: alt.supplierCode }, { id: alt.supplierId }],
+          isActive: true,
+        },
+      });
+      if (!altSupplier) continue;
+      const altKey = `${altSupplier.id}:${alt.supplierProductCode}`;
+      if (seenAltKeys.has(altKey)) continue;
+      seenAltKeys.add(altKey);
 
-          try {
-            const altAdapter = getSupplierAdapter(altSupplier.type);
-            const altInfo = await altAdapter.fetchProductInfo(
-              {
-                baseUrl: altSupplier.baseUrl,
-                apiKey: altSupplier.apiKey,
-                apiSecret: altSupplier.apiSecret,
-              },
-              alt.supplierProductCode
-            );
-            if (altInfo.inStock > 0) {
-              totalStock += altInfo.inStock;
-              if (effectiveSupplierPrice <= 0 && altInfo.price > 0) {
-                effectiveSupplierPrice = altInfo.price;
-              }
-            }
-          } catch {
-            // Skip flaky alternative supplier during stock aggregation
+      if (altSupplier.type === "TELEGRAM_BOT" && totalStock > 0) {
+        continue;
+      }
+
+      try {
+        const altAdapter = getSupplierAdapter(altSupplier.type);
+        const altInfo = await altAdapter.fetchProductInfo(
+          {
+            baseUrl: altSupplier.baseUrl,
+            apiKey: altSupplier.apiKey,
+            apiSecret: altSupplier.apiSecret,
+          },
+          alt.supplierProductCode
+        );
+        if (altInfo.inStock > 0) {
+          totalStock += altInfo.inStock;
+          if (effectiveSupplierPrice <= 0 && altInfo.price > 0) {
+            effectiveSupplierPrice = altInfo.price;
           }
         }
+      } catch {
+        // Skip flaky alternative supplier during stock aggregation
       }
-    } catch {
-      // ignore parse errors
     }
   }
 
@@ -163,10 +165,11 @@ export async function syncProductFromSupplier(
   // Never re-activate products marked as discontinued ([NGỪNG BÁN]) or deactivated by admin.
   const isDiscontinued = mapping.product.title.includes("[NGỪNG BÁN]");
   const shouldBeActive = isDiscontinued ? false : mapping.product.isActive;
-  // Price Lock Guard: if isAutoSync is false, preserve the admin's manual fixed price
-  const targetRetailPrice = mapping.isAutoSync
-    ? calculateRetailPrice(effectiveSupplierPrice, mapping.markupType, mapping.markupValue)
-    : mapping.product.price;
+  // Price Lock Guard: preserve admin's fixed retail price when isAutoSync is false OR customConfig.priceLock is true
+  const isPriceLocked = !mapping.isAutoSync || parsedCustomConfig?.priceLock === true;
+  const targetRetailPrice = isPriceLocked
+    ? mapping.product.price
+    : calculateRetailPrice(effectiveSupplierPrice, mapping.markupType, mapping.markupValue);
 
   const [updatedMapping, updatedProduct] = await prisma.$transaction([
     prisma.supplierProductMapping.update({
