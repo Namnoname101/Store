@@ -16,6 +16,7 @@ export interface SupplierOrderResult {
   success: boolean;
   upstreamOrderId?: string;
   deliveredKeys: string[];
+  partialDeliveredQuantity?: number;
   rawResponse?: any;
   error?: string;
 }

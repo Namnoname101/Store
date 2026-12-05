@@ -778,8 +778,21 @@ export default function OrdersManagerClient({
                                     </div>
                                     {order.upstreamOrderId && (
                                       <div className="flex items-center gap-2">
-                                        <span className="text-xs text-slate-400 font-mono">
-                                          Mã đối tác: <strong className="text-indigo-300">{order.upstreamOrderId}</strong>
+                                        <span
+                                          className="text-xs text-slate-400 font-mono"
+                                          title={order.upstreamOrderId}
+                                        >
+                                          Mã đối tác:{" "}
+                                          <strong className="text-indigo-300">
+                                            {(() => {
+                                              const parts = order.upstreamOrderId
+                                                .split(",")
+                                                .map((s) => s.trim())
+                                                .filter(Boolean);
+                                              if (parts.length <= 3) return order.upstreamOrderId;
+                                              return `${parts.slice(0, 3).join(", ")} (+${parts.length - 3} đơn)`;
+                                            })()}
+                                          </strong>
                                         </span>
                                         <Link
                                           href={`/order-success/${order.orderCode}`}

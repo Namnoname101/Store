@@ -17,6 +17,41 @@ import {
 } from "@/services/telegram-assistant/notification-dispatcher";
 import { extractInviteEmailFromNote } from "@/lib/slot-invite";
 
+function mergeUpstreamOrderIds(
+  existing?: string | null,
+  incoming?: string | null
+): string | null {
+  const seen = new Set<string>();
+  const merged: string[] = [];
+  for (const raw of [existing, incoming]) {
+    if (!raw) continue;
+    for (const part of String(raw).split(",")) {
+      const id = part.trim();
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        merged.push(id);
+      }
+    }
+  }
+  return merged.length > 0 ? merged.join(",") : null;
+}
+
+function countFulfilledQuantityForItem(
+  existingItems: Array<{ secretContent: string }>
+): number {
+  let splitPlacedTotal = 0;
+  for (const row of existingItems) {
+    const matches = row.secretContent.matchAll(/\[SPLIT_PLACED_QTY:(\d+)\]/g);
+    for (const m of matches) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n > 0) {
+        splitPlacedTotal += n;
+      }
+    }
+  }
+  return splitPlacedTotal > 0 ? splitPlacedTotal : existingItems.length;
+}
+
 function isMailUpgradeSlotProduct(product?: { slug?: string | null; title?: string | null }): boolean {
   const slug = (product?.slug || "").toLowerCase();
   const title = (product?.title || "").toLowerCase();
@@ -155,12 +190,14 @@ export async function fulfillOrderViaUpstream(
 
   for (const item of dropshipItems) {
     // Check if this item was already delivered in a previous attempt or committed from reservation
-    const alreadyFulfilledCount = await prisma.productItem.count({
+    const existingDeliveredItems = await prisma.productItem.findMany({
       where: {
         orderId: order.id,
         productId: item.productId,
       },
+      select: { secretContent: true },
     });
+    const alreadyFulfilledCount = countFulfilledQuantityForItem(existingDeliveredItems);
 
     let quantityNeeded = item.quantity - alreadyFulfilledCount;
     if (quantityNeeded <= 0) {
@@ -341,10 +378,14 @@ export async function fulfillOrderViaUpstream(
       mapping.supplierPrice
     );
 
-    // Check customConfig for alternative suppliers
+    // Check customConfig for alternative suppliers & split-order config
+    let parsedCustomConfig: Record<string, any> | null = null;
     if (mapping.customConfig) {
       try {
         const parsed = JSON.parse(mapping.customConfig);
+        if (parsed && typeof parsed === "object") {
+          parsedCustomConfig = parsed;
+        }
         if (Array.isArray(parsed.alternativeSuppliers)) {
           for (const alt of parsed.alternativeSuppliers) {
             const altSupplier = await prisma.supplier.findFirst({
@@ -423,6 +464,7 @@ export async function fulfillOrderViaUpstream(
 
     let purchaseResult: any = null;
     let lastError: string | null = null;
+    let hadPartialDelivery = false;
 
     // 3. Try candidates in ranked order (cheapest in-stock first, automatic failover if out of stock)
     for (const candidate of candidates) {
@@ -454,6 +496,8 @@ export async function fulfillOrderViaUpstream(
               customerEmail: resolvedCustomerEmail,
               expectedPrice: candidate.supplierPrice,
               supplierPrice: candidate.supplierPrice,
+              customConfig: parsedCustomConfig,
+              splitOrder: parsedCustomConfig?.splitOrder,
             }
           );
 
@@ -463,6 +507,41 @@ export async function fulfillOrderViaUpstream(
           }
 
           lastError = purchaseResult?.error || "Giao dịch không thành công";
+
+          // Partial split-order safeguard: NEVER retry from scratch once some sub-orders succeeded
+          if (
+            purchaseResult &&
+            typeof purchaseResult.partialDeliveredQuantity === "number" &&
+            purchaseResult.partialDeliveredQuantity > 0
+          ) {
+            hadPartialDelivery = true;
+            if (purchaseResult.upstreamOrderId) {
+              lastUpstreamOrderId = mergeUpstreamOrderIds(
+                lastUpstreamOrderId,
+                purchaseResult.upstreamOrderId
+              );
+            }
+            if (
+              Array.isArray(purchaseResult.deliveredKeys) &&
+              purchaseResult.deliveredKeys.length > 0
+            ) {
+              await prisma.productItem.createMany({
+                data: purchaseResult.deliveredKeys.map((key: string) => ({
+                  productId: item.productId,
+                  secretContent: key,
+                  status: ItemStatus.SOLD,
+                  orderId: order.id,
+                })),
+              });
+              totalKeysDelivered += purchaseResult.deliveredKeys.length;
+            }
+            quantityNeeded = Math.max(
+              0,
+              quantityNeeded - purchaseResult.partialDeliveredQuantity
+            );
+            break;
+          }
+
           // Fail over immediately if supplier explicitly reports out-of-stock
           if (
             typeof lastError === "string" &&
@@ -477,7 +556,7 @@ export async function fulfillOrderViaUpstream(
         }
       }
 
-      if (purchaseResult && purchaseResult.success) {
+      if ((purchaseResult && purchaseResult.success) || hadPartialDelivery) {
         break;
       }
     }
@@ -533,6 +612,7 @@ export async function fulfillOrderViaUpstream(
           where: { id: order.id },
           data: {
             upstreamStatus: UpstreamStatus.AWAITING_SUPPLIER_PAYMENT,
+            upstreamOrderId: lastUpstreamOrderId,
             upstreamError: waitingErrorMsg,
           },
         });
@@ -584,6 +664,7 @@ export async function fulfillOrderViaUpstream(
         where: { id: order.id },
         data: {
           upstreamStatus: UpstreamStatus.FAILED,
+          upstreamOrderId: lastUpstreamOrderId,
           upstreamError: errorMsg,
         },
       });
@@ -602,7 +683,10 @@ export async function fulfillOrderViaUpstream(
     }
 
     if (purchaseResult.upstreamOrderId) {
-      lastUpstreamOrderId = purchaseResult.upstreamOrderId;
+      lastUpstreamOrderId = mergeUpstreamOrderIds(
+        lastUpstreamOrderId,
+        purchaseResult.upstreamOrderId
+      );
     }
 
     const scannedBaseline = await baselineScanPromise;
