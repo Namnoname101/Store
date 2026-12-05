@@ -15,42 +15,16 @@ interface SidebarContextType {
 const SidebarContext = createContext<SidebarContextType | undefined>(undefined);
 
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
-  // Desktop collapse state (default is false: visible on desktop)
-  const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
-  // Mobile drawer state (default is false: hidden on mobile)
+  // Full-bleed storefront by default; desktop sidebar opens as a floating monolith dock (zero layout jump)
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(true);
   const [isMobileOpen, setIsMobileOpen] = useState<boolean>(false);
-
-  // Initialize from localStorage on client
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("kho_dee_sidebar_collapsed");
-      if (saved !== null) {
-        setIsCollapsed(saved === "true");
-      }
-    } catch {
-      // Ignore localStorage errors
-    }
-  }, []);
 
   const setCollapsed = useCallback((collapsed: boolean) => {
     setIsCollapsed(collapsed);
-    try {
-      localStorage.setItem("kho_dee_sidebar_collapsed", String(collapsed));
-    } catch {
-      // Ignore
-    }
   }, []);
 
   const toggleSidebar = useCallback(() => {
-    setIsCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("kho_dee_sidebar_collapsed", String(next));
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
+    setIsCollapsed((prev) => !prev);
   }, []);
 
   const toggleMobile = useCallback(() => {
@@ -60,35 +34,33 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isAdmin = pathname?.startsWith("/admin");
 
-  // Sync CSS custom property and admin-layout class for layout shifting
+  // Keep layout 100% full-bleed (0px offset) so opening the floating dock never causes jarring page reflow
   useEffect(() => {
     if (typeof document !== "undefined") {
       if (isAdmin) {
         document.body.classList.add("admin-layout");
-        document.documentElement.style.setProperty("--sidebar-offset", "0px");
       } else {
         document.body.classList.remove("admin-layout");
-        document.documentElement.style.setProperty(
-          "--sidebar-offset",
-          isCollapsed ? "0px" : "268px"
-        );
       }
+      document.documentElement.style.setProperty("--sidebar-offset", "0px");
     }
-  }, [isCollapsed, isAdmin]);
+  }, [isAdmin]);
 
-  // Keyboard shortcut Ctrl+B / Cmd+B to toggle desktop sidebar
+  // Keyboard shortcuts: Ctrl+B / Cmd+B toggles dock, Escape dismisses open dock
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
         e.preventDefault();
         toggleSidebar();
+      } else if (e.key === "Escape") {
+        setIsCollapsed(true);
+        setIsMobileOpen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleSidebar]);
 
-  // Listen to custom window events for open-sidebar from external buttons
   useEffect(() => {
     const handleOpenEvent = () => setIsMobileOpen(true);
     const handleCloseEvent = () => setIsMobileOpen(false);
@@ -117,7 +89,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 }
 
 const defaultSidebarContext: SidebarContextType = {
-  isCollapsed: false,
+  isCollapsed: true,
   isMobileOpen: false,
   toggleSidebar: () => {},
   setCollapsed: () => {},

@@ -1,17 +1,26 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
+import { Bricolage_Grotesque, Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
 import StorefrontShell from "@/components/StorefrontShell";
 import AppSidebar from "@/components/AppSidebar";
 import MobileBottomDock from "@/components/MobileBottomDock";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { CartProvider } from "@/contexts/CartContext";
 import { SidebarProvider } from "@/contexts/SidebarContext";
+import MotionRoot from "@/components/motion/MotionRoot";
 import "./globals.css";
 
-const ibmPlexSans = IBM_Plex_Sans({
+const bricolageGrotesque = Bricolage_Grotesque({
+  subsets: ["latin", "vietnamese"],
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-display",
+  display: "swap",
+  fallback: ["system-ui", "-apple-system", "Segoe UI", "sans-serif"],
+});
+
+const beVietnamPro = Be_Vietnam_Pro({
   subsets: ["latin", "vietnamese"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-ibm-plex-sans",
+  variable: "--font-be-vietnam-pro",
   display: "swap",
   fallback: ["system-ui", "-apple-system", "Segoe UI", "Roboto", "Arial", "sans-serif"],
 });
@@ -25,9 +34,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "KhoDEE V2 - Chợ Tài Nguyên Số & Key Bản Quyền Tự Động 24/7",
+  title: "Kho DEE — Hệ Sinh Thái API AI & Bản Quyền Số Tự Động 24/7",
   description:
-    "KhoDEE V2 - Hệ thống cung cấp API AI (Claude, Codex, OpenAI), Tài Khoản Bản Quyền & Nguyên Liệu Số tự động uy tín 24/7 qua VietQR.",
+    "Kho DEE — Cung cấp API AI thế hệ mới (Claude 5.5/5.6, OpenAI GPT-6, Gemini 4 Argon), Tài Khoản Bản Quyền & Buff MXH tự động 24/7 qua VietQR.",
 };
 
 export default function RootLayout({
@@ -39,7 +48,7 @@ export default function RootLayout({
     <html
       lang="vi"
       suppressHydrationWarning
-      className={`${ibmPlexSans.variable} ${jetbrainsMono.variable} overflow-x-hidden`}
+      className={`dark ${bricolageGrotesque.variable} ${beVietnamPro.variable} ${jetbrainsMono.variable} overflow-x-hidden`}
     >
       <head>
         <script
@@ -47,9 +56,9 @@ export default function RootLayout({
             __html: `(function(){
               try {
                 var t = localStorage.getItem('theme');
-                if (t === 'dark') { document.documentElement.classList.add('dark'); }
-                else { document.documentElement.classList.remove('dark'); }
-              } catch(e) {}
+                if (t === 'light') { document.documentElement.classList.remove('dark'); }
+                else { document.documentElement.classList.add('dark'); }
+              } catch(e) { document.documentElement.classList.add('dark'); }
               // Auto reload on stale deployment ChunkLoadError
               window.addEventListener('error', function(e) {
                 if (e && e.message && /Loading chunk .* failed/i.test(e.message)) {
@@ -65,17 +74,17 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body
-        className="font-sans min-h-screen bg-background text-foreground antialiased flex flex-col selection:bg-primary selection:text-primary-foreground transition-colors duration-150 overflow-x-hidden w-full max-w-full"
-      >
+      <body className="font-sans min-h-screen bg-background text-foreground antialiased flex flex-col selection:bg-primary selection:text-primary-foreground transition-colors duration-200 overflow-x-hidden w-full max-w-full">
         <ThemeProvider>
-          <CartProvider>
-            <SidebarProvider>
-              <AppSidebar />
-              <StorefrontShell>{children}</StorefrontShell>
-              <MobileBottomDock />
-            </SidebarProvider>
-          </CartProvider>
+          <MotionRoot>
+            <CartProvider>
+              <SidebarProvider>
+                <AppSidebar />
+                <StorefrontShell>{children}</StorefrontShell>
+                <MobileBottomDock />
+              </SidebarProvider>
+            </CartProvider>
+          </MotionRoot>
         </ThemeProvider>
       </body>
     </html>

@@ -11,29 +11,27 @@ interface ThemeContextType {
 }
 
 const ThemeContext = createContext<ThemeContextType>({
-  theme: "light",
+  theme: "dark",
   toggleTheme: () => {},
   setTheme: () => {},
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("light");
-  const [mounted, setMounted] = useState(false);
+  const [theme, setThemeState] = useState<Theme>("dark");
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem("theme") as Theme | null;
-      if (saved === "dark") {
-        setThemeState("dark");
-        document.documentElement.classList.add("dark");
-      } else {
+      if (saved === "light") {
         setThemeState("light");
         document.documentElement.classList.remove("dark");
+      } else {
+        setThemeState("dark");
+        document.documentElement.classList.add("dark");
       }
     } catch {
-      // Ignore localStorage errors
+      document.documentElement.classList.add("dark");
     }
-    setMounted(true);
   }, []);
 
   const setTheme = (newTheme: Theme) => {
@@ -41,7 +39,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     try {
       localStorage.setItem("theme", newTheme);
     } catch {
-      // Ignore
+      // Ignore storage errors
     }
     if (newTheme === "dark") {
       document.documentElement.classList.add("dark");

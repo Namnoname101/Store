@@ -6,6 +6,7 @@ const config: Config = {
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/lib/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
     extend: {
@@ -24,7 +25,7 @@ const config: Config = {
           300: "#93c5fd",
           400: "#60a5fa",
           500: "#3b82f6",
-          600: "#2563eb",
+          600: "#0c63e7",
           700: "#1d4ed8",
           800: "#1e40af",
           900: "#1e3a8a",
@@ -68,10 +69,16 @@ const config: Config = {
         sm: "calc(var(--radius) - 4px)",
       },
       fontFamily: {
+        display: [
+          "var(--font-display)",
+          "Bricolage Grotesque",
+          "var(--font-be-vietnam-pro)",
+          "system-ui",
+          "sans-serif",
+        ],
         sans: [
-          "var(--font-ibm-plex-sans)",
-          "IBM Plex Sans",
-          "Inter",
+          "var(--font-be-vietnam-pro)",
+          "Be Vietnam Pro",
           "-apple-system",
           "BlinkMacSystemFont",
           "Segoe UI",
@@ -88,6 +95,10 @@ const config: Config = {
           "Consolas",
           "monospace",
         ],
+      },
+      boxShadow: {
+        specular: "inset 0 1px 0 0 rgba(255, 255, 255, 0.08), 0 18px 40px -20px rgba(0, 0, 0, 0.55)",
+        "card-light": "0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 28px -18px rgba(15, 23, 42, 0.14)",
       },
     },
   },

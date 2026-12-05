@@ -61,9 +61,9 @@ export default function AccountUpgradeInput({
       }`}
     >
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+        <label className="text-xs font-semibold text-foreground flex items-center gap-1.5 flex-wrap">
           <span>Tài khoản Google cần nâng cấp 5TB</span>
-          <span className="rounded bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400">
+          <span className="whitespace-nowrap rounded-md bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400">
             Bắt buộc 2FA
           </span>
         </label>
@@ -115,9 +115,9 @@ export default function AccountUpgradeInput({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
             <div>
-              <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+              <label className="block text-[11px] font-medium text-muted-foreground mb-1 whitespace-nowrap">
                 2. Mật khẩu Gmail <span className="text-rose-500">*</span>
               </label>
               <input
@@ -126,14 +126,14 @@ export default function AccountUpgradeInput({
                 disabled={disabled}
                 value={singleFields.pass}
                 onChange={(e) => updateSingleField("pass", e.target.value)}
-                placeholder="Mật khẩu đăng nhập Gmail"
-                className="w-full min-h-[42px] rounded-xl border border-border bg-background py-2 px-3 text-xs sm:text-sm font-mono text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+                placeholder="Mật khẩu Gmail"
+                className="w-full min-h-[44px] rounded-xl border border-border bg-background py-2 px-3 text-xs font-mono text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                3. Mã 2FA / Mã dự phòng 8 số <span className="text-rose-500">*</span>
+              <label className="block text-[11px] font-medium text-muted-foreground mb-1 whitespace-nowrap">
+                3. Mã 2FA / Dự phòng <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
@@ -141,8 +141,8 @@ export default function AccountUpgradeInput({
                 disabled={disabled}
                 value={singleFields.twoFa}
                 onChange={(e) => updateSingleField("twoFa", e.target.value)}
-                placeholder="vd: 83920145 hoặc Khóa 2FA"
-                className="w-full min-h-[42px] rounded-xl border border-border bg-background py-2 px-3 text-xs sm:text-sm font-mono text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+                placeholder="Mã 8 số / Khóa 2FA"
+                className="w-full min-h-[44px] rounded-xl border border-border bg-background py-2 px-3 text-xs font-mono text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
               />
             </div>
           </div>

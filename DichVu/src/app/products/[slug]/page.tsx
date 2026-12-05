@@ -28,12 +28,12 @@ export async function generateMetadata({
   const product = await getProductBySlug(slug);
   if (!product) {
     return {
-      title: "Không tìm thấy sản phẩm - DaiTruong Store",
+      title: "Không tìm thấy sản phẩm — Kho DEE",
     };
   }
 
   return {
-    title: `${product.title} - DaiTruong Store`,
+    title: `${product.title} — Kho DEE`,
     description: product.description.slice(0, 160),
   };
 }
@@ -411,75 +411,73 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-8 sm:px-6 lg:px-8 pb-28 lg:pb-16">
       {/* Breadcrumbs */}
-      <nav className="mb-6 flex items-center gap-1.5 sm:gap-2 text-xs text-muted-foreground">
-        <Link href="/" className="hover:text-primary transition-colors">
+      <nav className="mb-6 flex items-center gap-1.5 sm:gap-2 text-xs font-mono text-muted-foreground">
+        <Link href="/" className="hover:text-foreground transition-colors">
           Trang chủ
         </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" />
         <Link
           href={`/?category=${product.category.slug}#catalog`}
-          className="hover:text-primary transition-colors"
+          className="hover:text-foreground transition-colors"
         >
           {product.category.name}
         </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
-        <span className="truncate max-w-[200px] sm:max-w-md text-foreground font-medium">
+        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" />
+        <span className="truncate max-w-[200px] sm:max-w-md text-foreground font-semibold">
           {product.title}
         </span>
       </nav>
 
       {/* Main Grid: 2 Columns */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
-        {/* Left column: Overview, Media, Details, and Dual Tabs */}
+        {/* Left column: Overview, Media, Details, and Contextual Tabs */}
         <div className="lg:col-span-7 flex flex-col gap-6 sm:gap-8">
           {/* Header Info */}
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-3">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${typeInfo.badgeClass}`}
-              >
-                <TypeIcon className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-mono font-medium text-foreground">
+                <TypeIcon className="h-3.5 w-3.5 text-muted-foreground" />
                 {typeInfo.label}
               </span>
 
-              <span className="inline-flex items-center rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
+              <span className="inline-flex items-center rounded-md border border-border bg-background px-2.5 py-1 text-xs font-mono text-muted-foreground">
                 {product.category.name}
               </span>
 
               {discountPercent > 0 && (
-                <span className="rounded-lg bg-destructive px-2 py-0.5 text-xs font-bold text-destructive-foreground shadow-xs">
+                <span className="rounded-md bg-foreground px-2.5 py-1 text-xs font-mono font-bold text-background">
                   Tiết kiệm {discountPercent}%
                 </span>
               )}
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground leading-snug">
+            <h1 className="font-display text-2xl sm:text-3xl lg:text-[34px] font-extrabold tracking-tight text-foreground leading-[1.15]">
               {product.title}
             </h1>
 
-            {/* Compact 3-pill Summary Bar (Replaces redundant price row & bulky 4-box grid) */}
-            <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-3 py-1.5 font-medium text-foreground">
-                <Send className="h-3.5 w-3.5 text-primary shrink-0" />
-                <span>{deliveryFormat}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-3 py-1.5 font-medium text-foreground">
-                <Clock className="h-3.5 w-3.5 text-primary shrink-0" />
-                <span>{durationLabel}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-3 py-1.5 font-medium text-foreground">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                <span>{warrantyLabel}</span>
-              </span>
+            {/* Compact 3-Column Monochrome Spec Strip */}
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-border rounded-xl border border-border bg-card text-xs">
+              <div className="flex items-center gap-2 px-3.5 py-2.5 text-foreground">
+                <Send className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                <span className="font-medium leading-snug">{deliveryFormat}</span>
+              </div>
+              <div className="flex items-center gap-2 px-3.5 py-2.5 text-foreground">
+                <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                <span className="font-medium leading-snug">{durationLabel}</span>
+              </div>
+              <div className="flex items-center gap-2 px-3.5 py-2.5 text-foreground">
+                <ShieldCheck className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                <span className="font-medium leading-snug">{warrantyLabel}</span>
+              </div>
             </div>
           </div>
 
-          {/* Product Media Card */}
-          <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-card p-6 shadow-sm">
+          {/* Product Media Stage Card (Clean Gallery Frame, Zero Colored Blur) */}
+          <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-card p-5 sm:p-7 surface-specular atelier-dots">
             <img
               src={resolvedThumbnail}
               alt={product.title}
-              className="h-full w-full object-contain rounded-xl"
+              className="relative z-10 h-full w-full object-contain rounded-xl transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.02]"
             />
           </div>
 

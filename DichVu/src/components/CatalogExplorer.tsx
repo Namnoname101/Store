@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   Search,
   X,
@@ -31,6 +32,7 @@ import {
 import BrandLogo from "@/components/BrandLogo";
 import BrandFilterNavigator from "@/components/BrandFilterNavigator";
 import { BRAND_NAVIGATOR_ITEMS, matchProductBrand } from "@/lib/brand-matching";
+import { SPRING_SNAPPY, SpotlightCard } from "@/components/motion/MotionPrimitives";
 export { matchProductBrand };
 import type { CategoryWithProducts } from "@/services/catalog.service";
 import type { Category } from "@prisma/client";
@@ -87,9 +89,9 @@ const SECTION_DEFINITIONS: SectionDefinition[] = [
     title: "Key & API Trí Tuệ Nhân Tạo (Claude, Codex, Cursor)",
     shortLabel: "API AI",
     icon: ApiSectionIcon,
-    iconBg: "bg-blue-500/10 border border-blue-500/20",
-    iconColor: "text-blue-600 dark:text-blue-400",
-    activeRing: "ring-blue-500/30",
+    iconBg: "bg-secondary border border-border",
+    iconColor: "text-foreground",
+    activeRing: "ring-foreground/20",
     categorySlugs: [
       "ai-api",
       "ai-api-keys",
@@ -113,9 +115,9 @@ const SECTION_DEFINITIONS: SectionDefinition[] = [
     title: "Tài Khoản AI & Trí Tuệ Nhân Tạo (ChatGPT, Gemini Pro...)",
     shortLabel: "Tài khoản AI",
     icon: AiAccountSectionIcon,
-    iconBg: "bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-900/50",
-    iconColor: "text-emerald-600 dark:text-emerald-400",
-    activeRing: "ring-emerald-500/30",
+    iconBg: "bg-secondary border border-border",
+    iconColor: "text-foreground",
+    activeRing: "ring-foreground/20",
     categorySlugs: [
       "ai-tool",
       "ai-cong-nghe",
@@ -144,9 +146,9 @@ const SECTION_DEFINITIONS: SectionDefinition[] = [
     title: "Phần Mềm & Bản Quyền Ứng Dụng (CapCut, Canva, Office...)",
     shortLabel: "Bản quyền",
     icon: SoftwareSectionIcon,
-    iconBg: "bg-amber-50 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-900/50",
-    iconColor: "text-amber-600 dark:text-amber-400",
-    activeRing: "ring-amber-500/30",
+    iconBg: "bg-secondary border border-border",
+    iconColor: "text-foreground",
+    activeRing: "ring-foreground/20",
     categorySlugs: [
       "software",
       "hoc-tap-phan-mem",
@@ -183,9 +185,9 @@ const SECTION_DEFINITIONS: SectionDefinition[] = [
     title: "Trung Tâm Buff Tương Tác Đa Kênh (TikTok, FB, IG, Tele, YT, Shopee)",
     shortLabel: "Mạng xã hội",
     icon: SocialSectionIcon,
-    iconBg: "bg-rose-50 dark:bg-rose-950/40 border border-rose-200/70 dark:border-rose-900/50",
-    iconColor: "text-rose-600 dark:text-rose-400",
-    activeRing: "ring-rose-500/30",
+    iconBg: "bg-secondary border border-border",
+    iconColor: "text-foreground",
+    activeRing: "ring-foreground/20",
     categorySlugs: [
       "dich-vu-mxh",
       "mang-xa-hoi",
@@ -215,9 +217,9 @@ const SECTION_DEFINITIONS: SectionDefinition[] = [
     title: "Hạ Tầng Cloud & VPS",
     shortLabel: "Cloud VPS",
     icon: ServerRackSectionIcon,
-    iconBg: "bg-sky-50 dark:bg-sky-950/40 border border-sky-200/70 dark:border-sky-900/50",
-    iconColor: "text-sky-600 dark:text-sky-400",
-    activeRing: "ring-sky-500/30",
+    iconBg: "bg-secondary border border-border",
+    iconColor: "text-foreground",
+    activeRing: "ring-foreground/20",
     categorySlugs: [
       "cloud-vps",
       "may-chu",
@@ -240,9 +242,9 @@ const SECTION_DEFINITIONS: SectionDefinition[] = [
     title: "Dịch Vụ & Tiện Ích Khác",
     shortLabel: "Khác",
     icon: UtilitiesSectionIcon,
-    iconBg: "bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/50",
-    iconColor: "text-slate-600 dark:text-slate-400",
-    activeRing: "ring-slate-500/30",
+    iconBg: "bg-secondary border border-border",
+    iconColor: "text-foreground",
+    activeRing: "ring-foreground/20",
     categorySlugs: [],
     keywords: [],
   },
@@ -466,7 +468,7 @@ export default function CatalogExplorer({
         isManualScrollingRef.current = false;
       }, 700);
 
-      const yOffset = -90; // offset for sticky navbar
+      const yOffset = -132; // offset for sticky navbar + section jump bar
       const y = el.getBoundingClientRect().top + window.pageYOffset + yOffset;
       window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
     }
@@ -498,14 +500,21 @@ export default function CatalogExplorer({
 
   return (
     <div id="catalog" className="scroll-mt-24">
-      {/* Header with Search and Product Count */}
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      {/* Editorial Catalog Header with Search and Count */}
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <div className="inline-flex items-center gap-2 text-[10.5px] font-mono uppercase tracking-[0.14em] text-muted-foreground mb-1.5">
+            <span>CATALOG // KHO TRỰC TUYẾN</span>
+            <span className="text-border">/</span>
+            <span className="text-foreground font-semibold">
+              {filteredProducts.length} dịch vụ
+            </span>
+          </div>
+          <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
             Danh mục sản phẩm
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Lướt xem danh mục theo từng nhóm bên dưới hoặc chọn thương hiệu để lọc tức thì
+          <p className="text-xs sm:text-[13px] text-muted-foreground mt-1">
+            Chọn nhóm hoặc nhập từ khóa để lọc tức thì — toàn bộ sản phẩm cấp phát tự động 24/7.
           </p>
         </div>
 
@@ -516,18 +525,19 @@ export default function CatalogExplorer({
             placeholder="Lọc tài nguyên, API, key..."
             value={searchQuery}
             onChange={(e) => handleSearchChange(e.target.value)}
-            className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-9 text-sm text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all shadow-xs"
+            className="w-full min-h-[44px] rounded-xl border border-border bg-card py-2.5 pl-10 pr-10 text-sm text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none transition-colors"
           />
-          <Search className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground pointer-events-none" />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => {
                 handleSearchChange("");
                 if (selectedBrandId === "all") {
                   router.replace("/#catalog", { scroll: false });
                 }
               }}
-              className="absolute right-3 top-3 text-muted-foreground hover:text-foreground min-h-[44px] min-w-[44px] sm:min-h-[24px] sm:min-w-[24px] flex items-center justify-center -mr-2 -mt-2 sm:mr-0 sm:mt-0"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-secondary transition-colors cursor-pointer"
               aria-label="Xóa từ khóa"
             >
               <X className="h-4 w-4" />
@@ -536,7 +546,57 @@ export default function CatalogExplorer({
         </div>
       </div>
 
-      {/* Brand & Resource Quick Navigator: Only shown on Mobile/Tablet (< 1024px) since Desktop already has the full Left Sidebar */}
+      {/* Sticky Section Quick-Jump Bar with Monochrome Framer Motion Pill */}
+      {populatedSections.length > 1 && (
+        <div className="sticky top-[62px] z-30 -mx-4 px-4 sm:mx-0 sm:px-0 py-2 mb-6">
+          <div className="glass-surface rounded-xl p-1 flex items-center gap-1 overflow-x-auto no-scrollbar">
+            {populatedSections.map((sec, sIdx) => {
+              const isActive = activeSectionId === sec.id;
+              const Icon = sec.icon;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => handlePillClick(sec.id)}
+                  className={`relative min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    isActive
+                      ? "text-background font-semibold"
+                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="catalog-active-section"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-lg bg-foreground -z-10"
+                    />
+                  )}
+                  <span
+                    className={`text-[10px] font-mono ${
+                      isActive ? "text-background/70" : "text-muted-foreground/70"
+                    }`}
+                  >
+                    0{sIdx + 1}
+                  </span>
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{sec.shortLabel}</span>
+                  <span
+                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+                      isActive
+                        ? "bg-background/15 text-background"
+                        : "bg-secondary text-muted-foreground"
+                    }`}
+                  >
+                    {sec.products.length}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Brand & Resource Quick Navigator: Mobile/Tablet (< 1024px) */}
       <BrandFilterNavigator
         activeBrandId={selectedBrandId}
         activeQuery={searchQuery}
@@ -555,15 +615,15 @@ export default function CatalogExplorer({
         className="mb-8 lg:hidden"
       />
 
-      {/* Desktop Active Filter Indicator when a brand is selected via Sidebar */}
+      {/* Desktop Active Filter Indicator */}
       {selectedBrandId && selectedBrandId !== "all" && (
-        <div className="hidden lg:flex items-center justify-between px-4 py-2.5 mb-6 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs">
+        <div className="hidden lg:flex items-center justify-between px-4 py-2.5 mb-6 rounded-xl bg-secondary border border-border text-xs">
           <div className="flex items-center gap-2">
-            <span className="text-slate-500 dark:text-zinc-400">Đang xem thương hiệu:</span>
-            <span className="font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wide">
+            <span className="text-muted-foreground">Đang lọc thương hiệu:</span>
+            <span className="font-bold text-foreground uppercase tracking-wide font-mono">
               {BRAND_NAVIGATOR_ITEMS.find((b) => b.id === selectedBrandId)?.name || selectedBrandId}
             </span>
-            <span className="text-slate-400 dark:text-zinc-500">({filteredProducts.length} sản phẩm)</span>
+            <span className="text-muted-foreground font-mono">({filteredProducts.length} sản phẩm)</span>
           </div>
           <button
             type="button"
@@ -571,10 +631,10 @@ export default function CatalogExplorer({
               setSelectedBrandId("all");
               router.replace("/#catalog", { scroll: false });
             }}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-white/10 hover:bg-slate-300 dark:hover:bg-white/15 text-slate-700 dark:text-zinc-200 text-[11px] font-medium transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-background hover:bg-card border border-border text-foreground text-xs font-medium transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
-            <span>Xem tất cả sản phẩm</span>
+            <span>Xem tất cả</span>
           </button>
         </div>
       )}
@@ -583,8 +643,8 @@ export default function CatalogExplorer({
       {populatedSections.length > 0 ? (
         <div className="relative w-full">
           {/* Category Sections */}
-          <div className="w-full space-y-10 sm:space-y-14">
-            {populatedSections.map((sec) => {
+          <div className="w-full space-y-12 sm:space-y-16">
+            {populatedSections.map((sec, secIdx) => {
               // 1. Probe available sub-brands across products in this section
               const { availableBrands: allAvailableBrands } = processSectionProducts(
                 sec.products,
@@ -618,33 +678,31 @@ export default function CatalogExplorer({
                 <section
                   key={sec.id}
                   id={`section-${sec.id}`}
-                  className="scroll-mt-24"
+                  className="scroll-mt-32"
                 >
-                  {/* Modern Section Header */}
-                  <div className="mb-4 pb-2.5 border-b border-slate-100 dark:border-zinc-800/80 flex items-center justify-between">
-                    <div className="flex items-center gap-2.5 sm:gap-3">
-                      <div
-                        className={`flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl shadow-2xs ${
-                          activeBrandObj
-                            ? "bg-primary/10 border border-primary/20 text-primary"
-                            : `${sec.iconBg} ${sec.iconColor}`
-                        }`}
-                      >
+                  {/* Architectural Editorial Section Header */}
+                  <div className="mb-5 pb-3 border-b border-border flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-secondary text-foreground shrink-0">
                         {activeBrandObj ? (
-                          <BrandLogo brandName={activeBrandObj.iconKey} className="h-5 w-5" size={20} />
+                          <BrandLogo brandName={activeBrandObj.iconKey} className="h-4 w-4" size={16} />
                         ) : (
-                          <sec.icon className="h-4 w-4 sm:h-5 sm:w-5" />
+                          <sec.icon className="h-4 w-4" />
                         )}
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2 sm:gap-2.5">
-                          <h3 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[11px] font-mono text-muted-foreground">
+                            0{secIdx + 1} //
+                          </span>
+                          <h3 className="font-display text-base sm:text-xl font-bold tracking-tight text-foreground truncate">
                             {activeBrandObj ? activeBrandObj.name : sec.title}
                           </h3>
-                          <span className="rounded-full bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap shrink-0">
+                          <span className="rounded-md bg-secondary border border-border px-2 py-0.5 text-[11px] font-mono text-muted-foreground whitespace-nowrap shrink-0">
                             {hasSubBrands && !activeBrandObj
                               ? allAvailableBrands.reduce((sum, b) => sum + b.count, 0)
-                              : items.length} dịch vụ
+                              : items.length}{" "}
+                            dịch vụ
                           </span>
                         </div>
                       </div>
@@ -653,15 +711,15 @@ export default function CatalogExplorer({
                     <button
                       type="button"
                       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-                      className="hidden sm:inline-flex items-center gap-1 text-xs text-slate-400 hover:text-blue-600 transition-colors min-h-[44px] px-2"
+                      className="hidden sm:inline-flex items-center gap-1 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors min-h-[44px] px-2 cursor-pointer shrink-0"
                       title="Lên đầu trang"
                     >
                       <span>Lên đầu</span>
-                      <ArrowUp className="h-3 w-3" />
+                      <ArrowUp className="h-3.5 w-3.5" />
                     </button>
                   </div>
 
-                  {/* Streamlined Multi-Channel Buff Bento Launcher (links directly to /buff studio) */}
+                  {/* Streamlined Multi-Channel Buff Launcher (links directly to /buff studio) */}
                   {sec.id === "mxh" ? (
                     (() => {
                       const activePlatFilter = [
@@ -680,7 +738,7 @@ export default function CatalogExplorer({
 
                       return (
                         <div className="space-y-4">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 rounded-2xl border border-border bg-card/70">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 rounded-xl border border-border bg-card">
                             <p className="text-[13px] text-muted-foreground">
                               Chọn nhanh kênh hoặc loại dịch vụ bên dưới để mở{" "}
                               <strong className="font-semibold text-foreground">
@@ -690,14 +748,14 @@ export default function CatalogExplorer({
                             </p>
                             <Link
                               href={hubHref}
-                              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[12.5px] font-semibold shrink-0 transition-colors"
+                              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-lg bg-foreground text-background hover:opacity-85 text-xs font-semibold shrink-0 transition-opacity"
                             >
                               <span>Mở Trung tâm Buff</span>
                               <ArrowUpRight className="w-3.5 h-3.5" />
                             </Link>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                             {BUFF_PLATFORMS.map((plat) => {
                               const platItems = sec.products.filter(
                                 (p) => getBuffPlatformForProduct(p) === plat.id
@@ -737,9 +795,9 @@ export default function CatalogExplorer({
                               const visibleTypes = types.slice(0, 4);
 
                               return (
-                                <div
+                                <SpotlightCard
                                   key={plat.id}
-                                  className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between gap-3.5 transition-colors hover:border-blue-500/40"
+                                  className="rounded-xl border border-border bg-card p-4 surface-specular flex flex-col justify-between gap-3.5 transition-all duration-300 hover:-translate-y-0.5 hover:border-foreground/35"
                                 >
                                   <div className="space-y-3">
                                     <div className="flex items-start justify-between gap-3">
@@ -747,26 +805,24 @@ export default function CatalogExplorer({
                                         href={`/buff?platform=${plat.id}`}
                                         className="flex items-center gap-3 min-w-0 group"
                                       >
-                                        <div
-                                          className={`w-10 h-10 rounded-xl border ${plat.accentBorder} ${plat.accentBg} flex items-center justify-center shrink-0`}
-                                        >
-                                          <BrandLogo brandName={plat.id} size={22} />
+                                        <div className="w-10 h-10 rounded-lg border border-border bg-secondary/60 flex items-center justify-center shrink-0">
+                                          <BrandLogo brandName={plat.id} size={20} />
                                         </div>
                                         <div className="min-w-0">
-                                          <div className="text-[14px] font-bold text-foreground group-hover:text-blue-500 transition-colors truncate">
+                                          <div className="font-display text-[15px] font-bold text-foreground truncate">
                                             {plat.name}
                                           </div>
-                                          <div className="text-[11.5px] text-muted-foreground tabular-nums">
+                                          <div className="text-[11px] font-mono text-muted-foreground tabular-nums">
                                             {types.length} loại · {platItems.length} server
                                           </div>
                                         </div>
                                       </Link>
 
                                       <div className="text-right shrink-0">
-                                        <div className="text-[10.5px] text-muted-foreground">
+                                        <div className="text-[10px] font-mono uppercase text-muted-foreground">
                                           Từ
                                         </div>
-                                        <div className="text-[13px] font-bold font-mono text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                        <div className="text-[13px] font-bold font-mono text-foreground tabular-nums">
                                           {formatVND(minPlatPrice)}
                                         </div>
                                       </div>
@@ -777,11 +833,11 @@ export default function CatalogExplorer({
                                         <Link
                                           key={t.key}
                                           href={`/buff?platform=${plat.id}&slug=${t.sampleSlug}`}
-                                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary hover:border-blue-500/30 text-[12px] font-medium text-foreground transition-colors"
+                                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-border bg-background hover:bg-secondary text-xs font-medium text-foreground transition-colors"
                                         >
                                           <span>{t.label}</span>
                                           {t.count > 1 && (
-                                            <span className="text-[10.5px] text-muted-foreground tabular-nums">
+                                            <span className="text-[10.5px] font-mono text-muted-foreground tabular-nums">
                                               ({t.count})
                                             </span>
                                           )}
@@ -798,19 +854,19 @@ export default function CatalogExplorer({
                                     </div>
                                   </div>
 
-                                  <div className="pt-2.5 border-t border-border/60 flex items-center justify-between gap-2">
+                                  <div className="pt-2.5 border-t border-border flex items-center justify-between gap-2">
                                     <span className="text-[11.5px] text-muted-foreground truncate">
                                       {plat.shortDesc}
                                     </span>
                                     <Link
                                       href={`/buff?platform=${plat.id}`}
-                                      className={`inline-flex items-center gap-1 text-[12px] font-semibold shrink-0 hover:underline ${plat.accentText}`}
+                                      className="inline-flex items-center gap-1 text-xs font-semibold text-foreground shrink-0 hover:underline"
                                     >
-                                      <span>Mở bảng đặt đơn</span>
+                                      <span>Đặt đơn</span>
                                       <ArrowUpRight className="w-3.5 h-3.5" />
                                     </Link>
                                   </div>
-                                </div>
+                                </SpotlightCard>
                               );
                             })}
                           </div>
@@ -818,7 +874,7 @@ export default function CatalogExplorer({
                       );
                     })()
                   ) : hasSubBrands ? (
-                    <div className="space-y-7 sm:space-y-9">
+                    <div className="space-y-8 sm:space-y-10">
                       {allAvailableBrands.map((b) => {
                         const { items: brandItems } = processSectionProducts(
                           sec.products,
@@ -830,24 +886,6 @@ export default function CatalogExplorer({
                         const isClaude = b.key === "claude";
                         const isDeepSeek = b.key === "deepseek";
                         const isGrok = b.key === "grok";
-                        const dotColor = isCodex
-                          ? "bg-emerald-500 shadow-emerald-500/50"
-                          : isClaude
-                          ? "bg-amber-500 shadow-amber-500/50"
-                          : isDeepSeek
-                          ? "bg-indigo-500 shadow-indigo-500/50"
-                          : isGrok
-                          ? "bg-zinc-400 shadow-zinc-400/50"
-                          : "bg-blue-500 shadow-blue-500/50";
-                        const badgeBorder = isCodex
-                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                          : isClaude
-                          ? "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                          : isDeepSeek
-                          ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
-                          : isGrok
-                          ? "border-zinc-500/30 bg-zinc-500/10 text-zinc-700 dark:text-zinc-300"
-                          : "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400";
                         const subtitle = isCodex
                           ? "Hạn mức Credit cấp phát tự động 24/7 cho Cursor & IDE"
                           : isClaude
@@ -868,22 +906,18 @@ export default function CatalogExplorer({
                             id={groupKey}
                             className="space-y-3"
                           >
-                            {/* Sub-brand Header Bar */}
-                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-white/5">
-                              <div className="flex items-center gap-2 sm:gap-2.5">
-                                <span
-                                  className={`w-2.5 h-2.5 rounded-full shadow-xs ${dotColor}`}
-                                />
-                                <h4 className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+                            {/* Sub-brand Monochrome Header Bar */}
+                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-border">
+                              <div className="flex items-center gap-2.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-foreground shrink-0" />
+                                <h4 className="text-sm sm:text-base font-bold tracking-tight text-foreground flex items-center gap-2">
                                   <span>{b.name}</span>
-                                  <span
-                                    className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${badgeBorder}`}
-                                  >
+                                  <span className="text-[11px] font-mono font-medium px-2 py-0.5 rounded border border-border bg-secondary text-muted-foreground">
                                     {b.count} dịch vụ
                                   </span>
                                 </h4>
-                                <span className="hidden sm:inline text-xs text-slate-400 dark:text-slate-500">
-                                  • {subtitle}
+                                <span className="hidden sm:inline text-xs text-muted-foreground">
+                                  / {subtitle}
                                 </span>
                               </div>
 
@@ -891,7 +925,7 @@ export default function CatalogExplorer({
                                 <button
                                   type="button"
                                   onClick={() => toggleMobileGroup(groupKey)}
-                                  className="md:hidden inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 bg-blue-500/10 px-2.5 py-1 min-h-[44px] rounded-full border border-blue-500/20 active:scale-95 transition-all"
+                                  className="md:hidden inline-flex items-center gap-1 text-xs font-medium text-foreground bg-secondary px-2.5 py-1 min-h-[44px] rounded-lg border border-border active:scale-95 transition-all"
                                 >
                                   <span>{isExpanded ? "Thu gọn" : `Xem thêm (${b.count})`}</span>
                                   {isExpanded ? (
@@ -932,18 +966,17 @@ export default function CatalogExplorer({
                                 <button
                                   type="button"
                                   onClick={() => toggleMobileGroup(groupKey)}
-                                  className="md:hidden flex flex-col items-center justify-center p-3.5 rounded-2xl border-2 border-dashed border-blue-500/30 dark:border-blue-400/20 bg-gradient-to-b from-blue-50/70 to-indigo-50/70 dark:from-blue-950/20 dark:to-indigo-950/20 hover:border-blue-500 active:scale-[0.98] transition-all text-center min-h-[190px]"
+                                  className="md:hidden flex flex-col items-center justify-center p-4 rounded-xl border border-dashed border-border bg-card hover:bg-secondary active:scale-[0.98] transition-all text-center min-h-[190px]"
                                   aria-label={`Xem thêm ${remainingCount} gói ${b.name}`}
                                 >
-                                  <div className="w-10 h-10 rounded-full bg-blue-600/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-2 shadow-xs group-hover:scale-110 transition-transform">
-                                    <ChevronDown className="w-5 h-5 animate-bounce" />
+                                  <div className="w-10 h-10 rounded-lg border border-border bg-secondary text-foreground flex items-center justify-center mb-2">
+                                    <ChevronDown className="w-5 h-5" />
                                   </div>
-                                  <span className="text-xs font-black text-slate-800 dark:text-white">
+                                  <span className="text-xs font-bold text-foreground">
                                     +{remainingCount} gói khác
                                   </span>
-                                  <span className="text-xs text-blue-600 dark:text-blue-400 font-bold mt-1 flex items-center gap-0.5">
-                                    <span>Xem tất cả {b.name}</span>
-                                    <span>→</span>
+                                  <span className="text-xs text-muted-foreground font-medium mt-1">
+                                    Xem tất cả {b.name} →
                                   </span>
                                 </button>
                               )}
@@ -959,10 +992,10 @@ export default function CatalogExplorer({
                                     const el = document.getElementById(groupKey);
                                     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
                                   }}
-                                  className="w-full py-2 px-3 min-h-[44px] rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/80 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 flex items-center justify-center gap-1.5 shadow-2xs active:scale-[0.98] transition-all"
+                                  className="w-full py-2 px-3 min-h-[44px] rounded-lg border border-border bg-card text-xs font-medium text-foreground flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
                                 >
                                   <span>Thu gọn danh sách {b.name}</span>
-                                  <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                                  <ChevronUp className="w-3.5 h-3.5 text-muted-foreground" />
                                 </button>
                               </div>
                             )}
@@ -1007,18 +1040,17 @@ export default function CatalogExplorer({
                               <button
                                 type="button"
                                 onClick={() => toggleMobileGroup(sectionGroupKey)}
-                                className="md:hidden flex flex-col items-center justify-center p-3.5 rounded-2xl border-2 border-dashed border-blue-500/30 dark:border-blue-400/20 bg-gradient-to-b from-blue-50/70 to-indigo-50/70 dark:from-blue-950/20 dark:to-indigo-950/20 hover:border-blue-500 active:scale-[0.98] transition-all text-center min-h-[190px]"
+                                className="md:hidden flex flex-col items-center justify-center p-4 rounded-xl border border-dashed border-border bg-card hover:bg-secondary active:scale-[0.98] transition-all text-center min-h-[190px]"
                                 aria-label={`Xem thêm ${remainingSectionCount} dịch vụ ${sec.shortLabel}`}
                               >
-                                <div className="w-10 h-10 rounded-full bg-blue-600/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-2 shadow-xs group-hover:scale-110 transition-transform">
-                                  <ChevronDown className="w-5 h-5 animate-bounce" />
+                                <div className="w-10 h-10 rounded-lg border border-border bg-secondary text-foreground flex items-center justify-center mb-2">
+                                  <ChevronDown className="w-5 h-5" />
                                 </div>
-                                <span className="text-xs font-black text-slate-800 dark:text-white">
+                                <span className="text-xs font-bold text-foreground">
                                   +{remainingSectionCount} dịch vụ khác
                                 </span>
-                                <span className="text-xs text-blue-600 dark:text-blue-400 font-bold mt-1 flex items-center gap-0.5">
-                                  <span>Xem tất cả {sec.shortLabel}</span>
-                                  <span>→</span>
+                                <span className="text-xs text-muted-foreground font-medium mt-1">
+                                  Xem tất cả {sec.shortLabel} →
                                 </span>
                               </button>
                             )}
@@ -1034,10 +1066,10 @@ export default function CatalogExplorer({
                                   const el = document.getElementById(`section-${sec.id}`);
                                   if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
                                 }}
-                                className="w-full py-2 px-3 min-h-[44px] rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/80 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 flex items-center justify-center gap-1.5 shadow-2xs active:scale-[0.98] transition-all"
+                                className="w-full py-2 px-3 min-h-[44px] rounded-lg border border-border bg-card text-xs font-medium text-foreground flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
                               >
                                 <span>Thu gọn danh sách {sec.shortLabel}</span>
-                                <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                                <ChevronUp className="w-3.5 h-3.5 text-muted-foreground" />
                               </button>
                             </div>
                           )}
@@ -1051,10 +1083,10 @@ export default function CatalogExplorer({
           </div>
         </div>
       ) : (
-        /* Polished Accessible Empty State */
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/60 px-6 py-16 text-center max-w-md mx-auto my-10 shadow-xs">
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 border border-primary/20 text-primary shadow-2xs">
-            <PackageX className="h-7 w-7" />
+        /* Polished Monochrome Empty State */
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 py-16 text-center max-w-md mx-auto my-10">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-secondary border border-border text-muted-foreground">
+            <PackageX className="h-6 w-6" />
           </div>
           <h3 className="text-base font-bold text-foreground">
             {selectedBrandId && selectedBrandId !== "all"
@@ -1074,7 +1106,7 @@ export default function CatalogExplorer({
           </p>
           <button
             onClick={clearFilters}
-            className="mt-5 inline-flex items-center gap-1.5 min-h-[44px] rounded-xl bg-primary text-primary-foreground px-5 py-2 text-xs font-semibold hover:bg-primary/90 transition-colors shadow-xs"
+            className="mt-5 inline-flex items-center gap-1.5 min-h-[44px] rounded-lg bg-foreground text-background px-5 py-2 text-xs font-semibold hover:opacity-85 transition-opacity cursor-pointer"
           >
             <span>Xem tất cả sản phẩm ({allProducts.length})</span>
           </button>

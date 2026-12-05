@@ -3,143 +3,252 @@
 @tailwind utilities;
 
 /* ==========================================================================
-   KhoDEE V2 Semantic Design Tokens (Swiss Tech Minimalism / High Contrast)
+   KhoDEE V2 // Monolith Swiss Architectural Monochrome Design System
+   98% Achromatic Ink, Titanium & Archival Paper — Zero Rainbow Slop
    ========================================================================== */
 
 :root {
   color-scheme: light;
-  
-  /* Core Surfaces & Canvas */
-  --background: 210 40% 98%;              /* #f8fafc Clean Slate 50 */
-  --foreground: 222 47% 11%;              /* #0f172a Slate 900 Ink */
-  
+
+  /* Core Surfaces & Canvas (Museum Archival Paper) */
+  --background: 40 12% 96.5%;             /* #f7f6f3 Warm Archival Bone */
+  --foreground: 0 0% 6%;                  /* #0f0f0f Deep Letterpress Ink */
+
   /* Cards & Containers */
-  --card: 0 0% 100%;                      /* #ffffff Pure White */
-  --card-foreground: 222 47% 11%;         /* #0f172a Slate 900 */
-  
+  --card: 0 0% 100%;                      /* #ffffff Pure Gallery White */
+  --card-foreground: 0 0% 6%;             /* #0f0f0f */
+
   /* Popovers & Tooltips */
   --popover: 0 0% 100%;                   /* #ffffff */
-  --popover-foreground: 222 47% 11%;      /* #0f172a */
-  
-  /* Brand Actions & Focus */
-  --primary: 221 83% 53%;                 /* #2563eb Tech Brand Blue 600 (5.22:1 contrast with white) */
-  --primary-foreground: 210 40% 98%;      /* #f8fafc */
-  
+  --popover-foreground: 0 0% 6%;          /* #0f0f0f */
+
+  /* Brand Actions & Focus (Pure Obsidian Ink, 17.9:1 contrast with white) */
+  --primary: 0 0% 9%;                     /* #171717 */
+  --primary-foreground: 0 0% 98%;         /* #fafafa */
+
   /* Secondary Actions */
-  --secondary: 210 40% 96.1%;             /* #f1f5f9 Slate 100 */
-  --secondary-foreground: 222 47% 11%;    /* #0f172a */
-  
+  --secondary: 40 10% 92%;                /* #eceae4 Matte Stone */
+  --secondary-foreground: 0 0% 9%;        /* #171717 */
+
   /* Muted & Neutral Text */
-  --muted: 210 40% 96.1%;                 /* #f1f5f9 */
-  --muted-foreground: 215.4 16.3% 36.9%;  /* #475569 Slate 600 (6.89:1 on card, AA pass) */
-  
-  /* Accent & Success (VietQR, Verified Keys) */
-  --accent: 142 71% 35%;                  /* #059669 Emerald 600 */
-  --accent-foreground: 0 0% 100%;         /* #ffffff */
-  
-  /* Destructive & Danger (Expiry, Errors) */
-  --destructive: 0 72.2% 50.6%;           /* #dc2626 Red 600 (4.62:1 contrast with white, AA pass) */
-  --destructive-foreground: 210 40% 98%;  /* #f8fafc */
-  
+  --muted: 40 9% 90%;                     /* #e8e6e0 */
+  --muted-foreground: 0 0% 40%;           /* #666666 (>5.5:1 AA pass) */
+
+  /* Accent (Monochrome Graphite Ink) */
+  --accent: 0 0% 16%;                     /* #292929 */
+  --accent-foreground: 0 0% 98%;          /* #fafafa */
+
+  /* Destructive & Danger */
+  --destructive: 0 72% 46%;               /* #ca2121 (>5.1:1 AA pass) */
+  --destructive-foreground: 0 0% 100%;    /* #ffffff */
+
   /* Borders, Inputs & Rings */
-  --border: 214.3 31.8% 91.4%;            /* #e2e8f0 Slate 200 */
-  --input: 214.3 31.8% 91.4%;             /* #e2e8f0 Slate 200 */
-  --ring: 221 83% 53%;                    /* #2563eb Blue 600 */
-  
-  /* Corner Radii */
+  --border: 36 8% 85%;                    /* #dbd9d3 Swiss Hairline Rule */
+  --input: 36 8% 83%;                     /* #d6d4cd */
+  --ring: 0 0% 12%;                       /* #1f1f1f */
+
+  /* Corner Radii & Layout (Full-bleed default: 0px sidebar offset) */
   --radius: 0.75rem;                      /* 12px */
+  --sidebar-offset: 0px;
 
   /* Legacy Fallbacks */
-  --bg-primary: #f8fafc;
-  --text-primary: #0f172a;
+  --bg-primary: #f7f6f3;
+  --text-primary: #0f0f0f;
 }
 
 .dark {
   color-scheme: dark;
-  
-  /* Core Surfaces & Canvas */
-  --background: 222 47% 6%;               /* #070b14 Deep Navy Void */
-  --foreground: 210 40% 98%;              /* #f8fafc Slate 50 Crisp */
-  
+
+  /* Core Surfaces & Canvas (True Pitch Obsidian) */
+  --background: 0 0% 2.5%;                /* #060606 Pure Obsidian */
+  --foreground: 0 0% 96%;                 /* #f5f5f5 Archival Titanium White */
+
   /* Cards & Containers */
-  --card: 222 47% 9%;                     /* #0c1220 Elevated Slate Navy Card */
-  --card-foreground: 210 40% 98%;         /* #f8fafc */
-  
+  --card: 0 0% 5%;                        /* #0d0d0d Matte Graphite */
+  --card-foreground: 0 0% 96%;            /* #f5f5f5 */
+
   /* Popovers & Tooltips */
-  --popover: 222 47% 9%;                  /* #0c1220 */
-  --popover-foreground: 210 40% 98%;      /* #f8fafc */
-  
-  /* Brand Actions & Focus */
-  --primary: 217 91% 60%;                 /* #3b82f6 Radiant Tech Blue 500 */
-  --primary-foreground: 222 47% 6%;       /* #070b14 Deep Navy Ink (5.35:1 AA pass) */
-  
+  --popover: 0 0% 6%;                     /* #0f0f0f */
+  --popover-foreground: 0 0% 96%;         /* #f5f5f5 */
+
+  /* Brand Actions & Focus (Gunmetal Titanium, 8.4:1 contrast with white for checkout compatibility) */
+  --primary: 220 10% 30%;                 /* #454b54 */
+  --primary-foreground: 0 0% 100%;        /* #ffffff */
+
   /* Secondary Actions */
-  --secondary: 217 33% 17%;               /* #1e293b Slate 800 */
-  --secondary-foreground: 210 40% 98%;    /* #f8fafc */
-  
+  --secondary: 0 0% 9%;                   /* #171717 Brushed Carbon */
+  --secondary-foreground: 0 0% 94%;       /* #f0f0f0 */
+
   /* Muted & Neutral Text */
-  --muted: 217 33% 15%;                   /* #172033 Deep Muted Navy */
-  --muted-foreground: 215 20.2% 65.1%;    /* #94a3b8 Slate 400 (7.24:1 on card, AAA pass) */
-  
-  /* Accent & Success (VietQR, Verified Keys) */
-  --accent: 142 71% 45%;                  /* #10b981 Radiant Emerald 500 (8.06:1 on card) */
-  --accent-foreground: 222 47% 6%;        /* #070b14 */
-  
-  /* Destructive & Danger (High Contrast Red on Dark Navy) */
-  --destructive: 0 76% 54%;               /* #e23636 */
+  --muted: 0 0% 8%;                       /* #141414 */
+  --muted-foreground: 0 0% 58%;           /* #949494 (>6.8:1 AAA pass) */
+
+  /* Accent (Titanium Silver) */
+  --accent: 0 0% 82%;                     /* #d1d1d1 */
+  --accent-foreground: 0 0% 4%;           /* #0a0a0a */
+
+  /* Destructive & Danger */
+  --destructive: 0 72% 52%;               /* #dc2d2d */
   --destructive-foreground: 0 0% 100%;    /* #ffffff */
-  
+
   /* Borders, Inputs & Rings */
-  --border: 217 33% 20%;                  /* #222c3d Subtle Slate Hairline */
-  --input: 217 33% 20%;                   /* #222c3d */
-  --ring: 217 91% 60%;                    /* #3b82f6 */
+  --border: 0 0% 14%;                     /* #242424 Razor Swiss Hairline */
+  --input: 0 0% 16%;                      /* #292929 */
+  --ring: 0 0% 72%;                       /* #b8b8b8 */
 
   /* Legacy Fallbacks */
-  --bg-primary: #070b14;
-  --text-primary: #f8fafc;
+  --bg-primary: #060606;
+  --text-primary: #f5f5f5;
 }
 
-body {
-  font-family: var(--font-ibm-plex-sans), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+@layer base {
+  body {
+    font-family: var(--font-be-vietnam-pro), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display), var(--font-be-vietnam-pro), system-ui, sans-serif;
+  }
+
+  code, kbd, samp, pre {
+    font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
 }
 
-code, kbd, samp, pre {
-  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+/* ==========================================================================
+   Monochrome Architectural Surfaces, Hairlines & Optical Spotlight
+   ========================================================================== */
+
+.atelier-grid {
+  background-size: 40px 40px;
+  background-image:
+    linear-gradient(to right, rgba(15, 15, 15, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 15, 15, 0.045) 1px, transparent 1px);
 }
 
-/* Custom Eye-Catching Tech Studio Animations */
+.dark .atelier-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+}
+
+.atelier-dots {
+  background-size: 22px 22px;
+  background-image: radial-gradient(circle, rgba(15, 15, 15, 0.1) 1px, transparent 1px);
+}
+
+.dark .atelier-dots {
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.075) 1px, transparent 1px);
+}
+
+.surface-specular {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.035), 0 12px 28px -22px rgba(0, 0, 0, 0.14);
+}
+
+.dark .surface-specular {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.055),
+    0 20px 44px -28px rgba(0, 0, 0, 0.85);
+}
+
+/* Pure Achromatic Optical Spotlight (Zero Color Bleeding) */
+.spotlight-card {
+  position: relative;
+  --spot-x: 50%;
+  --spot-y: 0%;
+}
+
+.spotlight-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  background: radial-gradient(
+    380px circle at var(--spot-x) var(--spot-y),
+    rgba(0, 0, 0, 0.04),
+    transparent 62%
+  );
+  z-index: 1;
+}
+
+.dark .spotlight-card::before {
+  background: radial-gradient(
+    400px circle at var(--spot-x) var(--spot-y),
+    rgba(255, 255, 255, 0.065),
+    transparent 65%
+  );
+}
+
+.spotlight-card:hover::before {
+  opacity: 1;
+}
+
+.spotlight-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* Subtle Overhead Studio Key Light (Pure Silver/Mist — Zero Colored Mesh!) */
+.glow-mesh {
+  background: radial-gradient(
+    ellipse 64% 42% at 50% 0%,
+    rgba(0, 0, 0, 0.035) 0%,
+    transparent 70%
+  );
+}
+
+.dark .glow-mesh {
+  background: radial-gradient(
+    ellipse 60% 42% at 50% 0%,
+    rgba(255, 255, 255, 0.055) 0%,
+    transparent 72%
+  );
+}
+
+/* Architectural Frosted Glass Surface */
+.glass-surface {
+  background: rgba(247, 246, 243, 0.86);
+  backdrop-filter: blur(18px) saturate(110%);
+  -webkit-backdrop-filter: blur(18px) saturate(110%);
+  border: 1px solid hsl(var(--border));
+}
+
+.dark .glass-surface {
+  background: rgba(6, 6, 6, 0.82);
+  backdrop-filter: blur(18px) saturate(110%);
+  -webkit-backdrop-filter: blur(18px) saturate(110%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+/* ==========================================================================
+   Precision Keyframe Choreography
+   ========================================================================== */
+
 @keyframes pulse-subtle {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.85; transform: scale(1.02); }
+  50% { opacity: 0.78; transform: scale(1.015); }
 }
 
-@keyframes smooth-pop { 0% { transform: scale(0.96); opacity: 0.95; } 100% { transform: scale(1); opacity: 1; } }
-
-@keyframes glow-line {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(200%); }
+@keyframes smooth-pop {
+  0% { transform: scale(0.96); opacity: 0.92; }
+  100% { transform: scale(1); opacity: 1; }
 }
 
 @keyframes float-slow {
-  0%, 100% { transform: translateY(0px) rotate(0deg); }
-  50% { transform: translateY(-8px) rotate(1deg); }
-}
-
-@keyframes pulse-glow {
-  0%, 100% { opacity: 0.35; transform: scale(1); }
-  50% { opacity: 0.65; transform: scale(1.06); }
-}
-
-@keyframes shimmer-sweep {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(200%); }
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
 }
 
 @keyframes fade-slide-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.99);
+    transform: translateY(8px) scale(0.99);
   }
   to {
     opacity: 1;
@@ -149,8 +258,28 @@ code, kbd, samp, pre {
 
 @keyframes checkmark-pop {
   0% { transform: scale(0.4); opacity: 0; }
-  60% { transform: scale(1.2); opacity: 1; }
+  65% { transform: scale(1.1); opacity: 1; }
   100% { transform: scale(1); }
+}
+
+@keyframes marquee {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+@keyframes marquee-reverse {
+  0% { transform: translateX(-50%); }
+  100% { transform: translateX(0%); }
+}
+
+@keyframes laser-sweep {
+  0% { top: 4%; opacity: 0.65; }
+  50% { opacity: 1; }
+  100% { top: 92%; opacity: 0.65; }
+}
+
+@keyframes signal-dash {
+  to { stroke-dashoffset: -48; }
 }
 
 .animate-pulse-subtle {
@@ -158,114 +287,114 @@ code, kbd, samp, pre {
 }
 
 .animate-smooth-pop {
-  animation: smooth-pop 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: smooth-pop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .animate-float-slow {
   animation: float-slow 6s ease-in-out infinite;
 }
 
-.animate-pulse-glow {
-  animation: pulse-glow 4s ease-in-out infinite;
-}
-
-.animate-shimmer-sweep {
-  animation: shimmer-sweep 2.5s infinite linear;
-}
-
 .animate-fade-slide-in {
-  animation: fade-slide-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fade-slide-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-checkmark-pop {
-  animation: checkmark-pop 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* Smooth Focus & Interactive Feedback */
-.btn-tech {
-  position: relative;
-  overflow: hidden;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.btn-tech:active {
-  transform: scale(0.97);
-}
-
-/* Slim Custom Scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(150, 150, 150, 0.25);
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(150, 150, 150, 0.45);
-}
-
-
-/* Marquee Animations for Live Order Ticker */
-@keyframes marquee {
-  0% { transform: translateX(0%); }
-  100% { transform: translateX(-50%); }
+  animation: checkmark-pop 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-marquee {
   display: flex;
   width: max-content;
-  animation: marquee 35s linear infinite;
+  animation: marquee 42s linear infinite;
 }
 
-.animate-marquee:hover {
+.animate-marquee-slow {
+  display: flex;
+  width: max-content;
+  animation: marquee 54s linear infinite;
+}
+
+.animate-marquee-reverse {
+  display: flex;
+  width: max-content;
+  animation: marquee-reverse 56s linear infinite;
+}
+
+.animate-marquee:hover,
+.animate-marquee-slow:hover,
+.animate-marquee-reverse:hover {
   animation-play-state: paused;
 }
 
-/* Laser Scanning Line for VietQR */
-@keyframes laser-sweep {
-  0% { top: 0%; opacity: 0.8; }
-  50% { opacity: 1; }
-  100% { top: 95%; opacity: 0.8; }
-}
-
 .animate-laser-sweep {
-  animation: laser-sweep 2.5s infinite linear;
+  animation: laser-sweep 2.2s ease-in-out infinite alternate;
 }
 
-/* Glassmorphism Surface & Bento Glow */
-.glass-surface {
-  background: rgba(18, 24, 38, 0.75);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+.animate-signal-dash {
+  stroke-dasharray: 5 7;
+  animation: signal-dash 1.6s linear infinite;
 }
 
-.glass-surface:hover {
-  border-color: rgba(96, 165, 250, 0.35);
-  box-shadow: 0 20px 40px -15px rgba(37, 99, 235, 0.25);
+/* Tactile Press & Micro-interaction */
+.btn-tech {
+  position: relative;
+  overflow: hidden;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.glow-mesh {
-  background: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.06) 40%, transparent 70%);
+.btn-tech:active {
+  transform: scale(0.975);
 }
 
-/* Layout Responsive Sidebar Offset & Mobile Dock Spacing */
-:root {
-  --sidebar-offset: 268px;
+/* Slim Custom Scrollbar */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(140, 140, 140, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(140, 140, 140, 0.45);
+}
+
+/* Layout Responsive Sidebar Offset (0px default -> 268px when user opens drawer on desktop) */
 @media (min-width: 1024px) {
   body:not(.admin-layout) {
-    padding-left: var(--sidebar-offset, 268px);
-    transition: padding-left 300ms ease-in-out;
+    padding-left: var(--sidebar-offset, 0px);
+    transition: padding-left 320ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 }
 
 @media (max-width: 1023px) {
   body:not(.admin-layout) {
-    padding-bottom: 4rem;
+    padding-bottom: 4.5rem;
+  }
+}
+
+/* Reduced Motion Accessibility Safeguard */
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee,
+  .animate-marquee-slow,
+  .animate-marquee-reverse,
+  .animate-float-slow,
+  .animate-laser-sweep,
+  .animate-signal-dash {
+    animation: none !important;
   }
 }

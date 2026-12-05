@@ -4,13 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSidebar } from "@/contexts/SidebarContext";
-import {
-  Home,
-  LayoutGrid,
-  Wallet,
-  Search,
-  User,
-} from "lucide-react";
+import { Home, LayoutGrid, Wallet, Search, User } from "lucide-react";
 
 export default function MobileBottomDock() {
   const pathname = usePathname();
@@ -31,7 +25,6 @@ export default function MobileBottomDock() {
     return () => window.removeEventListener("auth-change", checkAuth);
   }, []);
 
-  // Do not render on admin or checkout routes where custom bottom bars exist
   if (pathname?.startsWith("/admin") || pathname?.startsWith("/checkout")) {
     return null;
   }
@@ -41,75 +34,73 @@ export default function MobileBottomDock() {
   const isLookup = pathname?.startsWith("/lookup");
   const isProfile = pathname?.startsWith("/profile") || pathname?.startsWith("/login");
 
+  const itemBase =
+    "relative flex flex-col items-center justify-center min-h-[44px] py-1.5 rounded-lg transition-colors active:scale-95";
+
   return (
     <nav
       aria-label="Thanh điều hướng di động"
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#070b14]/95 border-t border-slate-200 dark:border-white/10 backdrop-blur-xl px-2 py-1 shadow-2xl safe-area-bottom select-none"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-surface border-t border-border px-2 py-1 safe-area-bottom select-none"
     >
-      <div className="grid grid-cols-5 items-center justify-around max-w-md mx-auto text-[10px] font-medium">
-        {/* 1. Trang chủ */}
+      <div className="grid grid-cols-5 items-center justify-around max-w-md mx-auto text-[10.5px] font-medium gap-1">
         <Link
           href="/"
-          className={`flex flex-col items-center justify-center py-1.5 transition-colors ${
+          className={`${itemBase} ${
             isHome && !isMobileOpen
-              ? "text-blue-600 dark:text-blue-400 font-bold"
-              : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+              ? "text-foreground font-semibold bg-secondary"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <Home className="w-5 h-5 mb-0.5" />
+          <Home className="w-[18px] h-[18px] mb-0.5" />
           <span>Trang chủ</span>
         </Link>
 
-        {/* 2. Danh mục (Opens full slide-over drawer) */}
         <button
           type="button"
           onClick={toggleMobile}
-          className={`flex flex-col items-center justify-center py-1.5 transition-colors ${
+          className={`${itemBase} cursor-pointer ${
             isMobileOpen
-              ? "text-blue-600 dark:text-blue-400 font-bold"
-              : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+              ? "text-foreground font-semibold bg-secondary"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <LayoutGrid className="w-5 h-5 mb-0.5" />
+          <LayoutGrid className="w-[18px] h-[18px] mb-0.5" />
           <span>Danh mục</span>
         </button>
 
-        {/* 3. Nạp ví */}
         <Link
           href="/topup"
-          className={`flex flex-col items-center justify-center py-1.5 transition-colors ${
+          className={`${itemBase} ${
             isTopup
-              ? "text-emerald-600 dark:text-emerald-400 font-bold"
-              : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+              ? "text-foreground font-semibold bg-secondary"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <Wallet className="w-5 h-5 mb-0.5" />
+          <Wallet className="w-[18px] h-[18px] mb-0.5" />
           <span>Nạp ví</span>
         </Link>
 
-        {/* 4. Tra cứu */}
         <Link
           href="/lookup"
-          className={`flex flex-col items-center justify-center py-1.5 transition-colors ${
+          className={`${itemBase} ${
             isLookup
-              ? "text-blue-600 dark:text-blue-400 font-bold"
-              : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+              ? "text-foreground font-semibold bg-secondary"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <Search className="w-5 h-5 mb-0.5" />
+          <Search className="w-[18px] h-[18px] mb-0.5" />
           <span>Tra cứu</span>
         </Link>
 
-        {/* 5. Tài khoản */}
         <Link
           href={isLoggedIn ? "/profile" : "/login"}
-          className={`flex flex-col items-center justify-center py-1.5 transition-colors ${
+          className={`${itemBase} ${
             isProfile
-              ? "text-blue-600 dark:text-blue-400 font-bold"
-              : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+              ? "text-foreground font-semibold bg-secondary"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <User className="w-5 h-5 mb-0.5" />
+          <User className="w-[18px] h-[18px] mb-0.5" />
           <span>{isLoggedIn ? "Tài khoản" : "Đăng nhập"}</span>
         </Link>
       </div>

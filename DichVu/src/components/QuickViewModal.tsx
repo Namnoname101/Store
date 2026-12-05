@@ -730,7 +730,7 @@ export default function QuickViewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md animate-in fade-in duration-150"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/65 backdrop-blur-md animate-fade-slide-in"
       onClick={onClose}
     >
       <div
@@ -738,24 +738,25 @@ export default function QuickViewModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="quick-view-title"
-        className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl transition-all max-h-[90vh] flex flex-col"
+        className="relative w-full max-w-xl overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-2xl surface-specular transition-all max-h-[90vh] flex flex-col animate-smooth-pop"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header bar */}
-        <div className="flex items-center justify-between border-b border-border px-5 py-3.5 bg-muted/30 shrink-0">
+        <div className="flex items-center justify-between border-b border-border px-5 py-3 bg-secondary/45 shrink-0">
           <div className="flex items-center gap-2">
-            <span id="quick-view-title" className="text-xs font-semibold text-muted-foreground">
+            <span id="quick-view-title" className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
               Mua nhanh
             </span>
             {isAdminPreview && (
               <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                Preview
+                Preview Mode
               </span>
             )}
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="h-9 w-9 flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+            className="min-h-[44px] min-w-[44px] h-11 w-11 flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Đóng"
           >
             <X className="h-4 w-4" />
@@ -791,28 +792,38 @@ export default function QuickViewModal({
                 <span className="rounded-md border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
                   {product.category?.name || "Dịch vụ số"}
                 </span>
-                {hideExactStock || inStock ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    {hideExactStock ? "Giao tự động 24/7" : `Sẵn ${product.stockCount} suất`}
+                {hideExactStock ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 text-xs font-semibold text-accent font-mono">
+                    <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
+                    Sẵn hàng
+                  </span>
+                ) : (product.stockCount ?? 0) > 5 ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 text-xs font-semibold text-accent font-mono">
+                    <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
+                    Sẵn hàng ({product.stockCount})
+                  </span>
+                ) : (product.stockCount ?? 0) > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400 font-mono">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                    Còn ít ({product.stockCount})
                   </span>
                 ) : allowsManualFulfillment ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
                     Giao 5–15p
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 border border-destructive/25 px-2.5 py-0.5 text-xs font-semibold text-destructive">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 border border-destructive/20 px-2.5 py-0.5 text-xs font-semibold text-destructive">
                     Tạm hết hàng
                   </span>
                 )}
               </div>
 
-              <h3 className="text-sm sm:text-base font-bold text-foreground leading-snug line-clamp-2">
+              <h3 className="font-display text-sm sm:text-base font-bold text-foreground leading-snug line-clamp-2">
                 {product.title}
               </h3>
 
               <div className="mt-1.5 flex items-baseline gap-2">
-                <span className="text-xl font-extrabold text-primary font-mono">
+                <span className="text-xl font-extrabold text-primary font-mono tabular-nums">
                   {formatVND(product.price)}
                 </span>
                 {isSMM && (
@@ -829,7 +840,7 @@ export default function QuickViewModal({
 
           {/* Short summary from product description (first 3 lines) */}
           {product.description && (
-            <div className="rounded-xl border border-border bg-secondary/30 p-3.5 text-xs text-muted-foreground leading-relaxed whitespace-pre-line line-clamp-4">
+            <div className="rounded-xl border border-border bg-secondary/35 p-3.5 text-xs text-muted-foreground leading-relaxed whitespace-pre-line line-clamp-4">
               {product.description}
             </div>
           )}
@@ -860,14 +871,14 @@ export default function QuickViewModal({
                       const val = parseInt(e.target.value, 10);
                       setQuantity(isNaN(val) ? 0 : val);
                     }}
-                    className="flex-1 rounded-xl border border-border bg-secondary/60 py-2 px-3 text-sm font-bold text-foreground font-mono focus:border-primary focus:outline-none"
+                    className="flex-1 min-h-[44px] rounded-xl border border-border bg-secondary/60 py-2 px-3 text-sm font-bold text-foreground font-mono focus:border-primary focus:outline-none"
                     placeholder={`Tối thiểu ${effectiveMin}`}
                   />
                   <button
                     type="button"
                     disabled={isLoading || quantity <= effectiveMin}
                     onClick={() => handleQuantityChange(-100)}
-                    className="h-10 w-10 flex items-center justify-center rounded-xl border border-border bg-secondary/60 text-foreground hover:bg-secondary disabled:opacity-40"
+                    className="min-h-[44px] min-w-[44px] h-11 w-11 flex items-center justify-center rounded-xl border border-border bg-secondary/60 text-foreground hover:bg-secondary disabled:opacity-40 cursor-pointer"
                     aria-label="Giảm 100"
                   >
                     <Minus className="h-4 w-4" />
@@ -876,7 +887,7 @@ export default function QuickViewModal({
                     type="button"
                     disabled={isLoading}
                     onClick={() => handleQuantityChange(100)}
-                    className="h-10 w-10 flex items-center justify-center rounded-xl border border-border bg-secondary/60 text-foreground hover:bg-secondary"
+                    className="min-h-[44px] min-w-[44px] h-11 w-11 flex items-center justify-center rounded-xl border border-border bg-secondary/60 text-foreground hover:bg-secondary cursor-pointer"
                     aria-label="Tăng 100"
                   >
                     <Plus className="h-4 w-4" />

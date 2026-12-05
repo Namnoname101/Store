@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import {
   BookOpen,
   Code2,
@@ -16,6 +17,8 @@ import {
   XCircle,
 } from "lucide-react";
 import CodexApiGuideHub from "@/components/CodexApiGuideHub";
+import { AI_FRONTIER_MODELS } from "@/lib/constants/ai-models";
+import { SPRING_SNAPPY } from "@/components/motion/MotionPrimitives";
 
 export interface ProductDetailTabsProps {
   product: {
@@ -164,11 +167,11 @@ console.log(res.choices[0].message.content);`,
 
   return (
     <div className="w-full space-y-5">
-      {/* Clean Contextual Tab Bar */}
+      {/* Clean Contextual Tab Bar with Monochrome Framer Motion Indicator */}
       <div
         role="tablist"
         aria-label="Thông tin sản phẩm"
-        className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 p-1 rounded-xl border border-border bg-secondary/40"
+        className="flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 rounded-xl border border-border bg-secondary/50"
       >
         <button
           id="tab-info"
@@ -177,13 +180,20 @@ console.log(res.choices[0].message.content);`,
           aria-selected={activeTab === "info"}
           aria-controls="tabpanel-info"
           onClick={() => setActiveTab("info")}
-          className={`flex-1 min-h-[44px] sm:min-h-[40px] px-2 sm:px-3 py-2 rounded-lg text-[11px] sm:text-sm font-semibold flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition-all ${
+          className={`relative z-10 flex-1 min-h-[44px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-2 rounded-lg text-[11.5px] sm:text-sm font-semibold flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition-colors cursor-pointer ${
             activeTab === "info"
-              ? "bg-card text-foreground shadow-xs border border-border/60"
+              ? "text-background"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <BookOpen className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-primary shrink-0" />
+          {activeTab === "info" && (
+            <motion.span
+              layoutId="product-detail-tab-bg"
+              transition={SPRING_SNAPPY}
+              className="absolute inset-0 rounded-lg bg-foreground -z-10"
+            />
+          )}
+          <BookOpen className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
           <span>Chi tiết &amp; Lưu ý</span>
         </button>
 
@@ -195,13 +205,20 @@ console.log(res.choices[0].message.content);`,
             aria-selected={activeTab === "guide"}
             aria-controls="tabpanel-guide"
             onClick={() => setActiveTab("guide")}
-            className={`flex-1 min-h-[44px] sm:min-h-[40px] px-2 sm:px-3 py-2 rounded-lg text-[11px] sm:text-sm font-semibold flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition-all ${
+            className={`relative z-10 flex-1 min-h-[44px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-2 rounded-lg text-[11.5px] sm:text-sm font-semibold flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition-colors cursor-pointer ${
               activeTab === "guide"
-                ? "bg-card text-foreground shadow-xs border border-border/60"
+                ? "text-background"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <HelpCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-primary shrink-0" />
+            {activeTab === "guide" && (
+              <motion.span
+                layoutId="product-detail-tab-bg"
+                transition={SPRING_SNAPPY}
+                className="absolute inset-0 rounded-lg bg-foreground -z-10"
+              />
+            )}
+            <HelpCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
             <span>Hướng dẫn sử dụng</span>
           </button>
         )}
@@ -214,13 +231,20 @@ console.log(res.choices[0].message.content);`,
             aria-selected={activeTab === "api"}
             aria-controls="tabpanel-api"
             onClick={() => setActiveTab("api")}
-            className={`flex-1 min-h-[44px] sm:min-h-[40px] px-2 sm:px-3 py-2 rounded-lg text-[11px] sm:text-sm font-semibold flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition-all ${
+            className={`relative z-10 flex-1 min-h-[44px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-2 rounded-lg text-[11.5px] sm:text-sm font-semibold flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition-colors cursor-pointer ${
               activeTab === "api"
-                ? "bg-card text-foreground shadow-xs border border-border/60"
+                ? "text-background"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <Code2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-primary shrink-0" />
+            {activeTab === "api" && (
+              <motion.span
+                layoutId="product-detail-tab-bg"
+                transition={SPRING_SNAPPY}
+                className="absolute inset-0 rounded-lg bg-foreground -z-10"
+              />
+            )}
+            <Code2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
             <span>Kết nối API</span>
           </button>
         )}
@@ -448,7 +472,7 @@ console.log(res.choices[0].message.content);`,
                 <button
                   type="button"
                   onClick={() => handleCopy("base-url", apiBaseUrl)}
-                  className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground shrink-0"
+                  className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
                   title="Sao chép Base URL"
                 >
                   {copiedSnippet === "base-url" ? (
@@ -464,6 +488,22 @@ console.log(res.choices[0].message.content);`,
                 <code className="font-mono text-foreground font-bold truncate block">
                   Bearer sk-your-api-key
                 </code>
+              </div>
+            </div>
+
+            {/* Supported Frontier AI Model Matrix (SSOT) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px] font-mono">
+              <div className="rounded-xl border border-border bg-background/70 px-3 py-2">
+                <span className="text-muted-foreground block">Anthropic</span>
+                <span className="font-bold text-foreground">{AI_FRONTIER_MODELS.claude.latestGeneration}</span>
+              </div>
+              <div className="rounded-xl border border-border bg-background/70 px-3 py-2">
+                <span className="text-muted-foreground block">OpenAI</span>
+                <span className="font-bold text-foreground">{AI_FRONTIER_MODELS.openai.latestGeneration}</span>
+              </div>
+              <div className="rounded-xl border border-border bg-background/70 px-3 py-2">
+                <span className="text-muted-foreground block">Google</span>
+                <span className="font-bold text-foreground">{AI_FRONTIER_MODELS.gemini.latestGeneration}</span>
               </div>
             </div>
           </div>

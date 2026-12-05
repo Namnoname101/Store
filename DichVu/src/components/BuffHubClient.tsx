@@ -475,16 +475,16 @@ export default function BuffHubClient({
 
   return (
     <div className="space-y-6">
-      {/* Platform Selector — No clipped subtitles, responsive breakpoints to avoid single-letter truncation */}
+      {/* Platform Selector — Monochrome Swiss Dock */}
       <section aria-labelledby="buff-platform-heading" className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 id="buff-platform-heading" className="text-sm font-semibold text-foreground">
-            Chọn Kênh Mạng Xã Hội
+          <h2 id="buff-platform-heading" className="text-xs font-mono uppercase tracking-[0.12em] text-muted-foreground">
+            01 // Chọn Kênh Mạng Xã Hội
           </h2>
           {compact && (
             <Link
               href={`/buff?platform=${selectedPlatform}`}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-foreground hover:underline whitespace-nowrap shrink-0"
             >
               <span>Mở toàn trang</span>
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -505,21 +505,31 @@ export default function BuffHubClient({
                 key={plat.id}
                 type="button"
                 onClick={() => handleSelectPlatform(plat.id)}
-                className={`group flex flex-col justify-between gap-1.5 rounded-xl border p-3 text-left transition-all min-h-[68px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                className={`group flex flex-col justify-between gap-1.5 rounded-xl border p-3 text-left transition-all min-h-[68px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   active
-                    ? "border-blue-600 dark:border-blue-500 bg-blue-600/[0.07] dark:bg-blue-500/15 ring-1 ring-blue-500/30"
-                    : "border-border bg-card hover:bg-secondary/60"
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border bg-card hover:bg-secondary/60 text-foreground"
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/80">
+                  <div
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
+                      active
+                        ? "bg-background/15 border-background/20"
+                        : "bg-background border-border"
+                    }`}
+                  >
                     <BrandLogo brandName={plat.id} size={15} />
                   </div>
-                  <span className="text-sm font-bold text-foreground whitespace-nowrap">
+                  <span className="text-sm font-bold whitespace-nowrap">
                     {plat.name}
                   </span>
                 </div>
-                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                <span
+                  className={`text-xs font-mono whitespace-nowrap ${
+                    active ? "text-background/75" : "text-muted-foreground"
+                  }`}
+                >
                   {typeCount} loại · {count} gói
                 </span>
               </button>
@@ -535,10 +545,10 @@ export default function BuffHubClient({
           {/* Service Type Selector */}
           <section aria-labelledby="buff-service-type-heading" className="space-y-2.5">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 id="buff-service-type-heading" className="text-sm font-semibold text-foreground">
-                Loại dịch vụ {activePlatformName}
+              <h2 id="buff-service-type-heading" className="text-xs font-mono uppercase tracking-[0.12em] text-muted-foreground">
+                02 // Loại dịch vụ {activePlatformName}
               </h2>
-              <span className="text-xs text-muted-foreground whitespace-nowrap">
+              <span className="text-xs font-mono text-muted-foreground whitespace-nowrap">
                 {availableTypes.length} loại · {platformProducts.length} server
               </span>
             </div>
@@ -552,9 +562,9 @@ export default function BuffHubClient({
                     key={t.key}
                     type="button"
                     onClick={() => handleSelectType(t.key)}
-                    className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 min-h-[44px] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                    className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 min-h-[44px] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       isActive
-                        ? "border-blue-600 bg-blue-600 text-white shadow-xs"
+                        ? "border-foreground bg-foreground text-background"
                         : "border-border bg-card text-foreground hover:bg-secondary/80"
                     }`}
                   >
@@ -562,8 +572,8 @@ export default function BuffHubClient({
                     <span>{t.label}</span>
                     {t.count > 1 && (
                       <span
-                        className={`text-[11px] font-medium ${
-                          isActive ? "text-blue-100" : "text-muted-foreground"
+                        className={`text-[11px] font-mono ${
+                          isActive ? "text-background/75" : "text-muted-foreground"
                         }`}
                       >
                         ({t.count})
@@ -578,10 +588,10 @@ export default function BuffHubClient({
           {/* Server List */}
           <section aria-labelledby="buff-server-heading" className="space-y-2.5">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 id="buff-server-heading" className="text-sm font-semibold text-foreground">
-                Chọn server thực hiện
+              <h2 id="buff-server-heading" className="text-xs font-mono uppercase tracking-[0.12em] text-muted-foreground">
+                03 // Chọn server thực hiện
               </h2>
-              <span className="text-xs text-muted-foreground">Sắp xếp theo giá từ thấp lên cao</span>
+              <span className="text-xs text-muted-foreground">Giá từ thấp lên cao</span>
             </div>
 
             <div className="space-y-2">
@@ -612,9 +622,9 @@ export default function BuffHubClient({
                         handleSelectServer(srv);
                       }
                     }}
-                    className={`rounded-xl border p-3.5 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                    className={`rounded-xl border p-3.5 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       isSelected
-                        ? "border-blue-600 dark:border-blue-500 bg-blue-600/[0.06] dark:bg-blue-500/10 ring-1 ring-blue-500/25"
+                        ? "border-foreground bg-secondary/75"
                         : "border-border bg-card hover:bg-secondary/40"
                     }`}
                   >
@@ -624,7 +634,7 @@ export default function BuffHubClient({
                           aria-hidden="true"
                           className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
                             isSelected
-                              ? "border-blue-600 bg-blue-600 text-white"
+                              ? "border-foreground bg-foreground text-background"
                               : "border-muted-foreground/40"
                           }`}
                         >
@@ -640,16 +650,16 @@ export default function BuffHubClient({
 
                       <div className="text-right shrink-0 space-y-0.5">
                         <div className="flex items-baseline justify-end gap-1">
-                          <span className="text-sm sm:text-base font-bold text-blue-600 dark:text-blue-400 font-mono">
+                          <span className="text-sm sm:text-base font-bold text-foreground font-mono tabular-nums">
                             {formatVND(srv.price)}
                           </span>
                           <span className="text-xs text-muted-foreground">/{srvUnit}</span>
                         </div>
-                        <div className="text-xs text-muted-foreground font-mono">
+                        <div className="text-xs text-muted-foreground font-mono tabular-nums">
                           {formatVND(per1k)} / 1k
                         </div>
                         {discountPct > 0 && (
-                          <span className="inline-block rounded-md border border-rose-500/30 bg-rose-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                          <span className="inline-block rounded bg-foreground px-1.5 py-0.5 text-[10.5px] font-mono font-bold text-background">
                             -{discountPct}%
                           </span>
                         )}
@@ -662,14 +672,14 @@ export default function BuffHubClient({
 
             {/* Selected Server Technical Details */}
             {selectedProduct && (
-              <div className="rounded-xl border border-border bg-secondary/40 p-4 space-y-2">
+              <div className="rounded-xl border border-border bg-card p-4 space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-xs font-semibold text-foreground">
                     Lưu ý vận hành server đang chọn
                   </span>
                   <Link
                     href={`/products/${selectedProduct.slug}`}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-foreground hover:underline whitespace-nowrap shrink-0"
                   >
                     <span>Trang chi tiết</span>
                     <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -687,16 +697,16 @@ export default function BuffHubClient({
 
         {/* Right Column: Live Order Form */}
         <div className="lg:col-span-5" id="buff-order-form">
-          <div className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:sticky lg:top-20">
+          <div className="rounded-2xl border border-border bg-card p-5 surface-specular lg:sticky lg:top-20">
             <div className="flex items-start gap-3 pb-4 mb-4 border-b border-border">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-secondary border border-border mt-0.5">
-                <BrandLogo brandName={selectedPlatform} size={20} />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary border border-border mt-0.5">
+                <BrandLogo brandName={selectedPlatform} size={18} />
               </div>
               <div className="min-w-0 flex-1">
-                <span className="text-xs font-medium text-muted-foreground block">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground block">
                   Thông tin đơn hàng
                 </span>
-                <h3 className="text-sm font-bold text-foreground leading-snug line-clamp-2">
+                <h3 className="text-sm font-bold text-foreground leading-snug line-clamp-2 mt-0.5">
                   {selectedProduct?.title}
                 </h3>
               </div>
@@ -709,7 +719,7 @@ export default function BuffHubClient({
                   htmlFor="buff-target-link"
                   className="text-xs font-semibold text-foreground flex items-center gap-1.5"
                 >
-                  <Globe className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
+                  <Globe className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
                   <span>{linkMeta.label}</span>
                 </label>
                 <input
@@ -721,7 +731,7 @@ export default function BuffHubClient({
                     if (errorMessage) setErrorMessage(null);
                   }}
                   placeholder={linkMeta.placeholder}
-                  className="w-full min-h-[44px] rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full min-h-[44px] rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground transition-colors"
                   disabled={isLoading}
                 />
                 <p className="text-xs text-muted-foreground">
@@ -749,7 +759,7 @@ export default function BuffHubClient({
                     type="button"
                     onClick={() => handleQuantityStep(-1)}
                     disabled={isLoading || quantity <= effectiveMin}
-                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-secondary text-foreground hover:bg-secondary/80 disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-border bg-secondary text-foreground hover:bg-secondary/80 disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label="Giảm số lượng"
                   >
                     <Minus className="h-4 w-4" aria-hidden="true" />
@@ -764,30 +774,30 @@ export default function BuffHubClient({
                       const val = parseInt(e.target.value, 10);
                       setQuantity(Number.isNaN(val) ? effectiveMin : val);
                     }}
-                    className="w-full min-h-[44px] rounded-xl border border-input bg-background px-3 text-center text-sm font-bold font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full min-h-[44px] rounded-lg border border-input bg-background px-3 text-center text-sm font-bold font-mono text-foreground focus:outline-none focus:border-foreground"
                     disabled={isLoading}
                   />
                   <button
                     type="button"
                     onClick={() => handleQuantityStep(1)}
                     disabled={isLoading || quantity >= effectiveMax}
-                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-secondary text-foreground hover:bg-secondary/80 disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-border bg-secondary text-foreground hover:bg-secondary/80 disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label="Tăng số lượng"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
-                {/* Quick preset quantity chips with mobile >= 44px touch targets */}
+                {/* Quick preset quantity chips */}
                 <div className="flex flex-wrap gap-2">
                   {quickChips.map((chip) => (
                     <button
                       key={chip}
                       type="button"
                       onClick={() => setQuantity(chip)}
-                      className={`min-h-[44px] sm:min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-semibold font-mono transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`min-h-[44px] sm:min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-semibold font-mono transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         quantity === chip
-                          ? "border-blue-600 bg-blue-600/12 text-blue-600 dark:text-blue-400"
+                          ? "border-foreground bg-foreground text-background"
                           : "border-border bg-background text-muted-foreground hover:text-foreground hover:bg-secondary/70"
                       }`}
                     >
@@ -802,9 +812,9 @@ export default function BuffHubClient({
                 <button
                   type="button"
                   onClick={() => setShowCouponInput((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer min-h-[36px]"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground hover:underline cursor-pointer min-h-[36px]"
                 >
-                  <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Ticket className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
                   <span>{appliedCoupon ? `Đã áp mã ${appliedCoupon.code}` : "Nhập mã giảm giá / CTV (-5%)"}</span>
                   <ChevronDown
                     aria-hidden="true"
@@ -824,21 +834,21 @@ export default function BuffHubClient({
                             onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                             placeholder="NHẬP MÃ..."
                             aria-label="Mã giảm giá hoặc CTV"
-                            className="w-full min-h-[40px] rounded-lg border border-input bg-card pl-8 pr-2 text-xs font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            className="w-full min-h-[40px] rounded-lg border border-input bg-card pl-8 pr-2 text-xs font-mono text-foreground focus:outline-none focus:border-foreground"
                           />
                         </div>
                         <button
                           type="button"
                           onClick={handleApplyCoupon}
                           disabled={isValidatingCoupon}
-                          className="min-h-[40px] rounded-lg bg-secondary px-3.5 text-xs font-semibold text-foreground hover:bg-secondary/80 cursor-pointer whitespace-nowrap"
+                          className="min-h-[40px] rounded-lg bg-foreground text-background px-3.5 text-xs font-semibold hover:opacity-85 cursor-pointer whitespace-nowrap"
                         >
                           {isValidatingCoupon ? "..." : "Áp dụng"}
                         </button>
                       </div>
                     ) : (
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                        <span className="font-semibold text-foreground font-mono">
                           Mã {appliedCoupon.code} (-{formatVND(appliedCoupon.discountAmount)})
                         </span>
                         <button
@@ -848,7 +858,7 @@ export default function BuffHubClient({
                             setCouponCode("");
                             setCouponFeedback(null);
                           }}
-                          className="p-1.5 text-muted-foreground hover:text-rose-500 cursor-pointer"
+                          className="p-1.5 text-muted-foreground hover:text-foreground cursor-pointer"
                           aria-label="Xóa mã giảm giá"
                         >
                           <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -859,8 +869,8 @@ export default function BuffHubClient({
                       <p
                         className={`text-xs font-medium ${
                           couponFeedback.type === "success"
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-rose-600 dark:text-rose-400"
+                            ? "text-foreground"
+                            : "text-destructive"
                         }`}
                       >
                         {couponFeedback.message}
@@ -874,18 +884,18 @@ export default function BuffHubClient({
               <div className="rounded-xl border border-border bg-secondary/40 p-3.5 space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>Đơn giá server</span>
-                  <span className="font-mono font-semibold text-foreground">
+                  <span className="font-mono font-semibold text-foreground tabular-nums">
                     {formatVND(selectedProduct?.price || 0)} / {unitLabel}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>Số lượng</span>
-                  <span className="font-mono font-semibold text-foreground">
+                  <span className="font-mono font-semibold text-foreground tabular-nums">
                     {quantity.toLocaleString("vi-VN")} {unitLabel}
                   </span>
                 </div>
                 {appliedCoupon && (
-                  <div className="flex items-center justify-between text-xs text-emerald-600 dark:text-emerald-400">
+                  <div className="flex items-center justify-between text-xs text-foreground">
                     <span>Giảm giá ({appliedCoupon.code})</span>
                     <span className="font-mono font-semibold">
                       -{formatVND(appliedCoupon.discountAmount)}
@@ -894,7 +904,7 @@ export default function BuffHubClient({
                 )}
                 <div className="pt-2 mt-1 border-t border-border flex items-baseline justify-between">
                   <span className="text-xs font-bold text-foreground">Tổng thanh toán</span>
-                  <span className="text-xl font-bold text-blue-600 dark:text-blue-400 font-mono">
+                  <span className="text-xl font-bold text-foreground font-mono tabular-nums">
                     {formatVND(netTotal)}
                   </span>
                 </div>
@@ -904,24 +914,24 @@ export default function BuffHubClient({
               {errorMessage && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs font-medium text-rose-700 dark:text-rose-300"
+                  className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs font-medium text-destructive"
                 >
                   <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{errorMessage}</span>
                 </div>
               )}
 
-              {/* Action Buttons — Single line, unified Royal Blue primary button */}
+              {/* Action Buttons — Inverted Monochrome Primary CTA */}
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <button
                   type="button"
                   onClick={handleAddToCart}
                   disabled={isLoading}
-                  className="sm:shrink-0 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-secondary px-4 py-3 text-xs sm:text-sm font-semibold text-foreground hover:bg-secondary/80 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="sm:shrink-0 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-transparent px-4 py-3 text-xs sm:text-sm font-semibold text-foreground hover:bg-secondary transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {cartAddedFeedback ? (
                     <>
-                      <Check className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+                      <Check className="h-4 w-4" aria-hidden="true" />
                       <span>Đã thêm giỏ</span>
                     </>
                   ) : (
@@ -935,7 +945,7 @@ export default function BuffHubClient({
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-3 text-xs sm:text-sm font-bold text-white shadow-sm transition-colors disabled:opacity-60 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-foreground text-background hover:opacity-85 px-5 py-3 text-xs sm:text-sm font-bold transition-opacity disabled:opacity-60 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {isLoading ? (
                     <>
@@ -955,11 +965,11 @@ export default function BuffHubClient({
             {/* Footer Guarantees */}
             <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
-                <Zap className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                 VietQR &amp; Ví 5 giây
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 Tiến độ realtime
               </span>
             </div>
@@ -967,14 +977,14 @@ export default function BuffHubClient({
         </div>
       </div>
 
-      {/* Mobile Sticky Quick-Jump Bar to Order Panel (sits cleanly above MobileBottomDock when scrolled above the order form) */}
+      {/* Mobile Sticky Quick-Jump Bar to Order Panel */}
       {!compact && selectedProduct && !orderFormInView && (
         <div className="fixed bottom-16 inset-x-0 z-30 lg:hidden border-t border-border bg-card/95 backdrop-blur-md px-4 py-2.5 flex items-center justify-between gap-3 shadow-lg">
           <div className="min-w-0 flex-1">
             <div className="text-[11px] text-muted-foreground truncate">
               {selectedProduct.title}
             </div>
-            <div className="text-sm font-bold text-blue-600 dark:text-blue-400 font-mono">
+            <div className="text-sm font-bold text-foreground font-mono tabular-nums">
               {formatVND(netTotal)} ({quantity.toLocaleString("vi-VN")} {unitLabel})
             </div>
           </div>
@@ -984,7 +994,7 @@ export default function BuffHubClient({
               const el = document.getElementById("buff-order-form");
               if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
             }}
-            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 px-4 text-xs font-bold text-white whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg bg-foreground text-background hover:opacity-85 px-4 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>Đặt đơn</span>
             <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />

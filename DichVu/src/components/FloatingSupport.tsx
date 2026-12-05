@@ -2,15 +2,22 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { MessageCircle, X, ExternalLink, ShieldCheck, HeartHandshake } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  MessageCircle,
+  X,
+  ExternalLink,
+  ShieldCheck,
+  Headphones,
+  Send,
+} from "lucide-react";
+import { EASE_EXPO, SPRING_SNAPPY } from "@/components/motion/MotionPrimitives";
 
 export default function FloatingSupport() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
-  const [showTooltip, setShowTooltip] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Dismiss popup on outside click
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (
@@ -24,15 +31,6 @@ export default function FloatingSupport() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Hide initial tooltip quickly so it never obscures page CTAs
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setShowTooltip(false);
-    }, 2500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  // Automatically hide on admin and /buff routes so checkout CTAs remain 100% unobstructed
   if (pathname?.startsWith("/admin") || pathname?.startsWith("/buff")) {
     return null;
   }
@@ -40,115 +38,110 @@ export default function FloatingSupport() {
   return (
     <div
       ref={containerRef}
-      className="fixed bottom-20 right-3 sm:bottom-5 sm:right-5 z-40 select-none print:hidden flex flex-col items-end"
+      className="fixed bottom-[70px] right-3 sm:bottom-5 sm:right-5 z-40 select-none print:hidden flex flex-col items-end"
     >
-      {/* Expanded Support Card */}
-      {isOpen && (
-        <div className="mb-3 w-[300px] sm:w-[330px] rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-zinc-800 p-4 shadow-2xl backdrop-blur-xl animate-in fade-in slide-in-from-bottom-5 duration-200">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
-                <HeartHandshake className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 dark:text-white">Hỗ Trợ Khách Hàng</h4>
-                <div className="flex items-center gap-1.5 text-xs text-emerald-500 dark:text-emerald-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Trực tuyến 24/7</span>
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            transition={{ duration: 0.2, ease: EASE_EXPO }}
+            className="mb-3 w-[304px] sm:w-[336px] rounded-xl bg-card border border-border p-4 shadow-2xl surface-specular"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-secondary border border-border flex items-center justify-center text-foreground">
+                  <Headphones className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-foreground">Hỗ Trợ Trực Tuyến</h4>
+                  <div className="flex items-center gap-1.5 text-[10.5px] font-mono text-muted-foreground">
+                    <span className="w-1.5 h-1.5 rounded-full bg-foreground" />
+                    <span>ONLINE 24/7</span>
+                  </div>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                aria-label="Đóng"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              onClick={() => setIsOpen(false)}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              aria-label="Đóng"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
 
-          <p className="text-xs text-slate-600 dark:text-slate-300 my-3 leading-relaxed">
-            Bạn cần hỗ trợ bảo hành key, tư vấn tài khoản hoặc xử lý sự cố? Liên hệ ngay với chúng tôi:
-          </p>
+            <p className="text-xs text-muted-foreground my-3 leading-relaxed">
+              Cần hỗ trợ cài đặt API, bảo hành key hoặc kích hoạt tài khoản? Kết nối trực tiếp đội ngũ kỹ thuật:
+            </p>
 
-          <div className="space-y-2">
-            {/* Facebook Messenger */}
-            <a
-              href="https://www.facebook.com/2k2.2k6"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full flex items-center justify-between p-3 rounded-xl bg-blue-500/10 dark:bg-blue-600/20 border border-blue-500/20 dark:border-blue-500/30 hover:border-blue-400 text-slate-800 dark:text-slate-100 transition-all group"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xs shadow-md shadow-blue-600/40">
-                  f
-                </div>
-                <div className="text-left">
-                  <div className="text-xs font-semibold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-300 transition-colors">
-                    Facebook Cá Nhân / Fanpage
+            <div className="space-y-2">
+              <a
+                href="https://t.me/daitruongstore"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[44px] flex items-center justify-between p-3 rounded-lg bg-secondary/50 hover:bg-secondary border border-border text-foreground transition-colors group"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-md bg-background border border-border flex items-center justify-center text-foreground">
+                    <Send className="w-3.5 h-3.5" />
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">
-                    Phản hồi nhanh trong 1-5 phút
+                  <div className="text-left">
+                    <div className="text-xs font-semibold text-foreground">
+                      Telegram CSKH 24/7
+                    </div>
+                    <div className="text-[11px] font-mono text-muted-foreground">
+                      @daitruongstore
+                    </div>
                   </div>
                 </div>
-              </div>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white transition-colors" />
-            </a>
+                <ExternalLink className="w-3.5 h-3.5 text-muted-foreground group-hover:text-foreground transition-colors" />
+              </a>
 
-            {/* Direct Messenger */}
-            <a
-              href="https://m.me/2k2.2k6"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-800 dark:text-slate-200 transition-all group"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center text-white">
-                  <MessageCircle className="w-3.5 h-3.5" />
-                </div>
-                <div className="text-left">
-                  <div className="text-xs font-medium text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors">
-                    Chat Trực Tiếp Messenger
+              <a
+                href="https://www.facebook.com/2k2.2k6"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[44px] flex items-center justify-between p-3 rounded-lg bg-secondary/35 hover:bg-secondary border border-border text-foreground transition-colors group"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-md bg-background border border-border flex items-center justify-center text-foreground font-mono font-bold text-xs">
+                    f
+                  </div>
+                  <div className="text-left">
+                    <div className="text-xs font-semibold text-foreground">
+                      Facebook / Messenger
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      Hỗ trợ trực tiếp qua Inbox
+                    </div>
                   </div>
                 </div>
-              </div>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white transition-colors" />
-            </a>
-          </div>
+                <ExternalLink className="w-3.5 h-3.5 text-muted-foreground group-hover:text-foreground transition-colors" />
+              </a>
+            </div>
 
-          <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-center gap-1.5 text-[10px] text-slate-500">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Cam kết hỗ trợ & bảo hành đúng chính sách từng gói</span>
-          </div>
-        </div>
-      )}
-
-      {/* Floating Action Button */}
-      <div className="relative flex items-center">
-        {/* Tooltip hint if not opened */}
-        {!isOpen && showTooltip && (
-          <div className="absolute right-16 top-1/2 -translate-y-1/2 hidden sm:flex items-center mr-2 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-indigo-500/30 text-xs font-medium text-slate-200 shadow-xl backdrop-blur-md whitespace-nowrap animate-in fade-in slide-in-from-right-2 duration-300">
-            <span>Cần hỗ trợ? Chat ngay!</span>
-            <div className="absolute -right-1 top-1/2 -translate-y-1/2 w-2 h-2 bg-slate-900 border-r border-t border-indigo-500/30 rotate-45" />
-          </div>
+            <div className="mt-3 pt-2.5 border-t border-border flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>Bảo hành minh bạch theo từng gói dịch vụ</span>
+            </div>
+          </motion.div>
         )}
+      </AnimatePresence>
 
-        <button
-          onClick={() => {
-            setIsOpen(!isOpen);
-            setShowTooltip(false);
-          }}
-          aria-label="Hỗ trợ trực tuyến"
-          className="relative group p-3 sm:p-3.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/25 hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-        >
-
-          {isOpen ? (
-            <X className="w-6 h-6 transition-transform rotate-0" />
-          ) : (
-            <MessageCircle className="w-6 h-6 transition-transform group-hover:scale-110" />
-          )}
-        </button>
-      </div>
+      {/* Monochrome Concierge Trigger */}
+      <motion.button
+        type="button"
+        whileHover={{ scale: 1.05 }}
+        whileTap={{ scale: 0.94 }}
+        transition={SPRING_SNAPPY}
+        onClick={() => setIsOpen(!isOpen)}
+        aria-label="Hỗ trợ trực tuyến"
+        className="relative h-11 w-11 rounded-xl bg-foreground text-background border border-border shadow-xl flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {isOpen ? <X className="w-4 h-4" /> : <MessageCircle className="w-4 h-4" />}
+      </motion.button>
     </div>
   );
 }

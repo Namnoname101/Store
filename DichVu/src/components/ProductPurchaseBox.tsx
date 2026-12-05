@@ -1258,7 +1258,7 @@ export default function ProductPurchaseBox({
               <span className="text-muted-foreground font-medium">
                 Tổng thanh toán ({quantity.toLocaleString("vi-VN")} {isCustomQuantity ? unitLabel : "sản phẩm"}):
               </span>
-              <span className="text-base font-extrabold text-primary font-mono">
+              <span className="text-base font-extrabold text-foreground font-mono tabular-nums">
                 {formatVND(netTotal)}
               </span>
             </div>
@@ -1272,7 +1272,7 @@ export default function ProductPurchaseBox({
                   type="button"
                   onClick={handleVerifyLocket}
                   disabled={isLoading || isCheckingLocket}
-                  className="w-full flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 py-3 px-5 text-sm font-extrabold shadow-sm transition-all active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+                  className="w-full flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-foreground text-background hover:opacity-85 py-3 px-5 text-sm font-bold transition-opacity active:scale-[0.99] disabled:opacity-60 cursor-pointer"
                 >
                   {isCheckingLocket ? (
                     <>
@@ -1293,7 +1293,7 @@ export default function ProductPurchaseBox({
                   type="button"
                   onClick={handleAddToCart}
                   disabled={isLoading}
-                  className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-border bg-secondary/70 hover:bg-secondary text-foreground px-4 text-sm font-semibold transition-all active:scale-[0.99] cursor-pointer"
+                  className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-border bg-transparent hover:bg-secondary text-foreground px-4 text-sm font-semibold transition-colors active:scale-[0.99] cursor-pointer"
                   title="Thêm vào giỏ hàng"
                 >
                   <ShoppingBag className="h-4 w-4" />
@@ -1303,11 +1303,7 @@ export default function ProductPurchaseBox({
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className={`flex-1 flex min-h-[48px] items-center justify-center gap-2 rounded-xl py-3 px-5 text-sm font-bold shadow-sm transition-all active:scale-[0.99] disabled:opacity-60 cursor-pointer ${
-                    isLocketDns
-                      ? "bg-emerald-600 hover:bg-emerald-500 text-white"
-                      : "bg-primary hover:bg-primary/90 text-primary-foreground"
-                  }`}
+                  className="flex-1 flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-foreground text-background hover:opacity-85 py-3 px-5 text-sm font-bold transition-opacity active:scale-[0.99] disabled:opacity-60 cursor-pointer"
                 >
                   {isLoading ? (
                     <>
@@ -1342,11 +1338,11 @@ export default function ProductPurchaseBox({
         {/* Minimal Footer Guarantee */}
         <div className="mt-4 pt-3.5 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
-            <KeyRound className="h-3.5 w-3.5 text-primary" />
+            <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
             Quét VietQR tự động 5 giây
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+            <ShieldCheck className="h-3.5 w-3.5 text-muted-foreground" />
             {warrantyLabel}
           </span>
         </div>
@@ -1356,7 +1352,7 @@ export default function ProductPurchaseBox({
       <div className="fixed bottom-0 left-0 right-0 z-40 lg:hidden border-t border-border bg-card/95 backdrop-blur-md px-4 py-3 shadow-2xl safe-area-bottom flex items-center justify-between gap-3">
         <div className="flex flex-col min-w-0 flex-1">
           <span className="text-xs text-muted-foreground truncate">{productTitle}</span>
-          <span className="text-base font-extrabold text-primary font-mono truncate">
+          <span className="text-base font-extrabold text-foreground font-mono truncate tabular-nums">
             {formatVND(netTotal)}
           </span>
         </div>
@@ -1390,7 +1386,7 @@ export default function ProductPurchaseBox({
                   }
                   handleVerifyLocket();
                 }}
-                className="min-h-[44px] px-4 rounded-xl bg-amber-500 text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-1.5 shadow-sm"
+                className="min-h-[44px] px-4 rounded-xl bg-foreground text-background font-bold text-sm flex items-center justify-center gap-1.5"
               >
                 {isCheckingLocket ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1422,11 +1418,7 @@ export default function ProductPurchaseBox({
                   }
                   handleCheckout(e);
                 }}
-                className={`min-h-[44px] px-5 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 shadow-sm ${
-                  isLocketDns
-                    ? "bg-emerald-600 text-white"
-                    : "bg-primary text-primary-foreground"
-                }`}
+                className="min-h-[44px] px-5 rounded-xl bg-foreground text-background font-bold text-sm flex items-center justify-center gap-1.5"
               >
                 {isLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

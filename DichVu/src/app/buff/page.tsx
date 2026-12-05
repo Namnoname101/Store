@@ -7,7 +7,7 @@ import BuffHubClient, { type BuffServiceItem } from "@/components/BuffHubClient"
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Trung Tâm Buff Tương Tác Đa Kênh — KhoDEE Store",
+  title: "Trung Tâm Buff Tương Tác Đa Kênh — Kho DEE",
   description:
     "Tăng Tim, Follow, View, Mắt Livestream, Thả Cảm Xúc tự động 24/7 cho TikTok, Facebook, Instagram, Telegram, YouTube và Shopee. Đa server Việt Nam & Quốc Tế, theo dõi tiến độ trực tiếp.",
 };
