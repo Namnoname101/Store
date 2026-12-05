@@ -596,7 +596,7 @@ export default function CatalogExplorer({
         </div>
       )}
 
-      {/* Brand & Resource Quick Navigator: Mobile/Tablet (< 1024px) */}
+      {/* Brand & Resource Quick Navigator: Mobile/Tablet (< 1024px, since Desktop shows the Launchpad Sidebar) */}
       <BrandFilterNavigator
         activeBrandId={selectedBrandId}
         activeQuery={searchQuery}

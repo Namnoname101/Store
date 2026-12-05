@@ -4,8 +4,10 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Search, ArrowDownRight, ArrowUpRight } from "lucide-react";
+import { Search, ArrowDownRight, ArrowUpRight, LayoutGrid } from "lucide-react";
 import { AI_FRONTIER_MODELS } from "@/lib/constants/ai-models";
+import { useSidebar } from "@/contexts/SidebarContext";
+import BrandLogo from "@/components/BrandLogo";
 import HeroMotionReel from "@/components/HeroMotionReel";
 import KineticFieldCanvas from "@/components/motion/KineticFieldCanvas";
 import { EASE_EXPO, TextMaskLine } from "@/components/motion/MotionPrimitives";
@@ -15,9 +17,27 @@ interface HeroProps {
   totalProductsCount?: number;
 }
 
+const FEATURED_SHORTCUTS = [
+  { label: "Claude 5.5", href: "/brand/claude", brand: "claude" },
+  { label: "Codex GPT-6", href: "/brand/codex", brand: "openai" },
+  { label: "Gemini 4", href: "/brand/gemini", brand: "gemini" },
+  { label: "Locket Gold", href: "/brand/locket", brand: "locket" },
+  { label: "CapCut Pro", href: "/brand/capcut", brand: "capcut" },
+  { label: "Canva Pro", href: "/brand/canva", brand: "canva" },
+];
+
 export default function Hero({ initialSearch = "", totalProductsCount }: HeroProps) {
   const [query, setQuery] = useState(initialSearch);
   const router = useRouter();
+  const { setCollapsed, setMobileOpen } = useSidebar();
+
+  const handleOpenDirectory = () => {
+    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+      setCollapsed(false);
+    } else {
+      setMobileOpen(true);
+    }
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,12 +135,39 @@ export default function Hero({ initialSearch = "", totalProductsCount }: HeroPro
             </div>
           </motion.form>
 
+          {/* Monochrome Quick Directory Strip (Immediate Above-the-Fold Discovery) */}
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.32, ease: EASE_EXPO }}
+            className="mt-5 flex flex-wrap items-center justify-center gap-2 max-w-3xl"
+          >
+            {FEATURED_SHORTCUTS.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-border bg-card/80 hover:bg-secondary hover:border-foreground/40 text-xs font-medium text-foreground transition-colors"
+              >
+                <BrandLogo brandName={item.brand} size={14} className="w-3.5 h-3.5 shrink-0" />
+                <span>{item.label}</span>
+              </Link>
+            ))}
+            <button
+              type="button"
+              onClick={handleOpenDirectory}
+              className="lg:hidden inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-foreground/30 bg-secondary/80 hover:bg-foreground hover:text-background text-xs font-semibold text-foreground transition-colors cursor-pointer"
+            >
+              <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+              <span>Tất cả 25+ danh mục</span>
+            </button>
+          </motion.div>
+
           {/* Primary Actions & Direct Links (Strictly Monochrome) */}
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.34, ease: EASE_EXPO }}
-            className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs sm:text-[13px]"
+            transition={{ duration: 0.5, delay: 0.36, ease: EASE_EXPO }}
+            className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs sm:text-[13px]"
           >
             <a
               href="#catalog"

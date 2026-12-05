@@ -15,6 +15,7 @@ import {
   Search,
   ShieldCheck,
   Send,
+  PanelLeftClose,
   X,
   LogIn,
   Wallet,
@@ -134,8 +135,7 @@ export default function AppSidebar() {
     return null;
   }
 
-  const closeAll = () => {
-    setCollapsed(true);
+  const closeMobile = () => {
     setMobileOpen(false);
   };
 
@@ -144,18 +144,19 @@ export default function AppSidebar() {
   };
 
   const handleNavClick = (url: string) => {
-    closeAll();
+    // Keep desktop Launchpad Dock open while browsing across brands; close mobile drawer on tap
+    setMobileOpen(false);
     router.push(url);
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-card/95 backdrop-blur-2xl text-foreground select-none overflow-hidden">
-      {/* 1. Floating Monolith Header */}
-      <div className="px-4 pt-4 pb-3 border-b border-border shrink-0 space-y-3">
+    <div className="flex flex-col h-full bg-card/95 backdrop-blur-2xl text-foreground select-none overflow-hidden border-r border-border">
+      {/* 1. Monolith Launchpad Header */}
+      <div className="px-3.5 pt-3.5 pb-3 border-b border-border shrink-0 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <Link
             href="/"
-            onClick={closeAll}
+            onClick={closeMobile}
             className="flex items-center gap-2.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
           >
             <BrandMark size={28} className="shrink-0" />
@@ -164,26 +165,29 @@ export default function AppSidebar() {
                 <span className="font-display font-extrabold text-[15px] tracking-tight text-foreground">
                   Kho DEE
                 </span>
-                <span className="text-[9.5px] font-mono text-muted-foreground tracking-wider">
-                  INDEX
-                </span>
               </div>
-              <span className="text-[10px] font-mono text-muted-foreground mt-0.5">
+              <span className="text-[9.5px] font-mono text-muted-foreground mt-0.5 tracking-wider">
                 AI API &amp; BẢN QUYỀN SỐ
               </span>
             </div>
           </Link>
 
-          <div className="flex items-center gap-1.5">
-            <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded border border-border bg-background text-[9.5px] font-mono text-muted-foreground">
-              ESC
-            </kbd>
+          <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={closeAll}
-              title="Đóng danh mục (Esc / Ctrl+B)"
+              onClick={() => setCollapsed(true)}
+              title="Thu gọn thanh danh mục (Ctrl+B)"
+              aria-label="Thu gọn thanh danh mục"
+              className="hidden lg:flex h-8 w-8 items-center justify-center rounded-lg border border-transparent hover:border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={closeMobile}
+              title="Đóng danh mục"
               aria-label="Đóng danh mục"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent hover:border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              className="flex lg:hidden h-8 w-8 items-center justify-center rounded-lg border border-transparent hover:border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -676,14 +680,14 @@ export default function AppSidebar() {
           <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border border-border bg-card">
             <Link
               href="/profile"
-              onClick={closeAll}
+              onClick={closeMobile}
               className="flex items-center gap-2 min-w-0"
             >
               <div className="w-7 h-7 rounded-lg bg-foreground text-background flex items-center justify-center text-[10.5px] font-mono font-bold shrink-0">
                 {user.username.slice(0, 2).toUpperCase()}
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-xs font-semibold text-foreground truncate max-w-[110px]">
+                <span className="text-xs font-semibold text-foreground truncate max-w-[100px]">
                   {user.username}
                 </span>
                 <span className="text-[10.5px] font-mono text-muted-foreground tabular-nums">
@@ -694,8 +698,8 @@ export default function AppSidebar() {
             <div className="flex items-center gap-1.5 shrink-0">
               <Link
                 href="/topup"
-                onClick={closeAll}
-                className="px-2.5 py-1.5 rounded-lg bg-foreground text-background hover:opacity-85 text-[10.5px] font-semibold transition-opacity"
+                onClick={closeMobile}
+                className="px-2 py-1.5 rounded-lg bg-foreground text-background hover:opacity-85 text-[10.5px] font-semibold transition-opacity"
               >
                 + Nạp
               </Link>
@@ -719,13 +723,13 @@ export default function AppSidebar() {
               </div>
               <div className="flex flex-col min-w-0">
                 <span className="text-xs font-semibold text-foreground truncate">Tài khoản</span>
-                <span className="text-[10px] text-muted-foreground truncate">Nạp ví thưởng +5%</span>
+                <span className="text-[10px] text-muted-foreground truncate">Nạp ví +5%</span>
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <Link
                 href="/login"
-                onClick={closeAll}
+                onClick={closeMobile}
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-foreground text-background hover:opacity-85 text-[11px] font-semibold transition-opacity"
               >
                 <LogIn className="w-3 h-3" />
@@ -750,28 +754,31 @@ export default function AppSidebar() {
 
   return (
     <>
-      {/* Desktop Floating Monolith Dock + Soft Click-Outside Scrim (Zero Layout Reflow!) */}
-      <div
-        className={`hidden lg:block fixed inset-0 z-50 transition-opacity duration-250 ${
-          !isCollapsed
-            ? "opacity-100 pointer-events-auto"
-            : "opacity-0 pointer-events-none"
+      {/* Desktop Left-Edge Rail Handle (Appears only if user collapses the dock) */}
+      {isCollapsed && (
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          title="Mở kho danh mục 25+ thương hiệu (Ctrl+B)"
+          aria-label="Mở thanh danh mục"
+          className="hidden lg:flex fixed left-0 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-2 py-3.5 px-1.5 rounded-r-xl border border-l-0 border-border bg-card/90 hover:bg-foreground hover:text-background hover:border-foreground hover:pl-2.5 backdrop-blur-md text-muted-foreground shadow-lg transition-all duration-200 cursor-pointer group focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronRight className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
+          <span className="[writing-mode:vertical-rl] rotate-180 text-[10px] font-mono font-semibold uppercase tracking-[0.18em] whitespace-nowrap">
+            Danh mục
+          </span>
+        </button>
+      )}
+
+      {/* Desktop Open-by-Default Monolith Launchpad Dock (288px) */}
+      <aside
+        aria-label="Thanh điều hướng danh mục chính"
+        className={`hidden lg:block fixed inset-y-0 left-0 w-[288px] z-40 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          isCollapsed ? "-translate-x-full" : "translate-x-0"
         }`}
       >
-        <div
-          aria-hidden="true"
-          onClick={() => setCollapsed(true)}
-          className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
-        />
-        <aside
-          aria-label="Thanh điều hướng danh mục chính"
-          className={`absolute inset-y-3 left-3 w-[332px] rounded-2xl border border-border shadow-2xl surface-specular overflow-hidden transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-            !isCollapsed ? "translate-x-0" : "-translate-x-[calc(100%+24px)]"
-          }`}
-        >
-          {sidebarContent}
-        </aside>
-      </div>
+        {sidebarContent}
+      </aside>
 
       {/* Mobile Slide-Over Launchpad Sheet */}
       <div

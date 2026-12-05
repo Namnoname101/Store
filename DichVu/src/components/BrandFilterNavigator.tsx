@@ -170,26 +170,28 @@ export default function BrandFilterNavigator({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
-        {(isMobileExpanded ? BRAND_NAVIGATOR_ITEMS : BRAND_NAVIGATOR_ITEMS.slice(0, 8)).map((item) =>
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
+        {(isMobileExpanded ? BRAND_NAVIGATOR_ITEMS : BRAND_NAVIGATOR_ITEMS.slice(0, 12)).map((item) =>
           renderBrandButton(item)
         )}
       </div>
 
-      <div className="sm:hidden pt-3 mt-3 border-t border-border flex justify-center">
-        <button
-          type="button"
-          onClick={() => setIsMobileExpanded((prev) => !prev)}
-          className="w-full py-2 px-3 rounded-lg border border-border bg-secondary/50 hover:bg-secondary text-xs font-medium text-foreground flex items-center justify-center gap-1.5 transition-colors min-h-[44px] active:scale-[0.98] cursor-pointer"
-        >
-          <span>
-            {isMobileExpanded
-              ? "Thu gọn thương hiệu"
-              : `Xem tất cả ${BRAND_NAVIGATOR_ITEMS.length} thương hiệu`}
-          </span>
-          {isMobileExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-        </button>
-      </div>
+      {BRAND_NAVIGATOR_ITEMS.length > 12 && (
+        <div className="pt-3 mt-3 border-t border-border flex justify-center">
+          <button
+            type="button"
+            onClick={() => setIsMobileExpanded((prev) => !prev)}
+            className="w-full sm:w-auto py-2 px-4 rounded-lg border border-border bg-secondary/50 hover:bg-secondary text-xs font-medium text-foreground flex items-center justify-center gap-1.5 transition-colors min-h-[44px] active:scale-[0.98] cursor-pointer"
+          >
+            <span>
+              {isMobileExpanded
+                ? "Thu gọn thương hiệu"
+                : `Xem tất cả ${BRAND_NAVIGATOR_ITEMS.length} thương hiệu`}
+            </span>
+            {isMobileExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

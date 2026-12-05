@@ -168,11 +168,13 @@ export default function Navbar() {
         }`}
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
-          {/* Left: Brand Identity + Floating Launchpad Trigger */}
+          {/* Left: Brand Identity (mobile/tablet or when desktop sidebar is collapsed) + Reopen Trigger */}
           <div className="flex items-center gap-3 shrink-0 min-w-0">
             <Link
               href="/"
-              className="flex items-center gap-2.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+              className={`items-center gap-2.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg ${
+                isCollapsed ? "flex" : "flex lg:hidden"
+              }`}
             >
               <motion.div
                 whileHover={{ scale: 1.04 }}
@@ -189,31 +191,25 @@ export default function Navbar() {
               </div>
             </Link>
 
-            <span className="hidden lg:inline-block h-4 w-[1px] bg-border" aria-hidden="true" />
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              title="Mở kho danh mục (Ctrl+B)"
-              aria-label="Mở kho danh mục"
-              aria-expanded={!isCollapsed}
-              className={`hidden lg:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-ring ${
-                !isCollapsed
-                  ? "border-foreground bg-foreground text-background"
-                  : "border-border bg-secondary/50 hover:bg-secondary text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <PanelLeftOpen className="w-3.5 h-3.5 shrink-0" />
-              <span>Danh mục</span>
-              <kbd
-                className={`hidden xl:inline px-1 py-0.5 rounded text-[9.5px] font-mono ${
-                  !isCollapsed
-                    ? "bg-background/15 text-background"
-                    : "bg-background border border-border text-muted-foreground"
-                }`}
-              >
-                ⌘B
-              </kbd>
-            </button>
+            {isCollapsed && (
+              <>
+                <span className="hidden lg:inline-block h-4 w-[1px] bg-border" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={toggleSidebar}
+                  title="Mở kho danh mục (Ctrl+B)"
+                  aria-label="Mở kho danh mục"
+                  aria-expanded={!isCollapsed}
+                  className="hidden lg:inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-foreground/25 bg-secondary/80 hover:bg-foreground hover:text-background hover:border-foreground text-foreground text-xs font-semibold transition-colors cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <PanelLeftOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>Danh mục</span>
+                  <kbd className="hidden xl:inline px-1 py-0.5 rounded bg-background/80 border border-border text-[9.5px] font-mono text-muted-foreground">
+                    ⌘B
+                  </kbd>
+                </button>
+              </>
+            )}
           </div>
 
           {/* Center: Clean Editorial Navigation (Zero Colored Pills) */}
