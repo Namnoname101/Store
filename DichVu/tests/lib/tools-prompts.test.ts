@@ -24,5 +24,20 @@ describe("student prompt library", () => {
     expect(buildAiLaunchUrl("claude", prompt)).toBe(`https://claude.ai/new?q=${encodeURIComponent(prompt)}`);
     expect(buildAiLaunchUrl("gemini", prompt)).toBe("https://gemini.google.com/app");
   });
+  it("ensures every prompt is genuinely detailed with valid variable bindings and frontier AI names", () => {
+    for (const p of STUDENT_PROMPTS) {
+      expect(p.template.length, `${p.id} too short`).toBeGreaterThanOrEqual(350);
+      expect(p.template + p.targetModels.join(" ")).not.toMatch(/gpt-4o|claude 3\.5|gemini 1\.5|gemini 2\.0/i);
+      const declaredKeys = new Set(p.variables.map((v) => v.key));
+      const usedKeys = new Set(Array.from(p.template.matchAll(/\{\{([^{}]+)\}\}/g), (m) => m[1]));
+      expect(usedKeys.size, `${p.id} has no placeholders`).toBeGreaterThan(0);
+      for (const k of usedKeys) {
+        expect(declaredKeys.has(k), `${p.id} uses undeclared var {{${k}}}`).toBe(true);
+      }
+      for (const k of declaredKeys) {
+        expect(usedKeys.has(k), `${p.id} declares unused var ${k}`).toBe(true);
+      }
+    }
+  });
 });
 
