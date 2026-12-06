@@ -302,6 +302,18 @@ export default function Navbar() {
                           desc: "Tra cứu hạn mức Codex API & nạp thêm",
                         },
                         {
+                          href: "/tools",
+                          icon: Sparkles,
+                          title: "Trạm Công Cụ Sinh Viên (Miễn Phí)",
+                          desc: "AI→Word, Bìa ĐH, APA 7, PDF/HEIC & 60+ Prompt",
+                        },
+                        {
+                          href: "/tools/cuu-deadline",
+                          icon: Activity,
+                          title: "Bộ AI Cứu Deadline & Humanize",
+                          desc: "Chia nhỏ việc, Giả lập Phản biện & Khử mùi AI",
+                        },
+                        {
                           href: "/tools/prompt-master",
                           icon: Sparkles,
                           title: "Prompt AI Master",
@@ -506,6 +518,9 @@ export default function Navbar() {
                     { href: "/check-usage", label: "Check Quota Claude / Cursor", icon: Activity },
                     { href: "/huong-dan/codex", label: "Kích Hoạt ChatGPT / Codex (1-Click)", icon: Terminal },
                     { href: "/huong-dan/api-claude", label: "Hướng Dẫn Cấu Hình API Claude", icon: BookOpen },
+                    { href: "/tools", label: "Trạm Công Cụ Sinh Viên (Miễn Phí)", icon: Sparkles },
+                    { href: "/tools/tien-ich", label: "AI→Word • Bìa • APA 7 • PDF/HEIC", icon: BookOpen },
+                    { href: "/tools/cuu-deadline", label: "Bộ AI Cứu Deadline & Humanize", icon: Activity },
                     { href: "/tools/prompt-master", label: "Prompt AI Master (Miễn Phí)", icon: Sparkles },
                   ].map((item) => {
                     const Icon = item.icon;

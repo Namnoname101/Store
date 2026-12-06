@@ -305,15 +305,19 @@ export default function AppSidebar() {
 
         {/* SECTION 02: Studio Free Tool Feature Card */}
         {!normalizedFilter && (
-          <div>
+          <div className="space-y-2">
             <div className="px-1 mb-2 text-[10px] font-mono uppercase tracking-[0.12em] text-muted-foreground">
               02 // Công cụ miễn phí
             </div>
             <Link
-              href="/tools/prompt-master"
-              onClick={() => handleNavClick("/tools/prompt-master")}
+              href="/tools"
+              onClick={() => handleNavClick("/tools")}
               className={`group block rounded-xl border p-3 transition-all atelier-dots ${
-                pathname === "/tools/prompt-master"
+                pathname === "/tools" ||
+                pathname.startsWith("/tools/kho-prompt") ||
+                pathname.startsWith("/tools/cuu-deadline") ||
+                pathname.startsWith("/tools/tien-ich") ||
+                pathname.startsWith("/tools/templates")
                   ? "border-foreground bg-foreground text-background"
                   : "border-border bg-background hover:border-foreground/45"
               }`}
@@ -321,11 +325,15 @@ export default function AppSidebar() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span className="font-display font-bold text-xs">Prompt AI Master</span>
+                  <span className="font-display font-bold text-xs">Trạm Công Cụ Sinh Viên</span>
                 </div>
                 <span
                   className={`text-[9.5px] font-mono uppercase px-1.5 py-0.5 rounded border ${
-                    pathname === "/tools/prompt-master"
+                    pathname === "/tools" ||
+                    pathname.startsWith("/tools/kho-prompt") ||
+                    pathname.startsWith("/tools/cuu-deadline") ||
+                    pathname.startsWith("/tools/tien-ich") ||
+                    pathname.startsWith("/tools/templates")
                       ? "border-background/25 bg-background/15"
                       : "border-border bg-secondary text-muted-foreground"
                   }`}
@@ -335,12 +343,30 @@ export default function AppSidebar() {
               </div>
               <div
                 className={`mt-1.5 flex items-center justify-between text-[11px] ${
-                  pathname === "/tools/prompt-master"
+                  pathname === "/tools" ||
+                  pathname.startsWith("/tools/kho-prompt") ||
+                  pathname.startsWith("/tools/cuu-deadline") ||
+                  pathname.startsWith("/tools/tien-ich") ||
+                  pathname.startsWith("/tools/templates")
                     ? "text-background/75"
                     : "text-muted-foreground"
                 }`}
               >
-                <span>Tạo System Prompt chuẩn kỹ thuật</span>
+                <span>AI→Word • APA 7 • Bìa • Prompt • PDF</span>
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </div>
+            </Link>
+            <Link
+              href="/tools/prompt-master"
+              onClick={() => handleNavClick("/tools/prompt-master")}
+              className={`group block rounded-xl border p-2.5 transition-all ${
+                pathname === "/tools/prompt-master"
+                  ? "border-foreground bg-foreground text-background"
+                  : "border-border bg-background hover:border-foreground/45"
+              }`}
+            >
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold">Prompt AI Master Studio</span>
                 <ArrowUpRight className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </div>
             </Link>

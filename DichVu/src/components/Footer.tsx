@@ -161,6 +161,22 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/tools" className="hover:text-foreground transition-colors inline-flex items-center gap-1 font-medium text-foreground">
+                  <span>Trạm Công Cụ Sinh Viên (Miễn Phí)</span>
+                  <ArrowUpRight className="h-3 w-3 opacity-60" />
+                </Link>
+              </li>
+              <li>
+                <Link href="/tools/tien-ich" className="hover:text-foreground transition-colors">
+                  AI → Word • Bìa Tiểu Luận • APA 7 • PDF
+                </Link>
+              </li>
+              <li>
+                <Link href="/tools/kho-prompt" className="hover:text-foreground transition-colors">
+                  Kho 60+ Prompt &amp; AI Cứu Deadline
+                </Link>
+              </li>
+              <li>
                 <Link href="/tools/prompt-master" className="hover:text-foreground transition-colors">
                   Prompt AI Master Studio (Miễn Phí)
                 </Link>

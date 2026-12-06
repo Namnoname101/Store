@@ -292,20 +292,28 @@ export async function callGeminiGenerateStream(
     depth
   );
 
+  return callGeminiCustomStream(systemInstruction, `Ý tưởng ban đầu của người dùng:\n"${prompt}"`);
+}
+
+export async function callGeminiCustomStream(
+  systemInstruction: string,
+  userPrompt: string,
+  options?: { temperature?: number; maxOutputTokens?: number }
+): Promise<ReadableStream<Uint8Array>> {
   const payload = {
     contents: [
       {
         role: "user",
         parts: [
           {
-            text: `${systemInstruction}\n\nÝ tưởng ban đầu của người dùng:\n"${prompt}"`,
+            text: `${systemInstruction}\n\n${userPrompt}`,
           },
         ],
       },
     ],
     generationConfig: {
-      temperature: 0.7,
-      maxOutputTokens: 8192,
+      temperature: options?.temperature ?? 0.7,
+      maxOutputTokens: options?.maxOutputTokens ?? 8192,
     },
   };
 

@@ -102,7 +102,8 @@ export default function ShowcaseBentoSection() {
 
             <div className="divide-y divide-border border-y border-border">
               {[
-                { href: "/tools/prompt-master", title: "Prompt AI Master", sub: "Tạo prompt miễn phí" },
+                { href: "/tools", title: "Trạm Công Cụ Sinh Viên (Free)", sub: "AI→Word • Bìa • APA 7 • 60+ Prompt" },
+                { href: "/tools/cuu-deadline", title: "AI Cứu Deadline & Humanize", sub: "Chia nhỏ việc • Phản biện • Khử mùi AI" },
                 { href: "/check-usage", title: "Check Quota Key", sub: "Claude, Cursor, Codex" },
                 { href: "/ctv", title: "Cộng Tác Viên 0đ", sub: "Hoa hồng 8% – 20%" },
               ].map((item) => (
