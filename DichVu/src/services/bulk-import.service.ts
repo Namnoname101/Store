@@ -1,4 +1,5 @@
 import { prisma, ItemStatus } from "@/lib/prisma";
+import { normalizeDeliveredItemStrings } from "@/services/suppliers/secret-parser";
 
 export interface BulkImportResult {
   count: number;
@@ -17,7 +18,8 @@ export function parseBulkKeys(rawText: string): string[] {
   return rawText
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+    .filter((line) => line.length > 0)
+    .flatMap(normalizeDeliveredItemStrings);
 }
 
 /**

@@ -167,8 +167,9 @@ export function extractAccountsFromText(text: string): string[] {
     if (!cleanU || !cleanP) return;
 
     // Don't mistake descriptive labels or headers for credentials
-    if (/^(?:dùng riêng tư|cá nhân|email \+ mật khẩu|full date|30 ngày|bảo hành|mô tả|thông tin|định dạng)/i.test(cleanU)) return;
-    if (/^(?:pass|password|mật khẩu|mk)$/i.test(cleanP)) return;
+    if (/^(?:dùng riêng tư|cá nhân|email \+ mật khẩu|full date|30 ngày|bảo hành|mô tả|thông tin|định dạng|email\s*#\d+|tài\s*khoản\s*#\d+)/i.test(cleanU)) return;
+    if (/^(?:pass|password|mật khẩu|mk)\s*[:：]?$/i.test(cleanP)) return;
+    if (/^(?:gói|trạng\s*thái|hướng\s*dẫn|bảo\s*mật)\s*[:：]/i.test(cleanP)) return;
 
     const key = extra ? `${cleanU}|${cleanP}|${cleanPart(extra)}` : `${cleanU}|${cleanP}`;
     if (!seen.has(key)) {
@@ -177,11 +178,29 @@ export function extractAccountsFromText(text: string): string[] {
     }
   }
 
-  // Format 0: Direct line-by-line inspection for pipe-separated credentials (e.g. `email|pass|2fa`)
+  // Format 0: Inline labeled credentials on same line (e.g. `Email: ... password: ... Full Mail: ...` or `user@domain.com password: ...`)
+  const inlineLabeledRegex = /(?:(?:Email|Tài\s*khoản|TK|User(?:name)?|Account)\s*[:：]\s*)?`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk)\s*[:：]\s*`?([^\s`|]+)`?(?:[^\S\r\n]+(?:Full\s*Mail|Mail\s*gốc|Email\s*gốc|Hotmail|Mail|2FA|Cookie|Token)\s*[:：]\s*`?([^\n\r`]+)`?)?|(?:Email|Tài\s*khoản|TK|User(?:name)?|Account)\s*[:：]\s*`?([^\s`|:]+)`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk)\s*[:：]\s*`?([^\s`|]+)`?(?:[^\S\r\n]+(?:Full\s*Mail|Mail\s*gốc|Email\s*gốc|Hotmail|Mail|2FA|Cookie|Token)\s*[:：]\s*`?([^\n\r`]+)`?)?/gi;
+  let inlineMatch: RegExpExecArray | null;
+  while ((inlineMatch = inlineLabeledRegex.exec(text)) !== null) {
+    const u = inlineMatch[1] || inlineMatch[4];
+    const p = inlineMatch[2] || inlineMatch[5];
+    const extraRaw = inlineMatch[3] || inlineMatch[6];
+    addResult(
+      u,
+      p,
+      extraRaw ? `Full Mail: ${cleanPart(extraRaw)}` : undefined
+    );
+  }
+  if (results.length > 0) {
+    return results;
+  }
+
+  // Format 0.5: Direct line-by-line inspection for pipe-separated credentials (e.g. `email|pass|2fa`)
   const lines = text.split("\n");
   for (const rawLine of lines) {
     let line = cleanPart(rawLine);
     if (!line.includes("|")) continue;
+    if (/^(?:email\s*#\d+|tài\s*khoản\s*#\d+)\s*:/i.test(line) || /\|\s*(?:gói|trạng\s*thái)\s*:/i.test(line)) continue;
 
     // Strip leading list numbers/bullets: e.g. "1)", "1.", "- ", "* "
     line = line.replace(/^\s*(?:\d+[\.\)]|[-*•])\s*/, "");
@@ -197,24 +216,10 @@ export function extractAccountsFromText(text: string): string[] {
       const isEmail = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(u);
       const isUsername = /^[a-zA-Z0-9._-]{3,50}$/.test(u) && !/^(?:email|pass|password|loại|định dạng|http|https)$/i.test(u);
 
-      if ((isEmail || isUsername) && p && !/^(?:pass|password|mật khẩu|mk)$/i.test(p)) {
+      if ((isEmail || isUsername) && p && !/^(?:pass|password|mật khẩu|mk)\s*[:：]?$/i.test(p)) {
         addResult(u, p, extra);
       }
     }
-  }
-  if (results.length > 0) {
-    return results;
-  }
-
-  // Format 0.5: Inline labeled credentials on same line (e.g. `Email: ... password: ... Full Mail: ...`)
-  const inlineLabeledRegex = /(?:Email|Tài\s*khoản|TK|User):\s*`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|[^\s`|:]+)`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk):\s*`?([^\s`|]+)`?(?:[^\S\r\n]+(?:Full\s*Mail|Mail|Email\s*gốc|Hotmail|2FA|Cookie|Token):\s*`?([^\n\r`]+)`?)?/gi;
-  let inlineMatch: RegExpExecArray | null;
-  while ((inlineMatch = inlineLabeledRegex.exec(text)) !== null) {
-    addResult(
-      inlineMatch[1],
-      inlineMatch[2],
-      inlineMatch[3] ? `Full Mail: ${cleanPart(inlineMatch[3])}` : undefined
-    );
   }
   if (results.length > 0) {
     return results;
@@ -393,4 +398,69 @@ export function extractDeliveredSecret(rawText: string): ParsedSecret {
     rawText: text,
     deliveredKeys: sanitizedFallback ? [sanitizedFallback] : [],
   };
+}
+
+/**
+ * Normalizes a single delivered string or JSON wrapper into clean customer-ready item(s).
+ * - Unwraps `{"delivered_accounts":[{"account":"..."}]}` / `{"data":...}` / JSON arrays
+ * - Converts inline labeled lines (`Email: u password: p Full Mail: ...`, `u password: p`) into canonical `u|p` / `u|p|Full Mail: ...`
+ * - Preserves multi-line guides (Locket DNS, SMM tracking, Slot Family notices), URLs, and API/license keys as-is.
+ */
+export function normalizeDeliveredItemStrings(raw: string): string[] {
+  if (!raw || typeof raw !== "string") return [];
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+
+  if (/^[\[{]/.test(trimmed)) {
+    try {
+      const data = JSON.parse(trimmed);
+      const root = data?.data ?? data;
+      const list: any[] = Array.isArray(root)
+        ? root
+        : Array.isArray(root?.delivered_accounts)
+          ? root.delivered_accounts
+          : Array.isArray(root?.accounts)
+            ? root.accounts
+            : Array.isArray(root?.items)
+              ? root.items
+              : [root];
+      const extracted = list
+        .map((x) =>
+          typeof x === "string"
+            ? x
+            : x?.account ?? x?.content ?? x?.credential ?? x?.code ?? x?.deliveryContent
+        )
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+      if (extracted.length > 0 && !(extracted.length === 1 && extracted[0].trim() === trimmed)) {
+        return extracted.flatMap(normalizeDeliveredItemStrings);
+      }
+    } catch {
+      const fallbackAcc = trimmed.match(/"(?:account|content|credential|code)"\s*:\s*"((?:\\.|[^"\\])+)/);
+      if (fallbackAcc?.[1]) {
+        const unescaped = fallbackAcc[1].replace(/\\"/g, '"').replace(/\\n/g, "\n");
+        if (unescaped.trim() !== trimmed) return normalizeDeliveredItemStrings(unescaped);
+      }
+    }
+  }
+
+  // Only normalize single-line labeled credential strings (leave multi-line instructions untouched)
+  if (!/[\r\n]/.test(trimmed)) {
+    const m = trimmed.match(
+      /^(?:(?:Email|Tài\s*khoản|TK|User(?:name)?|Account)\s*[:：]\s*)?`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|[^\s`|:]+)`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk)\s*[:：]\s*`?([^\s`|]+)`?(?:[^\S\r\n]+(?:(Full\s*Mail|Mail\s*gốc|Email\s*gốc|Hotmail|Mail|2FA|Mã\s*2FA|Cookie|Token)\s*[:：]\s*)?`?([^\n\r`]+)`?)?$/i
+    );
+    if (m && m[1] && m[2]) {
+      const u = cleanPart(m[1]);
+      const p = cleanPart(m[2]);
+      const label = m[3]?.trim();
+      const tail = m[4] ? cleanPart(m[4]) : "";
+      if (u && p && !/^(?:pass|password|mật khẩu|mk)\s*[:：]?$/i.test(p)) {
+        if (!tail) return [`${u}|${p}`];
+        if (label && /2fa/i.test(label)) return [`${u}|${p}|${tail}`];
+        if (/^full\s*mail\s*:/i.test(tail)) return [`${u}|${p}|${tail}`];
+        return [`${u}|${p}|${label ? `${label}: ${tail}` : tail}`];
+      }
+    }
+  }
+
+  return [trimmed];
 }

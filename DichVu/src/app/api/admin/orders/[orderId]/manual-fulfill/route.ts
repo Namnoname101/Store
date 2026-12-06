@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, ItemStatus, UpstreamStatus, OrderStatus } from "@/lib/prisma";
+import { normalizeDeliveredItemStrings } from "@/services/suppliers/secret-parser";
 
 interface RouteParams {
   params: {
@@ -42,15 +43,19 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       );
     }
 
-    // Parse secrets list (supports array or newline-separated string)
+    // Parse secrets list (supports array or newline-separated string) and normalize supplier wrappers
     let secretList: string[] = [];
     if (Array.isArray(secrets)) {
-      secretList = secrets.map((s) => String(s).trim()).filter(Boolean);
+      secretList = secrets
+        .map((s) => String(s).trim())
+        .filter(Boolean)
+        .flatMap(normalizeDeliveredItemStrings);
     } else if (typeof secrets === "string") {
       secretList = secrets
         .split("\n")
         .map((s) => s.trim())
-        .filter(Boolean);
+        .filter(Boolean)
+        .flatMap(normalizeDeliveredItemStrings);
     }
 
     if (secretList.length === 0) {

@@ -39,7 +39,6 @@ export async function POST(req: NextRequest) {
       "wink-vip-90-ngay-bhf",
       "meitu-vip-7-ngay",
       "meitu-vip-1-thang",
-      "meitu-vip-1-nam",
       "capcut-pro-30-ngay",
       "canva-pro-1-thang",
       "canva-pro-12-thang-slot",

@@ -4,6 +4,7 @@ import {
   SupplierProductInfo,
   SupplierOrderResult,
 } from "../supplier-adapter.interface";
+import { normalizeDeliveredItemStrings } from "../secret-parser";
 
 export function sanitizeDeliveredKeys(input: unknown): string[] {
   if (!input) return [];
@@ -12,7 +13,8 @@ export function sanitizeDeliveredKeys(input: unknown): string[] {
     return input
       .split(/\r?\n/)
       .map((line) => line.trim())
-      .filter((line) => line.length > 0);
+      .filter((line) => line.length > 0)
+      .flatMap(normalizeDeliveredItemStrings);
   }
 
   if (Array.isArray(input)) {

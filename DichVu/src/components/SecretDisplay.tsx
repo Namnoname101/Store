@@ -61,6 +61,79 @@ function cleanSecretToken(val: string): string {
   return val.trim().replace(/^[`'"]+|[`'"]+$/g, "");
 }
 
+function parseExtraAccountTail(
+  username: string,
+  rawExtra?: string
+): {
+  twoFactor?: string;
+  mailPassword?: string;
+  fullMailToken?: string;
+  recoveryEmail?: string;
+} {
+  if (!rawExtra) return {};
+  const cleaned = cleanSecretToken(rawExtra);
+  if (!cleaned) return {};
+
+  const hadMailLabel = /^(?:Full\s*Mail|Mail\s*gốc|Email\s*gốc|Hotmail|Web\s*mail|Mail)\s*[:：]/i.test(cleaned);
+  const body = cleaned
+    .replace(/^(?:Full\s*Mail|Mail\s*gốc|Email\s*gốc|Hotmail|Web\s*mail|Mail)\s*[:：]\s*/i, "")
+    .trim();
+
+  const sub = body.split("|").map(cleanSecretToken).filter(Boolean);
+
+  // Detect Full Mail / Hotmail bundle: `mail@domain|mailPass|M.C5...oauthToken|clientUuid|recoveryMail`
+  if (
+    sub.length >= 2 &&
+    /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(sub[0]) &&
+    !/^M\.[A-Z0-9_.*!-]{16,}/i.test(sub[1]) &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(sub[1]) &&
+    !/^https?:\/\//i.test(sub[1]) &&
+    !sub[1].includes("@") &&
+    (hadMailLabel || sub.length >= 3 || sub[0].toLowerCase() === username.toLowerCase())
+  ) {
+    const mailAddr = sub[0];
+    const mailPassword = sub[1];
+    const tailParts = sub.slice(2);
+    const oauthIdx = tailParts.findIndex((t) => /^M\.[A-Z0-9_.*!-]{16,}/i.test(t) || t.length > 80);
+    const uuidIdx = tailParts.findIndex((t) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t));
+
+    const fullMailToken =
+      oauthIdx >= 0
+        ? [mailAddr, mailPassword, tailParts[oauthIdx], ...(uuidIdx >= 0 ? [tailParts[uuidIdx]] : [])].join("|")
+        : undefined;
+
+    const leftover = tailParts.filter((_, idx) => idx !== oauthIdx && idx !== uuidIdx);
+    if (mailAddr.toLowerCase() !== username.toLowerCase()) {
+      leftover.unshift(`Mail gốc: ${mailAddr}`);
+    }
+
+    return {
+      mailPassword,
+      fullMailToken,
+      recoveryEmail: leftover.length > 0 ? leftover.join(" | ") : undefined,
+    };
+  }
+
+  // Detect 2FA TOTP secret (possibly followed by recovery info after `|`)
+  if (
+    sub.length >= 1 &&
+    !hadMailLabel &&
+    /^[A-Z0-9\s]{12,64}$/i.test(sub[0]) &&
+    !sub[0].includes("@") &&
+    !/^https?:\/\//i.test(sub[0])
+  ) {
+    const rest = sub.slice(1);
+    return {
+      twoFactor: sub[0],
+      recoveryEmail: rest.length > 0 ? rest.join(" | ") : undefined,
+    };
+  }
+
+  return {
+    recoveryEmail: sub.join(" | "),
+  };
+}
+
 export function parseSecretItem(
   content: string,
   type?: string
@@ -69,6 +142,8 @@ export function parseSecretItem(
   username?: string;
   password?: string;
   twoFactor?: string;
+  mailPassword?: string;
+  fullMailToken?: string;
   recoveryEmail?: string;
   raw: string;
 } {
@@ -89,98 +164,99 @@ export function parseSecretItem(
           ? root.delivered_accounts
           : Array.isArray(root?.accounts)
             ? root.accounts
-            : [root];
+            : Array.isArray(root?.items)
+              ? root.items
+              : [root];
       const extracted = list
         .map((x) => (typeof x === "string" ? x : x?.account ?? x?.content ?? x?.credential ?? x?.code))
         .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
         .join("\n");
       if (extracted) trimmed = extracted.trim();
     } catch {
-      // not JSON, continue
+      const fallbackAcc = trimmed.match(/"(?:account|content|credential|code)"\s*:\s*"((?:\\.|[^"\\])+)/);
+      if (fallbackAcc?.[1]) {
+        trimmed = fallbackAcc[1].replace(/\\"/g, '"').replace(/\\n/g, "\n").trim();
+      }
     }
   }
 
-  // 0.5 Inline labeled credentials (Email: ... password: ... Full Mail: a|b|c) must win over pipe split
+  // 0.2 Guard: Never treat Slot/Family/Locket/SMM status summaries as `username|password`
+  if (
+    /^(?:EMAIL\s*#\d+|TÀI\s*KHOẢN\s*#\d+|Username\s+Locket|Đơn\s+dịch\s+vụ|✅)/i.test(trimmed) ||
+    /\|\s*(?:GÓI|TRẠNG\s*THÁI|HƯỚNG\s*DẪN)\s*:/i.test(trimmed)
+  ) {
+    return { isAccount: false, raw: trimmed };
+  }
+
+  // 0.5 Inline labeled credentials (`Email: u password: p Full Mail: ...` OR `u@domain.com password: p`)
   const earlyLabeled = trimmed.match(
-    /(?:Email|Tài\s*khoản|TK|User(?:name)?):\s*`?([^\s`|]+)`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk):\s*`?([^\s`|]+)`?(?:[^\S\r\n]+(?:Full\s*Mail|Mail|Email\s*gốc|Hotmail|2FA|Cookie|Token):\s*`?([^\n\r`]+)`?)?/i
+    /^(?:(?:Email|Tài\s*khoản|TK|User(?:name)?|Account)\s*[:：]\s*)?`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|[^\s`|:]+)`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk)\s*[:：]\s*`?([^\s`|]+)`?(?:[^\S\r\n]+(?:(Full\s*Mail|Mail\s*gốc|Email\s*gốc|Hotmail|Mail|2FA|Mã\s*2FA|Cookie|Token)\s*[:：]\s*)?`?([^\n\r`]+)`?)?$/i
   );
   if (earlyLabeled && earlyLabeled[1] && earlyLabeled[2]) {
     const u = cleanSecretToken(earlyLabeled[1]);
     const p = cleanSecretToken(earlyLabeled[2]);
-    const extra = earlyLabeled[3]
-      ? earlyLabeled[3].split("|").map(cleanSecretToken).filter(Boolean).join(" | ")
-      : undefined;
-    if (u && p && !/^(?:pass|password|mật khẩu|mk)$/i.test(p)) {
+    const label = earlyLabeled[3]?.trim();
+    const tail = earlyLabeled[4] ? cleanSecretToken(earlyLabeled[4]) : undefined;
+    if (u && p && !/^(?:pass|password|mật khẩu|mk)\s*[:：]?$/i.test(p)) {
+      const parsedTail =
+        label && /2fa/i.test(label) && tail
+          ? { twoFactor: tail }
+          : parseExtraAccountTail(u, tail ? (label ? `${label}: ${tail}` : tail) : undefined);
       return {
         isAccount: true,
         username: u,
         password: p,
-        recoveryEmail: extra ? `Full Mail: ${extra}` : undefined,
+        ...parsedTail,
         raw: trimmed,
       };
     }
   }
 
-  // 1. Direct pipe-separated: `username|password` or `username|password|2fa` or `username|password|2fa|recovery`
+  // 1. Direct pipe-separated: `username|password` or `username|password|2fa` or `username|password|Full Mail: ...`
   if (trimmed.includes("|")) {
     const parts = trimmed.split("|").map(cleanSecretToken).filter(Boolean);
     if (parts.length >= 2) {
       const u = parts[0];
       let p = parts[1];
-      let twoFactor: string | undefined = undefined;
-      let recoveryEmail: string | undefined = undefined;
+      let tailRaw = parts.length > 2 ? parts.slice(2).join("|") : undefined;
 
       // Defensive fix: check if password contains trailing label like "  Full Mail: user@example.com"
-      const inlineLabelInPass = p.match(/^([^\s]+)\s+(?:Full\s*Mail|Mail|Email\s*gốc|Hotmail|2FA|Cookie|Token):\s*(.+)$/i);
+      const inlineLabelInPass = p.match(/^([^\s]+)\s+((?:Full\s*Mail|Mail|Email\s*gốc|Hotmail|2FA|Cookie|Token):\s*.+)$/i);
       if (inlineLabelInPass) {
         p = inlineLabelInPass[1];
-        recoveryEmail = `Full Mail: ${inlineLabelInPass[2]}`;
+        tailRaw = tailRaw ? `${inlineLabelInPass[2]}|${tailRaw}` : inlineLabelInPass[2];
       }
 
-      if (parts.length > 2) {
-        const p2 = parts[2];
-        const isEmailLike = p2.includes("@") || /^(?:full\s*mail|mail|email|recovery)/i.test(p2);
-        const looksLike2FA = /^[A-Z0-9\s]{12,64}$/i.test(p2) && !isEmailLike;
-
-        if (looksLike2FA) {
-          twoFactor = p2;
-          if (parts.length > 3) {
-            const extraParts = parts.slice(3).join(" | ");
-            recoveryEmail = recoveryEmail ? `${recoveryEmail} | ${extraParts}` : extraParts;
-          }
-        } else {
-          const extraParts = parts.slice(2).join(" | ");
-          recoveryEmail = recoveryEmail ? `${recoveryEmail} | ${extraParts}` : extraParts;
-        }
-      }
-
-      if (u && p && !/^(?:email|tài khoản|loại|định dạng)$/i.test(u)) {
+      if (
+        u &&
+        p &&
+        !/^(?:email|tài khoản|loại|định dạng)$/i.test(u) &&
+        !/^(?:gói|trạng\s*thái|hướng\s*dẫn)\s*:/i.test(p)
+      ) {
         return {
           isAccount: true,
           username: u,
           password: p,
-          twoFactor,
-          recoveryEmail,
+          ...parseExtraAccountTail(u, tailRaw),
           raw: trimmed,
         };
       }
     }
   }
 
-  // 1.5 Inline labeled credentials on same line (e.g. Email: ... password: ... Full Mail: ...)
+  // 1.5 Inline labeled credentials inside multi-line text
   const inlineLabeledMatch = trimmed.match(
-    /(?:Email|Tài\s*khoản|TK|User):\s*`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|[^\s`|:]+)`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk):\s*`?([^\s`|]+)`?(?:[^\S\r\n]+(?:Full\s*Mail|Mail|Email\s*gốc|Hotmail|2FA|Cookie|Token):\s*`?([^\n\r`]+)`?)?/i
+    /(?:(?:Email|Tài\s*khoản|TK|User(?:name)?)\s*[:：]\s*)?`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk)\s*[:：]\s*`?([^\s`|]+)`?(?:[^\S\r\n]+((?:Full\s*Mail|Mail|Email\s*gốc|Hotmail|2FA|Cookie|Token)\s*[:：]\s*[^\n\r`]+))?/i
   );
   if (inlineLabeledMatch && inlineLabeledMatch[1] && inlineLabeledMatch[2]) {
     const u = cleanSecretToken(inlineLabeledMatch[1]);
     const p = cleanSecretToken(inlineLabeledMatch[2]);
-    const extra = inlineLabeledMatch[3] ? cleanSecretToken(inlineLabeledMatch[3]) : undefined;
-    if (u && p && !/^(?:pass|password|mật khẩu|mk)$/i.test(p)) {
+    if (u && p && !/^(?:pass|password|mật khẩu|mk)\s*[:：]?$/i.test(p)) {
       return {
         isAccount: true,
         username: u,
         password: p,
-        recoveryEmail: extra ? `Full Mail: ${extra}` : undefined,
+        ...parseExtraAccountTail(u, inlineLabeledMatch[3]),
         raw: trimmed,
       };
     }
@@ -188,18 +264,18 @@ export function parseSecretItem(
 
   // 2. Space / colon / tab separated email + password on same line (e.g. `user@outlook.com 1234567` or `user@outlook.com:1234567`)
   const emailPassMatch = trimmed.match(
-    /`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})[^\S\r\n]*[:|\t ][^\S\r\n]*([^\s`\r\n|]+)(?:[^\S\r\n]*\|[^\S\r\n]*([^\s`\r\n]+))?`?/
+    /`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})[^\S\r\n]*[:|\t ][^\S\r\n]*([^\s`\r\n|]+)(?:[^\S\r\n]*\|[^\S\r\n]*([^\r\n`]+))?`?/
   );
   if (emailPassMatch) {
     const u = cleanSecretToken(emailPassMatch[1]);
     const p = cleanSecretToken(emailPassMatch[2]);
     const extra = emailPassMatch[3] ? cleanSecretToken(emailPassMatch[3]) : undefined;
-    if (u && p && !/^(?:pass|password|mật khẩu|mk)$/i.test(p)) {
+    if (u && p && !/^(?:pass|password|mật khẩu|mk)\s*[:：]?$/i.test(p)) {
       return {
         isAccount: true,
         username: u,
         password: p,
-        twoFactor: extra,
+        ...parseExtraAccountTail(u, extra),
         raw: trimmed,
       };
     }
@@ -627,14 +703,20 @@ export default function SecretDisplay({
       if (parsed.isAccount && parsed.username && parsed.password) {
         content += `  - Tài khoản / Email: ${parsed.username}\n`;
         content += `  - Mật khẩu: ${parsed.password}\n`;
+        if (parsed.mailPassword) {
+          content += `  - Mật khẩu Email gốc (Outlook/Hotmail): ${parsed.mailPassword}\n`;
+        }
         if (parsed.twoFactor) {
           content += `  - Mã bảo mật 2FA Secret Key: ${parsed.twoFactor}\n`;
           content += `  - Lấy mã OTP 6 số đăng nhập tại: https://2fa.live\n`;
         }
         if (parsed.recoveryEmail) {
-          content += `  - Thông tin kèm theo: ${parsed.recoveryEmail}\n`;
+          content += `  - Email khôi phục / Kèm theo: ${parsed.recoveryEmail}\n`;
         }
-        content += `  - Cú pháp gộp: ${parsed.raw}\n`;
+        if (parsed.fullMailToken) {
+          content += `  - Chuỗi Full Mail đọc OTP (dán tại https://dongvanfb.net/read_mail_box): ${parsed.fullMailToken}\n`;
+        }
+        content += `  - Cú pháp đăng nhập nhanh: ${[parsed.username, parsed.password, parsed.twoFactor].filter(Boolean).join("|")}\n`;
       } else {
         content += `  - Mã bàn giao / Key: ${item.secretContent || ""}\n`;
         if (item.secretContent?.startsWith("sk-")) {
@@ -673,7 +755,14 @@ export default function SecretDisplay({
 
   const handleCopyAll = async () => {
     const allSecrets = validDeliveredItems
-      .map((item) => (item.secretContent ? parseSecretItem(item.secretContent).raw : ""))
+      .map((item) => {
+        if (!item.secretContent) return "";
+        const parsed = parseSecretItem(item.secretContent);
+        if (parsed.isAccount && parsed.username && parsed.password) {
+          return [parsed.username, parsed.password, parsed.twoFactor].filter(Boolean).join("|");
+        }
+        return parsed.raw;
+      })
       .filter(Boolean)
       .join("\n");
 
@@ -1421,6 +1510,118 @@ export default function SecretDisplay({
                     </div>
                   )}
 
+                  {/* Mailbox Password Box (for Full Mail accounts like Canva / Office / Zoom) */}
+                  {parsed.mailPassword && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <span className="block text-[10px] uppercase font-mono font-semibold text-muted-foreground">
+                          Mật khẩu Email gốc (Outlook / Hotmail - Nhận mã OTP)
+                        </span>
+                        <span className="block font-mono text-xs sm:text-sm font-semibold text-foreground truncate select-all">
+                          {revealedSecrets[`${item.id}-mailpass`]
+                            ? parsed.mailPassword
+                            : "••••••••••••••••"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => toggleReveal(`${item.id}-mailpass`)}
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors focus-visible:ring-2 focus-visible:ring-ring border border-border"
+                          aria-label={revealedSecrets[`${item.id}-mailpass`] ? "Ẩn mật khẩu mail" : "Hiện mật khẩu mail"}
+                          title={revealedSecrets[`${item.id}-mailpass`] ? "Ẩn mật khẩu mail" : "Hiện mật khẩu mail"}
+                        >
+                          {revealedSecrets[`${item.id}-mailpass`] ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(`${item.id}-mailpass`, parsed.mailPassword!, "mật khẩu email gốc")}
+                          className={`min-h-[44px] min-w-[44px] flex items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-ring ${
+                            copiedId === `${item.id}-mailpass`
+                              ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                              : "bg-secondary text-foreground hover:bg-secondary/80 border border-border"
+                          }`}
+                          title="Sao chép mật khẩu email gốc"
+                          aria-label="Sao chép mật khẩu email gốc"
+                        >
+                          {copiedId === `${item.id}-mailpass` ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-500" />
+                              <span>Đã chép</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Chép</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Full Mail OAuth OTP Reader Box */}
+                  {parsed.fullMailToken && (
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-[10px] uppercase font-mono font-semibold text-primary">
+                          Chuỗi đọc OTP Mail tự động (khi Outlook hỏi xác minh)
+                        </span>
+                        <span className="block font-mono text-xs text-foreground truncate select-all">
+                          {parsed.fullMailToken}
+                        </span>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          👉 Bấm &quot;Chép chuỗi OTP&quot; rồi dán vào{" "}
+                          <a
+                            href="https://dongvanfb.net/read_mail_box"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-primary hover:underline font-semibold inline-flex items-center gap-0.5"
+                          >
+                            dongvanfb.net/read_mail_box <ExternalLink className="h-2.5 w-2.5 inline" />
+                          </a>{" "}
+                          để đọc mã xác nhận ngay không cần đăng nhập mail.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                        <a
+                          href="https://dongvanfb.net/read_mail_box"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-border bg-secondary hover:bg-secondary/80 px-3 py-2 text-xs font-semibold text-foreground transition-colors"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5 text-primary" />
+                          <span>Đọc hộp thư</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(`${item.id}-fullmail`, parsed.fullMailToken!, "chuỗi đọc OTP mail")}
+                          className={`min-h-[44px] min-w-[44px] flex items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold transition-all ${
+                            copiedId === `${item.id}-fullmail`
+                              ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                              : "bg-primary/15 text-primary hover:bg-primary/25 border border-primary/30"
+                          }`}
+                        >
+                          {copiedId === `${item.id}-fullmail` ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-500" />
+                              <span>Đã chép</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Chép chuỗi OTP</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Recovery Email or Additional Information */}
                   {parsed.recoveryEmail && (
                     <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5">
@@ -1435,11 +1636,24 @@ export default function SecretDisplay({
                       <button
                         type="button"
                         onClick={() => handleCopy(`${item.id}-rec`, parsed.recoveryEmail!, "thông tin kèm theo")}
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold bg-secondary text-foreground hover:bg-secondary/80 border border-border transition-all"
+                        className={`min-h-[44px] min-w-[44px] flex items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold transition-all ${
+                          copiedId === `${item.id}-rec`
+                            ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                            : "bg-secondary text-foreground hover:bg-secondary/80 border border-border"
+                        }`}
                         title="Sao chép thông tin kèm theo"
                       >
-                        <Copy className="h-3.5 w-3.5" />
-                        <span>Chép</span>
+                        {copiedId === `${item.id}-rec` ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-500" />
+                            <span>Đã chép</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Chép</span>
+                          </>
+                        )}
                       </button>
                     </div>
                   )}
@@ -1448,7 +1662,13 @@ export default function SecretDisplay({
                   <div className="flex justify-end pt-1">
                     <button
                       type="button"
-                      onClick={() => handleCopy(item.id, secretContent, "trọn bộ tài khoản")}
+                      onClick={() =>
+                        handleCopy(
+                          item.id,
+                          [parsed.username, parsed.password, parsed.twoFactor].filter(Boolean).join("|"),
+                          "trọn bộ tài khoản"
+                        )
+                      }
                       className={`min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors rounded-xl focus-visible:ring-2 focus-visible:ring-ring ${
                         isCopied ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-muted-foreground hover:text-foreground"
                       }`}

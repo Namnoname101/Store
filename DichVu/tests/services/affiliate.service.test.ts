@@ -46,7 +46,8 @@ describe("Affiliate & CTV System Unit Tests", () => {
     // GEMINI.md safeguard: Shop Net Profit > CTV Commission after 5% referral discount for Batch 1 & Batch 2 products
     const guardedProducts = [
       { slug: "meitu-vip-7-ngay", retailPrice: 19000, worstSupplierCost: 9500 },
-      { slug: "meitu-vip-1-thang", retailPrice: 129000, worstSupplierCost: 85000 },
+      { slug: "meitu-vip-1-thang", retailPrice: 119000, worstSupplierCost: 85000 },
+      // Currently deactivated in DB (App Store VN yearly is 489k-699k, below viable 50% margin at 569k cost)
       { slug: "meitu-vip-1-nam", retailPrice: 859000, worstSupplierCost: 569000 },
       { slug: "wink-vip-plus-7-ngay", retailPrice: 25000, worstSupplierCost: 9600 },
       { slug: "wink-vip-plus-30-ngay", retailPrice: 139000, worstSupplierCost: 90000 },

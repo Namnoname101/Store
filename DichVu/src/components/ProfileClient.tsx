@@ -431,11 +431,21 @@ export default function ProfileClient() {
                           const parsed = parseSecretItem(secretText);
 
                           if (parsed.isAccount && parsed.username && parsed.password) {
-                            const fields: Array<{ key: string; label: string; value: string; secret?: boolean }> = [
+                            const fields: Array<{ key: string; label: string; value: string; secret?: boolean; displayValue?: string }> = [
                               { key: "user", label: "Tài khoản", value: parsed.username },
                               { key: "pass", label: "Mật khẩu", value: parsed.password, secret: true },
                             ];
+                            if (parsed.mailPassword) fields.push({ key: "mailpass", label: "MK Mail gốc", value: parsed.mailPassword, secret: true });
                             if (parsed.twoFactor) fields.push({ key: "2fa", label: "2FA", value: parsed.twoFactor, secret: true });
+                            if (parsed.fullMailToken) {
+                              fields.push({
+                                key: "fullmail",
+                                label: "Chuỗi OTP",
+                                value: parsed.fullMailToken,
+                                displayValue: `${parsed.fullMailToken.slice(0, 32)}...`,
+                                secret: true,
+                              });
+                            }
                             if (parsed.recoveryEmail) fields.push({ key: "rec", label: "Kèm theo", value: parsed.recoveryEmail, secret: true });
 
                             return (
@@ -461,7 +471,7 @@ export default function ProfileClient() {
                                     <div key={fieldId} className="flex items-center gap-2 rounded-md bg-card border border-border px-2 py-1">
                                       <span className="w-20 shrink-0 text-[11px] font-medium text-muted-foreground">{f.label}</span>
                                       <span className="font-mono font-bold text-foreground break-all select-all flex-1 min-w-0">
-                                        {f.secret && !isRevealed ? "••••••••••" : f.value}
+                                        {f.secret && !isRevealed ? "••••••••••" : f.displayValue || f.value}
                                       </span>
                                       <button
                                         type="button"

@@ -16,6 +16,7 @@ import {
   notifyPendingManualUpgrade,
 } from "@/services/telegram-assistant/notification-dispatcher";
 import { extractInviteEmailFromNote } from "@/lib/slot-invite";
+import { normalizeDeliveredItemStrings } from "@/services/suppliers/secret-parser";
 
 function mergeUpstreamOrderIds(
   existing?: string | null,
@@ -699,15 +700,18 @@ export async function fulfillOrderViaUpstream(
       purchaseResult.deliveredKeys &&
       purchaseResult.deliveredKeys.length > 0
     ) {
+      const normalizedKeys = purchaseResult.deliveredKeys.flatMap((k: string) =>
+        normalizeDeliveredItemStrings(k)
+      );
       await prisma.productItem.createMany({
-        data: purchaseResult.deliveredKeys.map((key: string) => ({
+        data: normalizedKeys.map((key: string) => ({
           productId: item.productId,
           secretContent: key,
           status: ItemStatus.SOLD,
           orderId: order.id,
         })),
       });
-      totalKeysDelivered += purchaseResult.deliveredKeys.length;
+      totalKeysDelivered += normalizedKeys.length;
     }
 
     // Decrement supplierStock so inventory decreases when sold
