@@ -183,6 +183,37 @@ export function parseSecretItem(
     }
   }
 
+  // 3.5 Single-line generic separators: `user:pass`, `user----pass`, `user;pass`, `user<TAB>pass` (+ optional 2fa/extra)
+  if (!/[\r\n]/.test(trimmed) && !/https?:\/\//i.test(trimmed) && !/^sk-/i.test(trimmed)) {
+    const sep = trimmed.includes("----")
+      ? /-{4,}/
+      : trimmed.includes("\t")
+        ? /\t+/
+        : trimmed.includes(";")
+          ? /\s*;\s*/
+          : /^[^\s:]+:[^\s:]+(?::[^\s]*)*$/.test(trimmed)
+            ? /:/
+            : null;
+    if (sep) {
+      const parts = trimmed.split(sep).map(cleanSecretToken).filter(Boolean);
+      if (parts.length >= 2 && !/^(?:email|tài khoản|tk|user|pass|mk)$/i.test(parts[0])) {
+        const [u, p, ...rest] = parts;
+        let twoFactor: string | undefined;
+        if (rest.length && /^[A-Z0-9\s]{12,64}$/i.test(rest[0]) && !rest[0].includes("@")) {
+          twoFactor = rest.shift();
+        }
+        return {
+          isAccount: true,
+          username: u,
+          password: p,
+          twoFactor,
+          recoveryEmail: rest.length ? rest.join(" | ") : undefined,
+          raw: trimmed,
+        };
+      }
+    }
+  }
+
   // 4. Scrub any leaked supplier billing/wholesale price/bot balances from fallback display
   const scrubbed = trimmed
     .split("\n")

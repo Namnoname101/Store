@@ -22,6 +22,7 @@ import {
   Check,
   TrendingUp,
 } from "lucide-react";
+import { parseSecretItem } from "@/components/SecretDisplay";
 
 function getMemberTier(totalDeposited: number, role?: string) {
   if (role === "ADMIN") {
@@ -427,6 +428,65 @@ export default function ProfileClient() {
                           const isRevealed = Boolean(revealedSecrets[secretId]);
                           const secretText = item.secretContent || "";
                           const isCopied = copiedSecretId === secretId;
+                          const parsed = parseSecretItem(secretText);
+
+                          if (parsed.isAccount && parsed.username && parsed.password) {
+                            const fields: Array<{ key: string; label: string; value: string; secret?: boolean }> = [
+                              { key: "user", label: "Tài khoản", value: parsed.username },
+                              { key: "pass", label: "Mật khẩu", value: parsed.password, secret: true },
+                            ];
+                            if (parsed.twoFactor) fields.push({ key: "2fa", label: "2FA", value: parsed.twoFactor, secret: true });
+                            if (parsed.recoveryEmail) fields.push({ key: "rec", label: "Kèm theo", value: parsed.recoveryEmail, secret: true });
+
+                            return (
+                              <div key={secretId} className="rounded-lg border border-border bg-muted/40 p-2 space-y-1.5 text-xs">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5 text-muted-foreground">
+                                    <Key className="h-3.5 w-3.5 text-primary" />
+                                    <span className="text-[11px] font-semibold">Thông tin đăng nhập</span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleSecretReveal(secretId)}
+                                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition"
+                                    aria-label={isRevealed ? "Ẩn thông tin tài khoản" : "Hiện thông tin tài khoản"}
+                                  >
+                                    {isRevealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                  </button>
+                                </div>
+                                {fields.map((f) => {
+                                  const fieldId = `${secretId}-${f.key}`;
+                                  const fieldCopied = copiedSecretId === fieldId;
+                                  return (
+                                    <div key={fieldId} className="flex items-center gap-2 rounded-md bg-card border border-border px-2 py-1">
+                                      <span className="w-20 shrink-0 text-[11px] font-medium text-muted-foreground">{f.label}</span>
+                                      <span className="font-mono font-bold text-foreground break-all select-all flex-1 min-w-0">
+                                        {f.secret && !isRevealed ? "••••••••••" : f.value}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopySecret(fieldId, f.value)}
+                                        className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition font-medium shrink-0"
+                                        aria-label={`Sao chép ${f.label}`}
+                                      >
+                                        {fieldCopied ? (
+                                          <>
+                                            <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                            <span className="text-emerald-600 dark:text-emerald-400">Đã chép</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Copy className="h-3.5 w-3.5" />
+                                            <span>Chép</span>
+                                          </>
+                                        )}
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            );
+                          }
 
                           return (
                             <div
