@@ -280,6 +280,35 @@ export function extractDeliveredSecret(rawText: string): ParsedSecret {
 
   const text = rawText.trim();
 
+  // 0. Unwrap supplier JSON payloads ({"delivered_accounts":[{"account":"..."}]}, {"data":{...}}, arrays)
+  if (/^[\[{]/.test(text)) {
+    try {
+      const data = JSON.parse(text);
+      const root = data?.data ?? data;
+      const list: any[] = Array.isArray(root)
+        ? root
+        : Array.isArray(root?.delivered_accounts)
+          ? root.delivered_accounts
+          : Array.isArray(root?.accounts)
+            ? root.accounts
+            : Array.isArray(root?.items)
+              ? root.items
+              : [root];
+      const inner = list
+        .map((x) =>
+          typeof x === "string"
+            ? x
+            : x?.account ?? x?.content ?? x?.credential ?? x?.code ?? x?.deliveryContent
+        )
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .join("\n")
+        .trim();
+      if (inner && inner !== text) return extractDeliveredSecret(inner);
+    } catch {
+      // not JSON
+    }
+  }
+
   // 1. Guard against error messages, balance alerts, or failure notices
   const isErrorNotice =
     /(?:số dư|ví)[^.]*không đủ|thất bại|không đủ để (?:mua|thanh toán|thực hiện)|nạp thêm tiền|hết hàng|error|failed|❌/i.test(
