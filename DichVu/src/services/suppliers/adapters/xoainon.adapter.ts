@@ -292,6 +292,10 @@ export class XoaiNonAdapter implements ISupplierAdapter {
     let rawList: any[] = [];
     if (Array.isArray(root)) {
       rawList = root;
+    } else if (Array.isArray(root.delivered_accounts)) {
+      rawList = root.delivered_accounts;
+    } else if (Array.isArray(root.accounts)) {
+      rawList = root.accounts;
     } else if (Array.isArray(root.items)) {
       rawList = root.items;
     } else if (Array.isArray(root.credentials)) {
@@ -304,7 +308,7 @@ export class XoaiNonAdapter implements ISupplierAdapter {
       rawList = [JSON.stringify(root)];
     }
 
-    const items = rawList.map((x) => (typeof x === "string" ? x : x.content || x.code || x.credential || JSON.stringify(x)));
+    const items = rawList.map((x) => (typeof x === "string" ? x : x.account || x.content || x.code || x.credential || JSON.stringify(x)));
     return sanitizeDeliveredKeys(items);
   }
 }

@@ -21,6 +21,11 @@ export function sanitizeDeliveredKeys(input: unknown): string[] {
         if (typeof item === "string") {
           return sanitizeDeliveredKeys(item);
         }
+        if (item && typeof item === "object") {
+          const o = item as Record<string, unknown>;
+          const v = o.account ?? o.content ?? o.credential ?? o.code;
+          if (typeof v === "string" && v.trim()) return sanitizeDeliveredKeys(v);
+        }
         return [JSON.stringify(item)];
       })
       .map((k) => k.trim())
@@ -30,6 +35,7 @@ export function sanitizeDeliveredKeys(input: unknown): string[] {
   if (typeof input === "object") {
     // If nested data has keys or cards property
     const obj = input as Record<string, unknown>;
+    if (obj.delivered_accounts) return sanitizeDeliveredKeys(obj.delivered_accounts);
     if (obj.keys) return sanitizeDeliveredKeys(obj.keys);
     if (obj.cards) return sanitizeDeliveredKeys(obj.cards);
   }

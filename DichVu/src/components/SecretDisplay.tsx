@@ -76,7 +76,50 @@ export function parseSecretItem(
     return { isAccount: false, raw: "" };
   }
 
-  const trimmed = content.trim();
+  let trimmed = content.trim();
+
+  // 0. Unwrap raw supplier JSON payloads, e.g. {"delivered_accounts":[{"account":"..."}]}
+  if (/^[\[{]/.test(trimmed)) {
+    try {
+      const data = JSON.parse(trimmed);
+      const root = data?.data ?? data;
+      const list: any[] = Array.isArray(root)
+        ? root
+        : Array.isArray(root?.delivered_accounts)
+          ? root.delivered_accounts
+          : Array.isArray(root?.accounts)
+            ? root.accounts
+            : [root];
+      const extracted = list
+        .map((x) => (typeof x === "string" ? x : x?.account ?? x?.content ?? x?.credential ?? x?.code))
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .join("\n");
+      if (extracted) trimmed = extracted.trim();
+    } catch {
+      // not JSON, continue
+    }
+  }
+
+  // 0.5 Inline labeled credentials (Email: ... password: ... Full Mail: a|b|c) must win over pipe split
+  const earlyLabeled = trimmed.match(
+    /(?:Email|Tài\s*khoản|TK|User(?:name)?):\s*`?([^\s`|]+)`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk):\s*`?([^\s`|]+)`?(?:[^\S\r\n]+(?:Full\s*Mail|Mail|Email\s*gốc|Hotmail|2FA|Cookie|Token):\s*`?([^\n\r`]+)`?)?/i
+  );
+  if (earlyLabeled && earlyLabeled[1] && earlyLabeled[2]) {
+    const u = cleanSecretToken(earlyLabeled[1]);
+    const p = cleanSecretToken(earlyLabeled[2]);
+    const extra = earlyLabeled[3]
+      ? earlyLabeled[3].split("|").map(cleanSecretToken).filter(Boolean).join(" | ")
+      : undefined;
+    if (u && p && !/^(?:pass|password|mật khẩu|mk)$/i.test(p)) {
+      return {
+        isAccount: true,
+        username: u,
+        password: p,
+        recoveryEmail: extra ? `Full Mail: ${extra}` : undefined,
+        raw: trimmed,
+      };
+    }
+  }
 
   // 1. Direct pipe-separated: `username|password` or `username|password|2fa` or `username|password|2fa|recovery`
   if (trimmed.includes("|")) {
@@ -630,7 +673,7 @@ export default function SecretDisplay({
 
   const handleCopyAll = async () => {
     const allSecrets = validDeliveredItems
-      .map((item) => item.secretContent)
+      .map((item) => (item.secretContent ? parseSecretItem(item.secretContent).raw : ""))
       .filter(Boolean)
       .join("\n");
 
