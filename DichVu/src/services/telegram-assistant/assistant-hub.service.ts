@@ -1,5 +1,6 @@
 import { prisma, FulfillmentType, ItemStatus, MarkupType, OrderStatus, UpstreamStatus } from "@/lib/prisma";
 import { importKeysForProduct } from "@/services/bulk-import.service";
+import { normalizeDeliveredItemStrings } from "@/services/suppliers/secret-parser";
 import { syncAllActiveSuppliers } from "@/services/pricing.service";
 import { retryUpstreamFulfillment } from "@/services/upstream-fulfillment.service";
 import { getProductCommissionRate } from "@/services/affiliate.service";
@@ -15,6 +16,27 @@ import {
   stripVietnameseAccents,
   updateProductDraft,
 } from "./multi-supplier-catalog.service";
+import {
+  adjustUserBalanceAction,
+  codexStatusAction,
+  configureProductAdvancedAction,
+  createCouponAction,
+  deleteProductAction,
+  listAffiliatesAction,
+  listCouponsAction,
+  listReconciliationsAction,
+  listWithdrawalsAction,
+  locketAutoControlAction,
+  locketAutoStatusAction,
+  manageCouponAction,
+  manageSupplierAction,
+  manualConfirmOrderAction,
+  refundOrderToWalletAction,
+  resolveReconciliationAction,
+  resolveWithdrawalAction,
+  retryCodexOrderAction,
+  searchUsersAction,
+} from "./assistant-admin-ops.service";
 
 const STORE_BASE_URL = process.env.NEXT_PUBLIC_APP_URL || "https://daitruongstore.fly.dev";
 
@@ -331,6 +353,19 @@ export async function bindProductSupplierAction(params: {
     params.new_price && params.new_price > 0 ? Math.round(params.new_price) : prod.price;
   const markupValue = targetPrice - entry.costVnd;
 
+  let nextConf: Record<string, any> = {};
+  if (prod.supplierMapping?.customConfig) {
+    try {
+      nextConf = JSON.parse(prod.supplierMapping.customConfig) || {};
+    } catch {
+      nextConf = {};
+    }
+  }
+  nextConf.priceLock = true;
+  nextConf.retailPrice = targetPrice;
+  const customConfigJson = JSON.stringify(nextConf);
+  const isHttpApi = supplier.type !== "TELEGRAM_BOT";
+
   await prisma.supplierProductMapping.upsert({
     where: { productId: prod.id },
     update: {
@@ -340,7 +375,8 @@ export async function bindProductSupplierAction(params: {
       supplierStock: entry.inStock,
       markupType: MarkupType.FIXED_AMOUNT,
       markupValue,
-      isAutoSync: true,
+      isAutoSync: isHttpApi,
+      customConfig: customConfigJson,
       lastSyncAt: new Date(),
     },
     create: {
@@ -351,7 +387,8 @@ export async function bindProductSupplierAction(params: {
       supplierStock: entry.inStock,
       markupType: MarkupType.FIXED_AMOUNT,
       markupValue,
-      isAutoSync: true,
+      isAutoSync: isHttpApi,
+      customConfig: customConfigJson,
       lastSyncAt: new Date(),
     },
   });
@@ -423,15 +460,22 @@ export async function updateProductInfoAction(params: {
     try {
       conf = prod.supplierMapping.customConfig ? JSON.parse(prod.supplierMapping.customConfig) : {};
     } catch {}
-    if (data.price !== undefined) conf.retailPrice = data.price;
+    if (data.price !== undefined) {
+      conf.priceLock = true;
+      conf.retailPrice = data.price;
+    }
     if (params.reseller_price !== undefined && params.reseller_price > 0) {
       conf.resellerPrice = Math.round(params.reseller_price);
     }
     const cost = prod.supplierMapping.supplierPrice || 0;
+    const isHttpApi =
+      prod.supplierMapping.supplier &&
+      prod.supplierMapping.supplier.type !== "TELEGRAM_BOT";
     await prisma.supplierProductMapping.update({
       where: { id: prod.supplierMapping.id },
       data: {
         customConfig: JSON.stringify(conf),
+        ...(data.price !== undefined ? { isAutoSync: isHttpApi ? true : false } : {}),
         ...(data.price !== undefined && prod.supplierMapping.markupType === MarkupType.FIXED_AMOUNT
           ? { markupValue: data.price - cost }
           : {}),
@@ -559,7 +603,8 @@ export async function manualFulfillOrderAction(params: {
   const secretList = (params.secrets || "")
     .split(/\r?\n/)
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .flatMap(normalizeDeliveredItemStrings);
   if (secretList.length === 0) {
     throw new Error("Cần nhập ít nhất 1 nội dung bàn giao (key, tài khoản hoặc link).");
   }
@@ -650,7 +695,16 @@ export async function listProductsDetailedAction(params: { search?: string; only
 export async function listSuppliersAction() {
   const sups = await prisma.supplier.findMany({
     where: { isActive: true },
-    include: { _count: { select: { mappings: true } } },
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      type: true,
+      baseUrl: true,
+      currentBalance: true,
+      isActive: true,
+      _count: { select: { mappings: true } },
+    },
     orderBy: { code: "asc" },
   });
 
@@ -681,6 +735,10 @@ export async function executeAssistantHubAction(action: string, payload: Record<
       return bindProductSupplierAction(payload as any);
     case "update_product":
       return updateProductInfoAction(payload as any);
+    case "delete_product":
+      return deleteProductAction(payload as any);
+    case "configure_product_advanced":
+      return configureProductAdvancedAction(payload as any);
     case "add_stock_keys":
       return addStockKeysAction(payload as any);
     case "list_products":
@@ -709,8 +767,42 @@ export async function executeAssistantHubAction(action: string, payload: Record<
     }
     case "manual_fulfill_order":
       return manualFulfillOrderAction(payload as any);
+    case "manual_confirm_order":
+      return manualConfirmOrderAction(payload as any);
+    case "refund_order_to_wallet":
+      return refundOrderToWalletAction(payload as any);
+    case "list_reconciliations":
+      return listReconciliationsAction(payload as any);
+    case "resolve_reconciliation":
+      return resolveReconciliationAction(payload as any);
+    case "list_withdrawals":
+      return listWithdrawalsAction(payload as any);
+    case "resolve_withdrawal":
+      return resolveWithdrawalAction(payload as any);
+    case "list_affiliates":
+      return listAffiliatesAction(payload as any);
+    case "search_users":
+      return searchUsersAction(payload as any);
+    case "adjust_user_balance":
+      return adjustUserBalanceAction(payload as any);
+    case "list_coupons":
+      return listCouponsAction(payload as any);
+    case "create_coupon":
+      return createCouponAction(payload as any);
+    case "manage_coupon":
+      return manageCouponAction(payload as any);
+    case "manage_supplier":
+      return manageSupplierAction(payload as any);
     case "list_suppliers":
       return listSuppliersAction();
+    case "codex_status":
+      return codexStatusAction(payload as any);
+    case "retry_codex_order":
+      return retryCodexOrderAction(payload as any);
+    case "locket_auto_status":
+      return locketAutoStatusAction();
+    case "locket_auto_control":
+      return locketAutoControlAction(payload as any);
     case "sync_suppliers": {
       const sync = await syncAllActiveSuppliers();
       return {

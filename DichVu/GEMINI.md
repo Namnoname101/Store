@@ -1,5 +1,8 @@
 # Workspace Rules & AI Product Standards
 
+## Mandatory Multi-Machine Git Sync (Laptop & PC)
+- Always run `git pull --rebase origin main` before starting any new task so Laptop and PC changes never diverge or overwrite each other.
+
 ## Frontier AI Models & Registry Standards
 When referencing, developing, displaying, or designing for AI models and products across this repository:
 1. **Always Use Current Frontier Generations**:

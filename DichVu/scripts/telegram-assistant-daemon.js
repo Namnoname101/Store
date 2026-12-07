@@ -168,21 +168,33 @@ function getMainKeyboard() {
       ],
       [
         { text: "📋 Đơn lỗi / Chờ", callback_data: "cmd:orders_attention" },
+        { text: "🧾 Đối soát NH", callback_data: "cmd:reconciliations" },
+      ],
+      [
+        { text: "💸 Duyệt rút CTV", callback_data: "cmd:withdrawals_pending" },
+        { text: "👤 Thành viên & Ví", callback_data: "cmd:users" },
+      ],
+      [
         { text: "📦 Kho & Tồn kho", callback_data: "cmd:stock" },
+        { text: "🏷️ Bảng giá (Lẻ/CTV)", callback_data: "cmd:prices" },
+      ],
+      [
+        { text: "🔘 Bật/Tắt sản phẩm", callback_data: "cmd:toggles" },
+        { text: "🎟️ Mã giảm giá", callback_data: "cmd:coupons" },
+      ],
+      [
+        { text: "🤖 Codex / ModelAPI", callback_data: "cmd:codex_status" },
+        { text: "📸 Locket Auto 24/7", callback_data: "cmd:locket_status" },
       ],
       [
         { text: "💰 Doanh thu hôm nay", callback_data: "cmd:revenue_today" },
         { text: "📊 Doanh thu 7 ngày", callback_data: "cmd:revenue_week" },
       ],
       [
-        { text: "⚡ Sync Nhà cung cấp", callback_data: "cmd:sync" },
-        { text: "🏷️ Bảng giá (Lẻ/CTV)", callback_data: "cmd:prices" },
-      ],
-      [
-        { text: "🔘 Bật/Tắt sản phẩm", callback_data: "cmd:toggles" },
+        { text: "🏢 Số dư NCC", callback_data: "cmd:supplier_balances" },
         { text: "💳 Nạp tiền NCC", callback_data: "cmd:topup_menu" },
       ],
-      [{ text: "🏢 Số dư NCC", callback_data: "cmd:supplier_balances" }],
+      [{ text: "⚡ Sync toàn bộ NCC", callback_data: "cmd:sync" }],
     ],
   };
 }
@@ -251,7 +263,25 @@ async function handleRevenue(period) {
   );
 }
 
-async function handleStockSummary() {
+function buildPaginationRow(prefix, currentPage, totalPages) {
+  if (totalPages <= 1) return null;
+  const row = [];
+  if (currentPage > 1) {
+    row.push({ text: "⬅️ Trước", callback_data: `${prefix}:${currentPage - 1}` });
+  }
+  row.push({ text: `📄 ${currentPage}/${totalPages}`, callback_data: `${prefix}:${currentPage}` });
+  if (currentPage < totalPages) {
+    row.push({ text: "Sau ➡️", callback_data: `${prefix}:${currentPage + 1}` });
+  }
+  return row;
+}
+
+async function handleStockSummary(page = 1) {
+  const PAGE_SIZE = 15;
+  const totalCount = await prisma.product.count({ where: { isActive: true } });
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
+
   const products = await prisma.product.findMany({
     where: { isActive: true },
     include: {
@@ -259,7 +289,8 @@ async function handleStockSummary() {
       items: { where: { status: "AVAILABLE" } },
     },
     orderBy: { createdAt: "desc" },
-    take: 15,
+    skip: (safePage - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
   });
 
   const lines = products.map((p) => {
@@ -267,17 +298,26 @@ async function handleStockSummary() {
     const sup = p.supplierMapping?.supplierStock || 0;
     const total = local + sup;
     const icon = total > 0 ? "🟢" : "🔴";
-    return `${icon} <b>${p.title}</b>: <b>${total}</b> (Kho: ${local} | Nguồn: ${sup})`;
+    return `${icon} <b>${escapeHtml(p.title)}</b>: <b>${total}</b> (Kho: ${local} | Nguồn: ${sup})`;
   });
 
-  return (
-    `📦 <b>TỒN KHO CÁC MẶT HÀNG ĐANG BÁN:</b>\n\n` +
-    lines.join("\n") +
-    `\n\n<i>Nhấn "⚡ Sync Nhà cung cấp" để cập nhật số liệu mới nhất từ bot.</i>`
-  );
+  const kbRows = [];
+  const navRow = buildPaginationRow("stock_p", safePage, totalPages);
+  if (navRow) kbRows.push(navRow);
+  kbRows.push([{ text: "⚡ Sync từ NCC ngay", callback_data: "cmd:sync" }]);
+  kbRows.push([{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]);
+
+  return {
+    text:
+      `📦 <b>TỒN KHO ĐANG BÁN (${totalCount} SP · Trang ${safePage}/${totalPages}):</b>\n\n` +
+      lines.join("\n") +
+      `\n\n<i>Nhấn "⚡ Sync từ NCC ngay" để cập nhật số liệu mới nhất.</i>`,
+    keyboard: { inline_keyboard: kbRows },
+  };
 }
 
-async function handlePricesList(search) {
+async function handlePricesList(search, page = 1) {
+  const PAGE_SIZE = 12;
   const where = { isActive: true };
   if (search) {
     where.OR = [
@@ -286,16 +326,23 @@ async function handlePricesList(search) {
     ];
   }
 
+  const totalCount = await prisma.product.count({ where });
+  if (totalCount === 0) {
+    return {
+      text: `Không tìm thấy sản phẩm nào khớp với "${escapeHtml(search || "")}".`,
+      keyboard: getMainKeyboard(),
+    };
+  }
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
+
   const products = await prisma.product.findMany({
     where,
     include: { supplierMapping: true },
     orderBy: { createdAt: "desc" },
-    take: 12,
+    skip: (safePage - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
   });
-
-  if (products.length === 0) {
-    return `Không tìm thấy sản phẩm nào khớp với "${search || ""}".`;
-  }
 
   const lines = products.map((p) => {
     let reseller = 0;
@@ -303,39 +350,56 @@ async function handlePricesList(search) {
     if (p.supplierMapping?.customConfig) {
       try {
         const c = JSON.parse(p.supplierMapping.customConfig);
-        reseller = c.resellerPrice || 0;
+        reseller = c.resellerPrice || c.ctvPrice || 0;
         cost = c.supplierCost || cost;
       } catch {}
     }
-    return `• <b>${p.title}</b>\n  ↳ Giá lẻ: <b>${p.price.toLocaleString("vi-VN")}đ</b> | CTV: <b>${
-      reseller ? reseller.toLocaleString("vi-VN") + "đ" : "Chưa set"
+    return `• <b>${escapeHtml(p.title)}</b>\n  ↳ Giá lẻ: <b>${p.price.toLocaleString("vi-VN")}đ</b> | CTV: <b>${
+      reseller ? reseller.toLocaleString("vi-VN") + "đ" : "Theo %"
     }</b> | Vốn: <b>${cost ? cost.toLocaleString("vi-VN") + "đ" : "0đ"}</b>`;
   });
 
-  return (
-    `🏷️ <b>BẢNG GIÁ SẢN PHẨM (LẺ / CTV / VỐN):</b>\n\n` +
-    lines.join("\n\n") +
-    `\n\n<i>💡 Mẹo: Nhắn "Đổi giá [tên SP] [số tiền]k" để sửa giá ngay lập tức.</i>`
-  );
+  const kbRows = [];
+  if (!search) {
+    const navRow = buildPaginationRow("prices_p", safePage, totalPages);
+    if (navRow) kbRows.push(navRow);
+  }
+  kbRows.push([{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]);
+
+  return {
+    text:
+      `🏷️ <b>BẢNG GIÁ SẢN PHẨM (${totalCount} SP · Trang ${safePage}/${totalPages}):</b>\n\n` +
+      lines.join("\n\n") +
+      `\n\n<i>💡 Mẹo: Nhắn "Đổi giá [tên SP] [số tiền]k" để sửa giá ngay lập tức.</i>`,
+    keyboard: { inline_keyboard: kbRows },
+  };
 }
 
-async function handleToggleMenu() {
+async function handleToggleMenu(page = 1) {
+  const PAGE_SIZE = 8;
+  const totalCount = await prisma.product.count();
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
+
   const products = await prisma.product.findMany({
-    take: 8,
-    orderBy: { createdAt: "desc" },
+    skip: (safePage - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
+    orderBy: [{ isActive: "desc" }, { createdAt: "desc" }],
   });
 
   const keyboard = products.map((p) => [
     {
-      text: `${p.isActive ? "🟢 Đang bán:" : "🔴 Đang ẩn:"} ${p.title.substring(0, 24)}`,
-      callback_data: `toggle:${p.id}:${p.isActive ? "off" : "on"}`,
+      text: `${p.isActive ? "🟢 Đang bán:" : "🔴 Đang ẩn:"} ${p.title.substring(0, 28)}`,
+      callback_data: `toggle_p:${safePage}:${p.id}:${p.isActive ? "off" : "on"}`,
     },
   ]);
 
+  const navRow = buildPaginationRow("toggles_p", safePage, totalPages);
+  if (navRow) keyboard.push(navRow);
   keyboard.push([{ text: "🔙 Về Menu chính", callback_data: "cmd:main_menu" }]);
 
   return {
-    text: "🔘 <b>QUẢN LÝ BẬT / TẮT SẢN PHẨM:</b>\n\nBấm vào tên sản phẩm để đảo trạng thái (Ẩn/Hiện ngay trên Web):",
+    text: `🔘 <b>QUẢN LÝ BẬT / TẮT SẢN PHẨM (Trang ${safePage}/${totalPages} · Tổng ${totalCount} SP):</b>\n\nBấm vào tên sản phẩm để đảo trạng thái (Ẩn/Hiện ngay trên Web):`,
     keyboard: { inline_keyboard: keyboard },
   };
 }
@@ -354,7 +418,7 @@ async function handleUpdatePrice(query, newPrice, resellerPrice) {
         { title: { contains: query } },
       ],
     },
-    include: { supplierMapping: true },
+    include: { supplierMapping: { include: { supplier: true } } },
   });
 
   if (!prod) {
@@ -371,16 +435,24 @@ async function handleUpdatePrice(query, newPrice, resellerPrice) {
         : {};
     } catch {}
 
+    confObj.priceLock = true;
     confObj.retailPrice = numPrice;
     if (resellerPrice && Number(resellerPrice) > 0) {
       confObj.resellerPrice = Number(resellerPrice);
     }
 
+    const isHttpApi =
+      prod.supplierMapping.supplier &&
+      prod.supplierMapping.supplier.type !== "TELEGRAM_BOT";
+    const cost = prod.supplierMapping.supplierPrice || 0;
+
     await prisma.supplierProductMapping.update({
       where: { id: prod.supplierMapping.id },
       data: {
         customConfig: JSON.stringify(confObj),
-        isAutoSync: false, // Lock so auto sync does not overwrite owner's manual price
+        markupValue: Math.max(0, numPrice - cost),
+        // Preserve real-time stock sync on HTTP API suppliers while locking retail price
+        isAutoSync: isHttpApi ? true : false,
       },
     });
   }
@@ -394,11 +466,11 @@ async function handleUpdatePrice(query, newPrice, resellerPrice) {
     success: true,
     message:
       `✅ <b>ĐÃ CẬP NHẬT GIÁ THÀNH CÔNG!</b>\n\n` +
-      `• Sản phẩm: <b>${updated.title}</b>\n` +
+      `• Sản phẩm: <b>${escapeHtml(updated.title)}</b>\n` +
       `• Giá cũ: <s>${oldPrice.toLocaleString("vi-VN")}đ</s>\n` +
       `• Giá bán lẻ mới: <b>${updated.price.toLocaleString("vi-VN")}đ</b>` +
       (resellerPrice ? `\n• Giá CTV mới: <b>${Number(resellerPrice).toLocaleString("vi-VN")}đ</b>` : "") +
-      `\n\n<i>Đã đồng bộ lên trang web và khóa tự động ghi đè giá.</i>`,
+      `\n\n<i>Đã bật khóa giá (priceLock) và vẫn duy trì đồng bộ tồn kho live.</i>`,
   };
 }
 
@@ -439,6 +511,7 @@ async function handleViewOrder(orderCode) {
     include: {
       orderItems: { include: { product: true } },
       deliveredItems: true,
+      user: { select: { id: true, username: true, email: true } },
     },
   });
 
@@ -447,29 +520,62 @@ async function handleViewOrder(orderCode) {
   }
 
   const itemsList = order.orderItems
-    .map((i) => `• <b>${i.product?.title || i.productId}</b> (x${i.quantity})`)
+    .map((i) => `• <b>${escapeHtml(i.product?.title || i.productId)}</b> (x${i.quantity})`)
     .join("\n");
 
   const keysDelivered = order.deliveredItems
     .map((d) => `  🔑 <code>${escapeHtml(d.secretContent || d.itemData || "")}</code>`)
     .join("\n");
 
+  let upstreamIdStr = "";
+  if (order.upstreamOrderId) {
+    const ids = String(order.upstreamOrderId).split(",").map((s) => s.trim()).filter(Boolean);
+    upstreamIdStr =
+      ids.length <= 4
+        ? ids.join(", ")
+        : `${ids.slice(0, 3).join(", ")} (+${ids.length - 3} đơn con)`;
+  }
+
+  const customerLabel =
+    order.customerEmail || order.user?.email || order.user?.username || "Khách vãng lai";
+
   const text =
     `🔍 <b>CHI TIẾT ĐƠN HÀNG:</b>\n\n` +
     `• Mã đơn: <code>${order.orderCode}</code>\n` +
     `• Trạng thái TT: <b>${order.status}</b>\n` +
-    `• Cấp phát (Upstream): <b>${order.upstreamStatus}</b>\n` +
+    `• Cấp phát (Upstream): <b>${order.upstreamStatus}</b>` +
+    (upstreamIdStr ? ` (<code>${escapeHtml(upstreamIdStr)}</code>)` : "") + `\n` +
     `• Tổng tiền: <b>${order.totalAmount.toLocaleString("vi-VN")}đ</b>\n` +
-    `• Khách hàng: <code>${order.customerEmail || "Khách vãng lai"}</code>\n` +
+    `• Khách hàng: <code>${escapeHtml(customerLabel)}</code>\n` +
     `• Sản phẩm đặt:\n${itemsList}\n` +
     (keysDelivered ? `• Key đã cấp:\n${keysDelivered}\n` : "") +
     (order.upstreamError ? `• Lỗi cấp phát: <i>${escapeHtml(order.upstreamError)}</i>\n` : "");
 
   const keyboard = [];
-  if (order.upstreamStatus === "FAILED" || order.upstreamStatus === "PENDING_UPSTREAM" || order.upstreamStatus === "AWAITING_SUPPLIER_PAYMENT") {
+  if (order.status !== "PAID") {
+    keyboard.push([
+      { text: "✅ Duyệt thanh toán tay", callback_data: `confirm_ord:${order.orderCode}` },
+    ]);
+  }
+  if (
+    order.status === "PAID" &&
+    (order.upstreamStatus === "FAILED" ||
+      order.upstreamStatus === "PENDING_UPSTREAM" ||
+      order.upstreamStatus === "AWAITING_SUPPLIER_PAYMENT")
+  ) {
     keyboard.push([
       { text: "🔄 Thử lại cấp phát", callback_data: `retry_order:${order.orderCode}` },
       { text: "⏳ Chuyển Đang đợi", callback_data: `pending_manual:${order.orderCode}` },
+    ]);
+  }
+  if (
+    order.status === "PAID" &&
+    order.userId &&
+    order.refundStatus !== "REFUNDED" &&
+    order.upstreamStatus !== "REFUNDED"
+  ) {
+    keyboard.push([
+      { text: "💸 Hoàn tiền về Ví khách", callback_data: `refund_ord:${order.orderCode}` },
     ]);
   }
   keyboard.push([{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]);
@@ -587,8 +693,16 @@ async function refreshSupplierBalance(supplierId) {
  * - Telegram Bot suppliers: chạy tuần tự với độ trễ ngắn 400ms để tránh flood MTProto.
  * Trả về Set chứa ID các NCC đã cào live thành công.
  */
+function isRelevantOperationalSupplier(s) {
+  if (s.type !== "TELEGRAM_BOT") return true;
+  if (Array.isArray(s.mappings)) {
+    return s.mappings.some((m) => m.product && m.product.isActive);
+  }
+  return false;
+}
+
 async function refreshAllSupplierBalances(suppliers, liveUpdatedSet = new Set()) {
-  // 1. Refresh các NCC dạng REST API đồng thời
+  // 1. Refresh các NCC dạng REST API đồng thời (~1s)
   const apiSuppliers = suppliers.filter((s) => s.type !== "TELEGRAM_BOT");
   await Promise.allSettled(
     apiSuppliers.map(async (sup) => {
@@ -600,16 +714,17 @@ async function refreshAllSupplierBalances(suppliers, liveUpdatedSet = new Set())
     })
   );
 
-  // 2. Refresh các NCC dạng Telegram Bot
-  const telegramSuppliers = suppliers.filter((s) => s.type === "TELEGRAM_BOT");
+  // 2. Chỉ cào các NCC TELEGRAM_BOT nào THỰC SỰ còn sản phẩm đang bán (bỏ qua 8 bot *_TELE cũ đã sang API)
+  const telegramSuppliers = suppliers.filter(
+    (s) => s.type === "TELEGRAM_BOT" && isRelevantOperationalSupplier(s)
+  );
   for (const sup of telegramSuppliers) {
     const bal = await refreshSupplierBalance(sup.id);
     if (bal !== null) {
       sup.currentBalance = bal;
       liveUpdatedSet.add(sup.id);
     }
-    // Độ trễ ngắn giữa các bot
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 350));
   }
 
   return liveUpdatedSet;
@@ -619,17 +734,17 @@ async function refreshAllSupplierBalances(suppliers, liveUpdatedSet = new Set())
 const refreshAllTelegramBalances = refreshAllSupplierBalances;
 
 async function handleSupplierBalances() {
-  const suppliers = await prisma.supplier.findMany({
+  const allActive = await prisma.supplier.findMany({
     where: { isActive: true },
     include: { mappings: { include: { product: true } } },
     orderBy: { type: "asc" },
   });
+  const suppliers = allActive.filter(isRelevantOperationalSupplier);
 
   if (suppliers.length === 0) {
     return "Chưa có nhà cung cấp nào đang hoạt động.";
   }
 
-  // Refresh real-time balances from ALL suppliers (API & Telegram Bots)
   const liveUpdatedSet = new Set();
   await refreshAllSupplierBalances(suppliers, liveUpdatedSet);
 
@@ -640,7 +755,7 @@ async function handleSupplierBalances() {
     second: "2-digit",
   });
 
-  let text = `🏢 <b>DANH SÁCH & SỐ DƯ NHÀ CUNG CẤP:</b>\n<i>(Cập nhật lúc: ${nowStr})</i>\n\n`;
+  let text = `🏢 <b>DANH SÁCH &amp; SỐ DƯ NHÀ CUNG CẤP API:</b>\n<i>(Cập nhật lúc: ${nowStr})</i>\n\n`;
   for (const s of suppliers) {
     const isLive = liveUpdatedSet.has(s.id);
     const liveTag = isLive ? " ✅ <i>(vừa cào live)</i>" : " ⚠️ <i>(từ cache)</i>";
@@ -655,7 +770,7 @@ async function handleSupplierBalances() {
     }
     text += `• Sản phẩm liên kết: <b>${s.mappings.length}</b> sản phẩm\n\n`;
   }
-  text += "👉 <i>Bấm <b>Nạp tiền</b> để tạo mã VietQR nạp tiền vào ví bot nguồn.</i>";
+  text += "👉 <i>Bấm <b>Nạp tiền</b> để tạo mã VietQR nạp tiền vào ví nguồn.</i>";
   return text;
 }
 
@@ -674,10 +789,11 @@ function getSupplierIcon(name, code) {
 }
 
 async function handleTopupMenu() {
-  const suppliers = await prisma.supplier.findMany({
+  const allSuppliers = await prisma.supplier.findMany({
     where: { isActive: true },
-    select: { id: true, name: true, code: true, currentBalance: true },
+    include: { mappings: { include: { product: { select: { isActive: true } } } } },
   });
+  const suppliers = allSuppliers.filter(isRelevantOperationalSupplier);
 
   const buttons = suppliers.map((s) => [
     {
@@ -688,9 +804,80 @@ async function handleTopupMenu() {
   buttons.push([{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]);
 
   return {
-    text: "💳 <b>CHỌN NHÀ CUNG CẤP CẦN NẠP TIỀN:</b>\n\nHệ thống kết nối trực tiếp với toàn bộ Bot NCC. Chọn nhà cung cấp bên dưới để lấy thông tin tài khoản và mã VietQR chuẩn:",
+    text: "💳 <b>CHỌN NHÀ CUNG CẤP CẦN NẠP TIỀN:</b>\n\nChọn nhà cung cấp bên dưới để lấy thông tin tài khoản và mã VietQR chuẩn:",
     keyboard: { inline_keyboard: buttons },
   };
+}
+
+function resolveVietQrBankBin(rawBankName) {
+  const n = String(rawBankName || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const map = {
+    MB: "970422", MBBANK: "970422", QUANDOI: "970422",
+    VCB: "970436", VIETCOMBANK: "970436",
+    TCB: "970407", TECHCOMBANK: "970407",
+    ACB: "970416",
+    BIDV: "970418",
+    CTG: "970415", VIETINBANK: "970415",
+    VPB: "970432", VPBANK: "970432",
+    TPB: "970423", TPBANK: "970423",
+    STB: "970403", SACOMBANK: "970403",
+    VBA: "970405", AGRIBANK: "970405",
+    VIB: "970441",
+    HDB: "970437", HDBANK: "970437",
+    MSB: "970426",
+    OCB: "970448",
+    SHB: "970443",
+    EIB: "970431", EXIMBANK: "970431",
+    LPB: "970449", LPBANK: "970449",
+    CAKE: "546034",
+    TIMO: "963388",
+  };
+  if (map[n]) return map[n];
+  for (const [k, bin] of Object.entries(map)) {
+    if (n.includes(k)) return bin;
+  }
+  return rawBankName;
+}
+
+async function handleSendWithdrawalQR(chatId, withdrawalCode) {
+  const w = await prisma.withdrawalRequest.findFirst({
+    where: { OR: [{ withdrawalCode: withdrawalCode.toUpperCase() }, { id: withdrawalCode }] },
+    include: { user: true },
+  });
+  if (!w) {
+    await sendMessage(chatId, `❌ Không tìm thấy yêu cầu rút tiền <code>${escapeHtml(withdrawalCode)}</code>.`);
+    return;
+  }
+
+  const bin = resolveVietQrBankBin(w.bankName);
+  const memo = `THANH TOAN CTV ${w.withdrawalCode}`;
+  const qrBuf = await generateVietQR(bin, w.accountNumber, w.accountName, w.amount, memo);
+  const caption =
+    `💸 <b>MÃ VIETQR TRẢ HOA HỒNG CTV (${escapeHtml(w.withdrawalCode)})</b>\n\n` +
+    `👤 CTV: <b>${escapeHtml(w.user?.affiliateCode || w.user?.username || w.userId)}</b>\n` +
+    `💵 Số tiền: <b>${w.amount.toLocaleString("vi-VN")}đ</b>\n` +
+    `🏦 Ngân hàng: <b>${escapeHtml(w.bankName)}</b>\n` +
+    `🔢 STK: <code>${escapeHtml(w.accountNumber)}</code>\n` +
+    `🏷️ Chủ TK: <b>${escapeHtml(w.accountName)}</b>\n` +
+    `📝 Nội dung: <code>${escapeHtml(memo)}</code>`;
+
+  const kb = {
+    inline_keyboard: [
+      ...(w.status === "PENDING"
+        ? [
+            [{ text: `✅ Đã CK xong - Duyệt ${w.withdrawalCode}`, callback_data: `wth_ok:${w.withdrawalCode}` }],
+            [{ text: `❌ Từ chối & Hoàn ví`, callback_data: `wth_no:${w.withdrawalCode}` }],
+          ]
+        : []),
+      [{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }],
+    ],
+  };
+
+  if (qrBuf) {
+    await sendPhoto(chatId, qrBuf, `ctv_${w.withdrawalCode}.png`, caption, kb);
+  } else {
+    await sendMessage(chatId, caption, kb);
+  }
 }
 
 async function handleTopupSupplier(supCode) {
@@ -958,18 +1145,12 @@ const TOOLS_DECLARATION = [
       {
         name: "search_supplier_catalog",
         description:
-          "Tìm kiếm hoặc so sánh sản phẩm/kênh trên TẤT CẢ nhà cung cấp đang bật (HACKTIM, HACKLIKE17, DKEY_API, SHOPHXN_API, KHOMMO_API, XOAINON_API, LOCKET_VN, CAIDAT_LOCKET, GENZSHOP, CHODAUMOI_API) hoặc lọc theo 1 NCC.",
+          "Tìm kiếm hoặc so sánh sản phẩm/kênh trên TẤT CẢ nhà cung cấp đang bật (HACKTIM, HACKLIKE17, DKEY_API, SHOPHXN_API, KHOMMO_API, XOAINON_API, LOCKET_VN, CAIDAT_LOCKET, CHODAUMOI_API) hoặc lọc theo 1 NCC.",
         parameters: {
           type: "OBJECT",
           properties: {
-            query: {
-              type: "STRING",
-              description: "Từ khóa hoặc mã ID sản phẩm (vd: 'follow tiktok', '6943', 'capcut 30 ngay', 'gemini')",
-            },
-            supplier_query: {
-              type: "STRING",
-              description: "Tên hoặc mã NCC cần lọc (tùy chọn, bỏ trống để tìm mọi NCC cùng lúc)",
-            },
+            query: { type: "STRING", description: "Từ khóa hoặc mã ID sản phẩm" },
+            supplier_query: { type: "STRING", description: "Tên hoặc mã NCC cần lọc (tùy chọn)" },
             limit: { type: "NUMBER", description: "Số kết quả tối đa (mặc định 8)" },
             only_in_stock: { type: "BOOLEAN", description: "true nếu chỉ lấy món còn hàng" },
           },
@@ -978,23 +1159,17 @@ const TOOLS_DECLARATION = [
       {
         name: "preview_add_product",
         description:
-          "Tạo bản xem trước (Preview) thêm sản phẩm/kênh mới từ bất kỳ NCC nào (hoặc supplier_query='MANUAL' để tự tạo kho riêng), tự làm sạch White-Label và tính giá chuẩn CTV-safe. Hỗ trợ auto_publish=true nếu chủ shop bảo thêm thẳng không cần hỏi.",
+          "Tạo bản xem trước (Preview) thêm sản phẩm/kênh mới từ bất kỳ NCC nào (hoặc supplier_query='MANUAL' cho kho tự tạo), tự chuẩn hóa White-Label & giá CTV-safe.",
         parameters: {
           type: "OBJECT",
           properties: {
-            supplier_query: {
-              type: "STRING",
-              description: "Tên/mã NCC (vd: HACKTIM, HACKLIKE17, DKEY_API, KHOMMO_API, XOAINON_API, LOCKET_VN, CAIDAT_LOCKET, GENZSHOP, hoặc MANUAL)",
-            },
-            supplier_product_code: {
-              type: "STRING",
-              description: "Mã/ID dịch vụ hoặc sản phẩm ở nguồn (vd: '6943', '213', '35', 'year', 'local_35')",
-            },
-            custom_price: { type: "NUMBER", description: "Giá bán lẻ VND (tùy chọn, bỏ trống bot tự tính)" },
+            supplier_query: { type: "STRING", description: "Tên/mã NCC hoặc MANUAL" },
+            supplier_product_code: { type: "STRING", description: "Mã/ID dịch vụ hoặc sản phẩm ở nguồn" },
+            custom_price: { type: "NUMBER", description: "Giá bán lẻ VND (tùy chọn)" },
             custom_title: { type: "STRING", description: "Tên white-label mong muốn (tùy chọn)" },
-            min_quantity: { type: "NUMBER", description: "Số lượng tối thiểu (tùy chọn)" },
-            max_quantity: { type: "NUMBER", description: "Số lượng tối đa (tùy chọn)" },
-            cost_vnd: { type: "NUMBER", description: "Giá vốn VND (dùng khi supplier_query='MANUAL')" },
+            min_quantity: { type: "NUMBER", description: "Số lượng tối thiểu" },
+            max_quantity: { type: "NUMBER", description: "Số lượng tối đa" },
+            cost_vnd: { type: "NUMBER", description: "Giá vốn VND (khi MANUAL)" },
             auto_publish: { type: "BOOLEAN", description: "true chỉ khi chủ shop nói đăng ngay không cần preview" },
           },
           required: ["supplier_query"],
@@ -1006,7 +1181,7 @@ const TOOLS_DECLARATION = [
         parameters: {
           type: "OBJECT",
           properties: {
-            draft_id: { type: "STRING", description: "Mã bản nháp (vd A1B2C3D4)" },
+            draft_id: { type: "STRING", description: "Mã bản nháp" },
             price: { type: "NUMBER", description: "Giá bán mới VND" },
             title: { type: "STRING", description: "Tên mới" },
             min_quantity: { type: "NUMBER", description: "Min mới" },
@@ -1020,15 +1195,13 @@ const TOOLS_DECLARATION = [
         description: "Đăng bản nháp đang preview lên web chính thức",
         parameters: {
           type: "OBJECT",
-          properties: {
-            draft_id: { type: "STRING", description: "Mã bản nháp" },
-          },
+          properties: { draft_id: { type: "STRING", description: "Mã bản nháp" } },
           required: ["draft_id"],
         },
       },
       {
         name: "bind_product_supplier",
-        description: "Đấu nối hoặc đổi nhà cung cấp + mã dịch vụ nguồn cho sản phẩm đã tồn tại trên web",
+        description: "Đấu nối hoặc đổi nhà cung cấp + mã dịch vụ nguồn cho sản phẩm đã tồn tại trên web (tự bật priceLock)",
         parameters: {
           type: "OBJECT",
           properties: {
@@ -1051,10 +1224,42 @@ const TOOLS_DECLARATION = [
             original_price: { type: "NUMBER", description: "Giá gốc gạch ngang VND" },
             reseller_price: { type: "NUMBER", description: "Giá CTV mới VND" },
             title: { type: "STRING", description: "Tên mới" },
+            description: { type: "STRING", description: "Mô tả mới" },
             min_quantity: { type: "NUMBER", description: "Min mới" },
             max_quantity: { type: "NUMBER", description: "Max mới" },
             is_active: { type: "BOOLEAN", description: "true mở bán, false ẩn" },
           },
+          required: ["product_query"],
+        },
+      },
+      {
+        name: "configure_product_advanced",
+        description:
+          "Cấu hình nâng cao sản phẩm: bật/tắt chia nhỏ đơn SMM (splitOrder chunkSize như 10 fl/đơn), khóa giá (priceLock), autoSync, hoặc thêm/xóa nguồn dự phòng failover (alternativeSuppliers)",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            product_query: { type: "STRING", description: "Tên hoặc slug sản phẩm" },
+            split_enabled: { type: "BOOLEAN", description: "true bật chia nhỏ đơn, false tắt" },
+            split_chunk_size: { type: "NUMBER", description: "Số lượng mỗi đơn con (vd 10)" },
+            split_min_chunk: { type: "NUMBER", description: "Min mỗi đơn con (vd 5)" },
+            split_max_chunk: { type: "NUMBER", description: "Max mỗi đơn con (vd 500)" },
+            price_lock: { type: "BOOLEAN", description: "Khóa giá bán lẻ" },
+            auto_sync: { type: "BOOLEAN", description: "Bật/tắt auto-sync tồn kho" },
+            add_alt_supplier_code: { type: "STRING", description: "Mã NCC dự phòng muốn thêm" },
+            add_alt_product_code: { type: "STRING", description: "Mã SP bên NCC dự phòng" },
+            add_alt_price: { type: "NUMBER", description: "Giá nhập dự kiến nguồn dự phòng" },
+            clear_alt_suppliers: { type: "BOOLEAN", description: "true để xóa hết nguồn dự phòng" },
+          },
+          required: ["product_query"],
+        },
+      },
+      {
+        name: "delete_product",
+        description: "Xóa sản phẩm khỏi web (tự động ẩn mềm nếu đã có lịch sử đơn hàng)",
+        parameters: {
+          type: "OBJECT",
+          properties: { product_query: { type: "STRING", description: "Tên, slug hoặc ID sản phẩm" } },
           required: ["product_query"],
         },
       },
@@ -1100,9 +1305,7 @@ const TOOLS_DECLARATION = [
         description: "Liệt kê sản phẩm trên web kèm giá bán, nguồn nhập, CTV và kho",
         parameters: {
           type: "OBJECT",
-          properties: {
-            search: { type: "STRING", description: "Từ khóa lọc sản phẩm (tùy chọn)" },
-          },
+          properties: { search: { type: "STRING", description: "Từ khóa lọc sản phẩm" } },
         },
       },
       {
@@ -1111,11 +1314,7 @@ const TOOLS_DECLARATION = [
         parameters: {
           type: "OBJECT",
           properties: {
-            period: {
-              type: "STRING",
-              enum: ["today", "yesterday", "week", "month"],
-              description: "today, yesterday, week, hoặc month",
-            },
+            period: { type: "STRING", enum: ["today", "yesterday", "week", "month"] },
           },
           required: ["period"],
         },
@@ -1123,7 +1322,10 @@ const TOOLS_DECLARATION = [
       {
         name: "handle_stock_summary",
         description: "Kiểm tra tồn kho thời gian thực của các sản phẩm",
-        parameters: { type: "OBJECT", properties: {} },
+        parameters: {
+          type: "OBJECT",
+          properties: { page: { type: "NUMBER", description: "Số trang (mặc định 1)" } },
+        },
       },
       {
         name: "list_orders",
@@ -1131,11 +1333,7 @@ const TOOLS_DECLARATION = [
         parameters: {
           type: "OBJECT",
           properties: {
-            filter: {
-              type: "STRING",
-              enum: ["attention", "error", "pending_manual", "paid", "all"],
-              description: "attention: đơn lỗi/chờ; error: đơn lỗi; pending_manual: đơn đang đợi; paid: đơn đã trả tiền",
-            },
+            filter: { type: "STRING", enum: ["attention", "error", "pending_manual", "paid", "all"] },
           },
         },
       },
@@ -1165,19 +1363,199 @@ const TOOLS_DECLARATION = [
           properties: {
             order_code: { type: "STRING", description: "Mã đơn ORD..." },
             secrets: { type: "STRING", description: "Nội dung bàn giao cho khách (mỗi dòng 1 mục)" },
-            note: { type: "STRING", description: "Ghi chú thêm (tùy chọn)" },
+            note: { type: "STRING", description: "Ghi chú thêm" },
           },
           required: ["order_code", "secrets"],
         },
       },
       {
-        name: "set_order_pending_manual",
-        description: "Chuyển đơn hàng (hoặc đơn mới nhất / đơn mail / gói đang lỗi) sang trạng thái Đang đợi xử lý (PENDING_MANUAL) thay vì lỗi hoàn tiền",
+        name: "manual_confirm_order",
+        description: "Duyệt xác nhận thanh toán thủ công cho đơn chưa thanh toán (khách CK sai cú pháp) và tự giao hàng",
         parameters: {
           type: "OBJECT",
           properties: {
-            order_code: { type: "STRING", description: "Mã đơn hàng ORD... hoặc để trống nếu chỉ nói 'đơn mới nhất' / 'gói đó'" },
+            order_code: { type: "STRING", description: "Mã đơn ORD..." },
+            note: { type: "STRING", description: "Ghi chú đối soát" },
           },
+          required: ["order_code"],
+        },
+      },
+      {
+        name: "refund_order_to_wallet",
+        description: "Hoàn tiền đơn hàng đã thanh toán về lại ví của khách trên web",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            order_code: { type: "STRING", description: "Mã đơn ORD..." },
+            reason: { type: "STRING", description: "Lý do hoàn tiền" },
+          },
+          required: ["order_code"],
+        },
+      },
+      {
+        name: "set_order_pending_manual",
+        description: "Chuyển đơn hàng sang trạng thái Đang đợi xử lý (PENDING_MANUAL)",
+        parameters: {
+          type: "OBJECT",
+          properties: { order_code: { type: "STRING", description: "Mã đơn hàng ORD..." } },
+        },
+      },
+      {
+        name: "list_reconciliations",
+        description: "Xem các giao dịch ngân hàng bị lệch tiền, quá hạn hoặc sai nội dung cần đối soát",
+        parameters: { type: "OBJECT", properties: {} },
+      },
+      {
+        name: "resolve_reconciliation",
+        description: "Xử lý một giao dịch đối soát ngân hàng (MATCH_AND_FULFILL, MARK_REFUNDED, DISMISS)",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            transaction_id: { type: "STRING", description: "Mã giao dịch hoặc ID" },
+            resolution: { type: "STRING", enum: ["MATCH_AND_FULFILL", "MARK_REFUNDED", "DISMISS"] },
+            order_code: { type: "STRING", description: "Mã đơn ORD... cần khớp" },
+            note: { type: "STRING", description: "Ghi chú" },
+          },
+          required: ["transaction_id", "resolution"],
+        },
+      },
+      {
+        name: "list_withdrawals",
+        description: "Xem danh sách yêu cầu rút tiền CTV (PENDING, APPROVED, REJECTED, ALL)",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            status: { type: "STRING", enum: ["PENDING", "APPROVED", "REJECTED", "ALL"] },
+          },
+        },
+      },
+      {
+        name: "resolve_withdrawal",
+        description: "Duyệt (APPROVE) hoặc Từ chối & hoàn ví (REJECT) yêu cầu rút tiền CTV theo mã WTH...",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            withdrawal_code: { type: "STRING", description: "Mã yêu cầu rút WTH..." },
+            decision: { type: "STRING", enum: ["APPROVE", "REJECT"] },
+            note: { type: "STRING", description: "Ghi chú" },
+          },
+          required: ["withdrawal_code", "decision"],
+        },
+      },
+      {
+        name: "list_affiliates",
+        description: "Xem danh sách Cộng tác viên (CTV), tổng đơn giới thiệu, hoa hồng và số dư",
+        parameters: {
+          type: "OBJECT",
+          properties: { search: { type: "STRING", description: "Tìm theo mã CTV hoặc username" } },
+        },
+      },
+      {
+        name: "search_users",
+        description: "Tìm kiếm thành viên/khách hàng trên web, xem số dư ví, tổng nạp và số đơn",
+        parameters: {
+          type: "OBJECT",
+          properties: { search: { type: "STRING", description: "Username hoặc email khách hàng" } },
+        },
+      },
+      {
+        name: "adjust_user_balance",
+        description: "Cộng hoặc trừ tiền ví của thành viên trên web (+50000 để cộng, -20000 để trừ)",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            user_query: { type: "STRING", description: "Username, email hoặc ID thành viên" },
+            amount: { type: "NUMBER", description: "Số tiền VND (+ cộng, - trừ)" },
+            reason: { type: "STRING", description: "Lý do điều chỉnh ví" },
+          },
+          required: ["user_query", "amount"],
+        },
+      },
+      {
+        name: "list_coupons",
+        description: "Xem danh sách mã giảm giá khuyến mãi trên web",
+        parameters: {
+          type: "OBJECT",
+          properties: { only_active: { type: "BOOLEAN", description: "true chỉ xem mã đang bật" } },
+        },
+      },
+      {
+        name: "create_coupon",
+        description: "Tạo mã giảm giá mới (PERCENT % hoặc FIXED VND)",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            code: { type: "STRING", description: "Mã code (vd SALE10)" },
+            type: { type: "STRING", enum: ["PERCENT", "FIXED"] },
+            value: { type: "NUMBER", description: "Giá trị giảm" },
+            min_order_value: { type: "NUMBER", description: "Đơn tối thiểu VND" },
+            max_discount: { type: "NUMBER", description: "Giảm tối đa VND" },
+            usage_limit: { type: "NUMBER", description: "Giới hạn lượt dùng" },
+            expires_days: { type: "NUMBER", description: "Số ngày hiệu lực" },
+          },
+          required: ["code", "value"],
+        },
+      },
+      {
+        name: "manage_coupon",
+        description: "Bật (ENABLE), tắt (DISABLE) hoặc xóa (DELETE) mã giảm giá",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            code: { type: "STRING", description: "Mã giảm giá" },
+            operation: { type: "STRING", enum: ["ENABLE", "DISABLE", "DELETE"] },
+          },
+          required: ["code", "operation"],
+        },
+      },
+      {
+        name: "manage_supplier",
+        description: "Bật/tắt nhà cung cấp, cập nhật API key/URL hoặc thêm nhà cung cấp mới",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            supplier_code: { type: "STRING", description: "Mã NCC (vd DKEY_API, HACKTIM...)" },
+            is_active: { type: "BOOLEAN", description: "true bật, false tắt" },
+            api_key: { type: "STRING", description: "API Key mới" },
+            api_secret: { type: "STRING", description: "API Secret / tỷ giá mới" },
+            base_url: { type: "STRING", description: "Base URL mới" },
+            name: { type: "STRING", description: "Tên hiển thị NCC" },
+            type: { type: "STRING", description: "Loại adapter (khi tạo mới)" },
+          },
+          required: ["supplier_code"],
+        },
+      },
+      {
+        name: "codex_status",
+        description: "Kiểm tra số dư quỹ ModelAPI / Codex, số lượng key khách và các đơn nạp Codex cần đối soát",
+        parameters: { type: "OBJECT", properties: {} },
+      },
+      {
+        name: "retry_codex_order",
+        description: "Chạy nạp lại Credit Codex cho đơn hàng Codex bị lỗi hoặc RECONCILE_REQUIRED",
+        parameters: {
+          type: "OBJECT",
+          properties: { order_code: { type: "STRING", description: "Mã đơn ORD..." } },
+          required: ["order_code"],
+        },
+      },
+      {
+        name: "locket_auto_status",
+        description: "Xem trạng thái worker Locket Gold Auto 24/7 và nhật ký gần nhất",
+        parameters: { type: "OBJECT", properties: {} },
+      },
+      {
+        name: "locket_auto_control",
+        description: "Bật (START), tắt (STOP), kích ngay 1 lần (TRIGGER_NOW) hoặc cập nhật cấu hình Locket Auto",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            operation: { type: "STRING", enum: ["START", "STOP", "TRIGGER_NOW", "UPDATE_CONFIG"] },
+            target_username: { type: "STRING", description: "Username Locket mục tiêu" },
+            gold_pass_url: { type: "STRING", description: "Link GoldPass mới" },
+            interval_seconds: { type: "NUMBER", description: "Chu kỳ kích (giây)" },
+          },
+          required: ["operation"],
         },
       },
       {
@@ -1187,7 +1565,7 @@ const TOOLS_DECLARATION = [
       },
       {
         name: "get_supplier_balances",
-        description: "Xem danh sách và số dư ví tại tất cả các nhà cung cấp hoặc bot nguồn",
+        description: "Xem danh sách và số dư ví tại tất cả các nhà cung cấp API đang dùng",
         parameters: { type: "OBJECT", properties: {} },
       },
       {
@@ -1200,21 +1578,101 @@ const TOOLS_DECLARATION = [
 ];
 
 const SYSTEM_PROMPT = `
-Bạn là Trợ lý Quản trị Cửa hàng Đa năng (AI Store Manager) của KhoDee MMO Hub (daitruongstore.fly.dev).
-Bạn đang trao đổi trực tiếp với Chủ Shop qua Telegram.
-Bạn có thể thao tác đa nhà cung cấp (HACKTIM, HACKLIKE17, DKEY_API, SHOPHXN_API, KHOMMO_API, XOAINON_API, LOCKET_VN, CAIDAT_LOCKET, GENZSHOP, CHODAUMOI_API và kho MANUAL):
-- Tìm/so sánh hàng đa nguồn: search_supplier_catalog
-- Thêm kênh/sản phẩm mới (mặc định preview kèm nút bấm): preview_add_product
-- Sửa/đăng bản nháp preview: edit_product_draft, publish_product_draft
-- Đổi/đấu nối nguồn cho SP có sẵn: bind_product_supplier
-- Sửa thông tin/giá/min/max/ẩn/hiện SP: update_product_info, update_product_price, toggle_product_status
-- Nạp key vào kho local: add_stock_keys
-- Liệt kê SP trên web: list_products
-- Doanh thu, tồn kho: get_revenue_report, handle_stock_summary
-- Quản lý đơn hàng toàn diện: list_orders, lookup_order, retry_order, set_order_pending_manual, manual_fulfill_order
-- Đồng bộ & ví NCC: trigger_supplier_sync, get_supplier_balances, list_suppliers
-Nếu chủ shop dán dòng dịch vụ hoặc chỉ nói "thêm kênh X bên Y", ưu tiên gọi search_supplier_catalog hoặc preview_add_product ngay, trả lời ngắn gọn bằng tiếng Việt.
+Bạn là Trợ lý Quản trị Cửa hàng Toàn diện 100% (AI Store Manager) của KhoDee MMO Hub (daitruongstore.fly.dev).
+Bạn trao đổi trực tiếp với Chủ Shop qua Telegram và có đầy đủ 100% quyền quản trị tương đương Web Admin:
+- Nguồn & Sản phẩm: search_supplier_catalog, preview_add_product, edit_product_draft, publish_product_draft, bind_product_supplier, update_product_info, configure_product_advanced (chia nhỏ đơn SMM splitOrder, khóa giá priceLock, thêm/xóa nguồn dự phòng failover), delete_product, update_product_price, toggle_product_status, add_stock_keys, list_products, handle_stock_summary.
+- Đơn hàng & Đối soát: list_orders, lookup_order, retry_order, manual_fulfill_order, manual_confirm_order (duyệt TT tay), refund_order_to_wallet (hoàn tiền về ví khách), set_order_pending_manual, list_reconciliations, resolve_reconciliation.
+- CTV, Thành viên & Coupon: list_withdrawals, resolve_withdrawal (APPROVE/REJECT lệnh rút WTH...), list_affiliates, search_users, adjust_user_balance (cộng/trừ ví khách), list_coupons, create_coupon, manage_coupon.
+- NCC & Hệ thống: get_revenue_report, trigger_supplier_sync, get_supplier_balances, list_suppliers, manage_supplier, codex_status, retry_codex_order, locket_auto_status, locket_auto_control.
+Nếu chủ shop yêu cầu nhiều việc trong cùng 1 tin nhắn, hãy gọi ĐẦY ĐỦ tất cả các Function Tool tương ứng trong cùng lượt trả lời. Trả lời ngắn gọn bằng tiếng Việt.
 `;
+
+async function executeDaemonToolCall(fnName, args) {
+  if (fnName === "update_product_price") {
+    const result = await handleUpdatePrice(args.product_name, args.new_price, args.new_reseller_price);
+    return { text: result.message };
+  }
+  if (fnName === "toggle_product_status") {
+    const result = await handleToggleStatus(args.product_name, args.is_active);
+    return { text: result.message };
+  }
+  if (fnName === "get_revenue_report") {
+    return { text: await handleRevenue(args.period || "today") };
+  }
+  if (fnName === "handle_stock_summary") {
+    return await handleStockSummary(args.page || 1);
+  }
+  if (fnName === "lookup_order") {
+    const result = await handleViewOrder(args.order_code);
+    return result.success ? { text: result.text, keyboard: result.keyboard } : { text: result.message };
+  }
+  if (fnName === "set_order_pending_manual") {
+    return { text: await handleSetOrderPendingManual(args.order_code) };
+  }
+  if (fnName === "trigger_supplier_sync") {
+    const result = await callAssistantHubApi("sync_suppliers", {});
+    return { text: result.text };
+  }
+  if (fnName === "get_supplier_balances") {
+    const textBalances = await handleSupplierBalances();
+    return {
+      text: textBalances,
+      keyboard: {
+        inline_keyboard: [
+          [
+            { text: "💳 Nạp tiền NCC", callback_data: "cmd:topup_menu" },
+            { text: "🔙 Về Menu", callback_data: "cmd:main_menu" },
+          ],
+        ],
+      },
+    };
+  }
+
+  const hubActionMap = {
+    search_supplier_catalog: "search_supplier_catalog",
+    preview_add_product: "preview_add_product",
+    edit_product_draft: "edit_draft",
+    publish_product_draft: "publish_draft",
+    bind_product_supplier: "bind_product_supplier",
+    update_product_info: "update_product",
+    configure_product_advanced: "configure_product_advanced",
+    delete_product: "delete_product",
+    add_stock_keys: "add_stock_keys",
+    list_products: "list_products",
+    list_orders: "list_orders",
+    retry_order: "retry_order",
+    manual_fulfill_order: "manual_fulfill_order",
+    manual_confirm_order: "manual_confirm_order",
+    refund_order_to_wallet: "refund_order_to_wallet",
+    list_reconciliations: "list_reconciliations",
+    resolve_reconciliation: "resolve_reconciliation",
+    list_withdrawals: "list_withdrawals",
+    resolve_withdrawal: "resolve_withdrawal",
+    list_affiliates: "list_affiliates",
+    search_users: "search_users",
+    adjust_user_balance: "adjust_user_balance",
+    list_coupons: "list_coupons",
+    create_coupon: "create_coupon",
+    manage_coupon: "manage_coupon",
+    manage_supplier: "manage_supplier",
+    codex_status: "codex_status",
+    retry_codex_order: "retry_codex_order",
+    locket_auto_status: "locket_auto_status",
+    locket_auto_control: "locket_auto_control",
+    list_suppliers: "list_suppliers",
+  };
+
+  const mappedAction = hubActionMap[fnName];
+  if (mappedAction) {
+    const hubRes = await callAssistantHubApi(mappedAction, args);
+    return {
+      text: hubRes.text || "✅ Đã thực hiện.",
+      keyboard: hubRes.keyboard,
+    };
+  }
+
+  return { text: `⚠️ Công cụ chưa hỗ trợ: ${escapeHtml(fnName)}` };
+}
 
 async function callGeminiAI(userText, chatId) {
   if (!GEMINI_API_KEY) {
@@ -1246,82 +1704,31 @@ async function callGeminiAI(userText, chatId) {
     const candidate = data.candidates?.[0];
     const parts = candidate?.content?.parts || [];
 
-    const fnCallPart = parts.find((p) => p.functionCall);
-    if (fnCallPart && fnCallPart.functionCall) {
-      const call = fnCallPart.functionCall;
-      const fnName = call.name;
-      const args = call.args || {};
+    const fnCalls = parts.filter((p) => p.functionCall).map((p) => p.functionCall);
+    if (fnCalls.length > 0) {
+      const outputs = [];
+      let lastKeyboard = null;
 
-      console.log(`[AssistantDaemon] AI Function Call: ${fnName}`, args);
-
-      if (fnName === "update_product_price") {
-        const result = await handleUpdatePrice(args.product_name, args.new_price, args.new_reseller_price);
-        return result.message;
-      }
-      if (fnName === "toggle_product_status") {
-        const result = await handleToggleStatus(args.product_name, args.is_active);
-        return result.message;
-      }
-      if (fnName === "get_revenue_report") {
-        return await handleRevenue(args.period || "today");
-      }
-      if (fnName === "handle_stock_summary") {
-        return await handleStockSummary();
-      }
-      if (fnName === "lookup_order") {
-        const result = await handleViewOrder(args.order_code);
-        return result;
-      }
-      if (fnName === "set_order_pending_manual") {
-        return await handleSetOrderPendingManual(args.order_code);
-      }
-      if (fnName === "trigger_supplier_sync") {
-        const result = await callAssistantHubApi("sync_suppliers", {});
-        return result.text;
-      }
-      if (fnName === "get_supplier_balances") {
-        const textBalances = await handleSupplierBalances();
-        return {
-          text: textBalances,
-          keyboard: {
-            inline_keyboard: [
-              [
-                { text: "💳 Nạp tiền NCC", callback_data: "cmd:topup_menu" },
-                { text: "🔙 Về Menu", callback_data: "cmd:main_menu" },
-              ],
-            ],
-          },
-        };
-      }
-
-      const hubActionMap = {
-        search_supplier_catalog: "search_supplier_catalog",
-        preview_add_product: "preview_add_product",
-        edit_product_draft: "edit_draft",
-        publish_product_draft: "publish_draft",
-        bind_product_supplier: "bind_product_supplier",
-        update_product_info: "update_product",
-        add_stock_keys: "add_stock_keys",
-        list_products: "list_products",
-        list_orders: "list_orders",
-        retry_order: "retry_order",
-        manual_fulfill_order: "manual_fulfill_order",
-        list_suppliers: "list_suppliers",
-      };
-      const mappedAction = hubActionMap[fnName];
-      if (mappedAction) {
+      for (const call of fnCalls) {
+        const fnName = call.name;
+        const args = call.args || {};
+        console.log(`[AssistantDaemon] AI Function Call: ${fnName}`, args);
         try {
-          const hubRes = await callAssistantHubApi(mappedAction, args);
-          pushChatHistory(chatId, "user", userText);
-          pushChatHistory(chatId, "model", hubRes.text || "Đã xử lý");
-          return {
-            text: hubRes.text,
-            keyboard: hubRes.keyboard || getMainKeyboard(),
-          };
+          const out = await executeDaemonToolCall(fnName, args);
+          if (out?.text) outputs.push(out.text);
+          if (out?.keyboard) lastKeyboard = out.keyboard;
         } catch (err) {
-          return `⚠️ ${err.message}`;
+          outputs.push(`⚠️ <b>${escapeHtml(fnName)}:</b> ${escapeHtml(err.message)}`);
         }
       }
+
+      const combinedText = outputs.join("\n\n────────────────────\n\n") || "✅ Đã thực hiện.";
+      pushChatHistory(chatId, "user", userText);
+      pushChatHistory(chatId, "model", combinedText);
+      return {
+        text: combinedText,
+        keyboard: lastKeyboard || getMainKeyboard(),
+      };
     }
 
     const textPart = parts.find((p) => p.text);
@@ -1368,26 +1775,51 @@ async function tryFastRegex(text) {
 
   if (t === "/help" || /^hướng\s*dẫn$/i.test(t)) {
     return (
-      `🤖 <b>TRỢ LÝ QUẢN TRỊ ĐA NĂNG (@Quanlykhodeebot)</b>\n\n` +
-      `<b>1. Tìm nguồn &amp; Thêm SP đa NCC:</b>\n` +
-      `• <i>"tìm follow tiktok rẻ nhất"</i> / <i>"tìm capcut bên dkey"</i>\n` +
-      `• <i>"thêm kênh 6943 hacktim giá 45đ"</i>\n` +
-      `• <i>"thêm mã 35 xoainon"</i> / <i>"tự tạo gói ABC giá 99k"</i>\n` +
-      `• Hoặc dán thẳng 1 dòng dịch vụ từ bảng giá SMM (vd: <code>6943 | TikTok Followers | ...</code>)\n\n` +
-      `<b>2. Sửa giá, nguồn &amp; nạp kho:</b>\n` +
-      `• <i>"đổi giá capcut 7 ngày 19k"</i> / <i>"tắt meitu"</i> / <i>"mở canva"</i>\n` +
-      `• <i>"đổi nguồn capcut 30 ngày sang xoainon mã 35"</i>\n` +
-      `• <i>"nạp key cho windows pro: KEY1..."</i>\n\n` +
-      `<b>3. Đơn hàng &amp; NCC:</b>\n` +
-      `• <i>"đơn lỗi"</i> / <i>"ORD123456"</i> / <i>"retry đơn ORD..."</i>\n` +
-      `• <i>"chuyển đơn ORD... sang đang đợi"</i>\n` +
-      `• <i>"số dư"</i> / <i>"nạp xoainon 100k"</i> / <i>"doanh thu"</i> / <i>"kho"</i>`
+      `🤖 <b>TRỢ LÝ QUẢN TRỊ 100% (@Quanlykhodeebot)</b>\n\n` +
+      `<b>1. Nguồn, Sản phẩm &amp; Chia đơn SMM:</b>\n` +
+      `• <i>"tìm follow tiktok rẻ nhất"</i> / <i>"thêm kênh 6943 hacktim giá 45đ"</i>\n` +
+      `• <i>"đổi giá capcut 7 ngày 19k"</i> / <i>"xóa sản phẩm ABC"</i>\n` +
+      `• <i>"bật chia đơn 10 fl cho tăng follower tiktok việt nam"</i>\n` +
+      `• <i>"thêm nguồn dự phòng DKEY_API mã 6ae49... cho netflix"</i>\n\n` +
+      `<b>2. Đơn hàng &amp; Đối soát ngân hàng:</b>\n` +
+      `• <i>"đơn lỗi"</i> / <i>"duyệt thanh toán đơn ORD..."</i> / <i>"hoàn tiền đơn ORD... về ví"</i>\n` +
+      `• <i>"đối soát"</i> / <i>"giao tay đơn ORD...: user|pass"</i>\n\n` +
+      `<b>3. CTV, Ví thành viên &amp; Coupon:</b>\n` +
+      `• <i>"duyệt rút CTV"</i> / <i>"duyệt lệnh rút WTH..."</i> / <i>"từ chối WTH..."</i>\n` +
+      `• <i>"cộng ví nam123 50k lý do thưởng"</i> / <i>"tạo mã SALE10 giảm 10% tối đa 50k"</i>\n\n` +
+      `<b>4. Codex, Locket Auto &amp; Ghép nhiều lệnh:</b>\n` +
+      `• <i>"codex"</i> / <i>"kích locket ngay"</i> / <i>"bật locket auto"</i>\n` +
+      `• Có thể ghép nhiều lệnh trong 1 câu: <i>"đổi giá A 29k, tắt B và xem lệnh rút CTV"</i>`
     );
   }
 
   // Quick orders list: "đơn lỗi", "đơn chờ", "đơn cần xử lý"
   if (/^(?:đơn\s*(?:lỗi|chờ|treo|cần\s*xử\s*l[ýy]|đợi)|orders)$/i.test(t)) {
     return await callAssistantHubApi("list_orders", { filter: "attention" });
+  }
+
+  // Quick reconciliations: "đối soát"
+  if (/^(?:đối\s*soát|doi\s*soat|gd\s*lệch)$/i.test(t)) {
+    return await callAssistantHubApi("list_reconciliations", {});
+  }
+
+  // Quick CTV withdrawals & affiliates
+  if (/^(?:rút\s*tiền\s*ctv|duyệt\s*rút|lệnh\s*rút(?:\s*ctv)?|withdrawals?)$/i.test(t)) {
+    return await callAssistantHubApi("list_withdrawals", { status: "PENDING" });
+  }
+  if (/^(?:ctv|danh\s*sách\s*ctv|top\s*ctv)$/i.test(t)) {
+    return await callAssistantHubApi("list_affiliates", {});
+  }
+
+  // Quick coupons, codex, locket auto
+  if (/^(?:mã\s*giảm\s*giá|coupon|coupons)$/i.test(t)) {
+    return await callAssistantHubApi("list_coupons", {});
+  }
+  if (/^(?:codex|modelapi|quỹ\s*codex)$/i.test(t)) {
+    return await callAssistantHubApi("codex_status", {});
+  }
+  if (/^(?:locket\s*auto|trạng\s*thái\s*locket)$/i.test(t)) {
+    return await callAssistantHubApi("locket_auto_status", {});
   }
 
   // Raw SMM panel row paste: "6943 | TikTok Followers | ..."
@@ -1746,14 +2178,180 @@ async function pollUpdates() {
               continue;
             }
 
-            if (dataStr === "cmd:stock") {
-              const text = await handleStockSummary();
-              await sendMessage(cb.message.chat.id, text, {
-                inline_keyboard: [
-                  [{ text: "⚡ Sync từ Bot ngay", callback_data: "cmd:sync" }],
-                  [{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }],
-                ],
-              });
+            if (dataStr === "cmd:stock" || dataStr.startsWith("stock_p:")) {
+              const page = dataStr.startsWith("stock_p:") ? parseInt(dataStr.split(":")[1], 10) || 1 : 1;
+              const stockView = await handleStockSummary(page);
+              if (dataStr.startsWith("stock_p:")) {
+                await editMessageText(cb.message.chat.id, cb.message.message_id, stockView.text, stockView.keyboard);
+              } else {
+                await sendMessage(cb.message.chat.id, stockView.text, stockView.keyboard);
+              }
+              continue;
+            }
+
+            if (dataStr === "cmd:reconciliations") {
+              try {
+                const rRes = await callAssistantHubApi("list_reconciliations", {});
+                await sendMessage(cb.message.chat.id, rRes.text, rRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("rec_ok:") || dataStr.startsWith("rec_skip:")) {
+              const isMatch = dataStr.startsWith("rec_ok:");
+              const txId = dataStr.split(":")[1];
+              try {
+                const rRes = await callAssistantHubApi("resolve_reconciliation", {
+                  transaction_id: txId,
+                  resolution: isMatch ? "MATCH_AND_FULFILL" : "DISMISS",
+                });
+                await sendMessage(cb.message.chat.id, rRes.text, rRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `❌ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr === "cmd:withdrawals_pending" || dataStr === "cmd:withdrawals_all") {
+              const status = dataStr === "cmd:withdrawals_all" ? "ALL" : "PENDING";
+              try {
+                const wRes = await callAssistantHubApi("list_withdrawals", { status });
+                await sendMessage(cb.message.chat.id, wRes.text, wRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr === "cmd:affiliates") {
+              try {
+                const aRes = await callAssistantHubApi("list_affiliates", {});
+                await sendMessage(cb.message.chat.id, aRes.text, aRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("wth_qr:")) {
+              const wCode = dataStr.replace("wth_qr:", "");
+              await handleSendWithdrawalQR(cb.message.chat.id, wCode);
+              continue;
+            }
+
+            if (dataStr.startsWith("wth_ok:") || dataStr.startsWith("wth_no:")) {
+              const isApprove = dataStr.startsWith("wth_ok:");
+              const wCode = dataStr.split(":")[1];
+              try {
+                const wRes = await callAssistantHubApi("resolve_withdrawal", {
+                  withdrawal_code: wCode,
+                  decision: isApprove ? "APPROVE" : "REJECT",
+                });
+                await sendMessage(cb.message.chat.id, wRes.text, wRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `❌ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr === "cmd:users") {
+              try {
+                const uRes = await callAssistantHubApi("search_users", { limit: 10 });
+                await sendMessage(cb.message.chat.id, uRes.text, uRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr === "cmd:coupons") {
+              try {
+                const cRes = await callAssistantHubApi("list_coupons", {});
+                await sendMessage(cb.message.chat.id, cRes.text, cRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("cpn_tog:")) {
+              const [, code, act] = dataStr.split(":");
+              try {
+                const mRes = await callAssistantHubApi("manage_coupon", {
+                  code,
+                  operation: act === "on" ? "ENABLE" : "DISABLE",
+                });
+                await sendMessage(cb.message.chat.id, mRes.text, mRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `❌ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr === "cmd:codex_status") {
+              try {
+                const cdxRes = await callAssistantHubApi("codex_status", {});
+                await sendMessage(cb.message.chat.id, cdxRes.text, cdxRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("cdx_retry:")) {
+              const orderCode = dataStr.replace("cdx_retry:", "");
+              try {
+                const cdxRes = await callAssistantHubApi("retry_codex_order", { order_code: orderCode });
+                await sendMessage(cb.message.chat.id, cdxRes.text, cdxRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `❌ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr === "cmd:locket_status") {
+              try {
+                const lRes = await callAssistantHubApi("locket_auto_status", {});
+                await sendMessage(cb.message.chat.id, lRes.text, lRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("locket_ctl:")) {
+              const act = dataStr.replace("locket_ctl:", "");
+              const op = act === "start" ? "START" : act === "stop" ? "STOP" : "TRIGGER_NOW";
+              try {
+                const lRes = await callAssistantHubApi("locket_auto_control", { operation: op });
+                await sendMessage(cb.message.chat.id, lRes.text, lRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `❌ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("confirm_ord:")) {
+              const orderCode = dataStr.replace("confirm_ord:", "");
+              try {
+                const cRes = await callAssistantHubApi("manual_confirm_order", { order_code: orderCode });
+                await sendMessage(cb.message.chat.id, cRes.text, cRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `❌ ${err.message}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("refund_ord:")) {
+              const orderCode = dataStr.replace("refund_ord:", "");
+              try {
+                const rfRes = await callAssistantHubApi("refund_order_to_wallet", { order_code: orderCode });
+                await sendMessage(cb.message.chat.id, rfRes.text, rfRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `❌ ${err.message}`, getMainKeyboard());
+              }
               continue;
             }
 
@@ -1847,22 +2445,42 @@ async function pollUpdates() {
               continue;
             }
 
-            if (dataStr === "cmd:prices") {
-              const text = await handlePricesList();
-              await sendMessage(cb.message.chat.id, text, {
-                inline_keyboard: [[{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]],
-              });
+            if (dataStr === "cmd:prices" || dataStr.startsWith("prices_p:")) {
+              const page = dataStr.startsWith("prices_p:") ? parseInt(dataStr.split(":")[1], 10) || 1 : 1;
+              const priceView = await handlePricesList(undefined, page);
+              if (dataStr.startsWith("prices_p:")) {
+                await editMessageText(cb.message.chat.id, cb.message.message_id, priceView.text, priceView.keyboard);
+              } else {
+                await sendMessage(cb.message.chat.id, priceView.text, priceView.keyboard);
+              }
               continue;
             }
 
-            if (dataStr === "cmd:toggles") {
-              const toggleMenu = await handleToggleMenu();
-              await sendMessage(cb.message.chat.id, toggleMenu.text, toggleMenu.keyboard);
+            if (dataStr === "cmd:toggles" || dataStr.startsWith("toggles_p:")) {
+              const page = dataStr.startsWith("toggles_p:") ? parseInt(dataStr.split(":")[1], 10) || 1 : 1;
+              const toggleMenu = await handleToggleMenu(page);
+              if (dataStr.startsWith("toggles_p:")) {
+                await editMessageText(cb.message.chat.id, cb.message.message_id, toggleMenu.text, toggleMenu.keyboard);
+              } else {
+                await sendMessage(cb.message.chat.id, toggleMenu.text, toggleMenu.keyboard);
+              }
               continue;
             }
 
-            if (dataStr.startsWith("toggle:")) {
-              const [, prodId, action] = dataStr.split(":");
+            if (dataStr.startsWith("toggle:") || dataStr.startsWith("toggle_p:")) {
+              let page = 1;
+              let prodId = "";
+              let action = "off";
+              if (dataStr.startsWith("toggle_p:")) {
+                const parts = dataStr.split(":");
+                page = parseInt(parts[1], 10) || 1;
+                prodId = parts[2];
+                action = parts[3];
+              } else {
+                const parts = dataStr.split(":");
+                prodId = parts[1];
+                action = parts[2];
+              }
               const newStatus = action === "on";
               const updated = await prisma.product.update({
                 where: { id: prodId },
@@ -1870,11 +2488,11 @@ async function pollUpdates() {
               });
               await sendMessage(
                 cb.message.chat.id,
-                `✓ Đã chuyển trạng thái <b>${updated.title}</b> sang: ${
+                `✓ Đã chuyển trạng thái <b>${escapeHtml(updated.title)}</b> sang: ${
                   newStatus ? "🟢 MỞ BÁN" : "🔴 TẠM DỪNG"
                 }`
               );
-              const toggleMenu = await handleToggleMenu();
+              const toggleMenu = await handleToggleMenu(page);
               await editMessageText(
                 cb.message.chat.id,
                 cb.message.message_id,

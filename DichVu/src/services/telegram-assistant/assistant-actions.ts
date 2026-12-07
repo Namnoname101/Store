@@ -84,7 +84,7 @@ export async function updateProductPrice(
     where: {
       OR: [{ id: slugOrId }, { slug: slugOrId }, { title: { contains: slugOrId } }],
     },
-    include: { supplierMapping: true },
+    include: { supplierMapping: { include: { supplier: true } } },
   });
 
   if (!prod) {
@@ -100,17 +100,25 @@ export async function updateProductPrice(
       confObj = prod.supplierMapping.customConfig ? JSON.parse(prod.supplierMapping.customConfig) : {};
     } catch {}
 
+    confObj.priceLock = true;
     confObj.retailPrice = newPrice;
     if (newResellerPrice !== undefined && newResellerPrice > 0) {
       confObj.resellerPrice = newResellerPrice;
     }
     updatedConfig = JSON.stringify(confObj);
 
+    const isHttpApiSupplier =
+      prod.supplierMapping.supplier &&
+      prod.supplierMapping.supplier.type !== "TELEGRAM_BOT";
+    const cost = prod.supplierMapping.supplierPrice || 0;
+
     await prisma.supplierProductMapping.update({
       where: { id: prod.supplierMapping.id },
       data: {
         customConfig: updatedConfig,
-        isAutoSync: false, // Don't let bot overwrite owner's manual override
+        markupValue: Math.max(0, newPrice - cost),
+        // Preserve live stock auto-sync on HTTP API suppliers via priceLock=true
+        isAutoSync: isHttpApiSupplier ? true : false,
       },
     });
   }
