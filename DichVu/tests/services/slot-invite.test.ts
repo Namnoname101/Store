@@ -272,4 +272,22 @@ describe("Slot Email Invite & Batch 1 Guide Regression Tests", () => {
       "user@gnote.icu|324879|slot 1 | pin 7410 | login pass | Tool lấy mã: https://tools.hellosir.site/",
     ]);
   });
+
+  it("validates ChatGPT 6-tier lineup email-slot detection and dedicated guides", () => {
+    // Business individual slots MUST require customer email; Plus & Admin 5-Slot accounts must NOT
+    expect(isSlotEmailInviteProduct({ slug: "slot-chatgpt-business-1-thang", title: "Slot ChatGPT Business X2 Quota Chính Chủ 1 Tháng (Bảo Hành Full 30 Ngày)" })).toBe(true);
+    expect(isSlotEmailInviteProduct({ slug: "slot-chatgpt-business-1-thang-bh24h", title: "Slot ChatGPT Business X2 Quota Chính Chủ 1 Tháng (Tiết Kiệm - BH 24H)" })).toBe(true);
+    expect(isSlotEmailInviteProduct({ slug: "chatgpt-business-admin-5-slot-1-thang", title: "Tài Khoản Admin ChatGPT Business 5 Slot X2 Quota 1 Tháng (BH 24H)" })).toBe(false);
+    expect(isSlotEmailInviteProduct({ slug: "chatgpt-plus-1-thang", title: "Tài Khoản ChatGPT Plus 1 Tháng Riêng Tư (Tiết Kiệm - BH 24H)" })).toBe(false);
+    expect(isSlotEmailInviteProduct({ slug: "chatgpt-plus-1-thang-bh7d", title: "Tài Khoản ChatGPT Plus 1 Tháng Riêng Tư (Bảo Hành 7 Ngày)" })).toBe(false);
+    expect(isSlotEmailInviteProduct({ slug: "chatgpt-plus-1-thang-bhf", title: "Tài Khoản ChatGPT Plus Apple Pay 1 Tháng Riêng Tư (Bảo Hành Full 30 Ngày)" })).toBe(false);
+
+    // Dedicated guides resolve accurately for every ChatGPT tier
+    expect(resolveProductInstruction({ slug: "slot-chatgpt-business-1-thang", title: "Slot ChatGPT Business BHF" }).title).toContain("Chính Chủ (BHF 30 Ngày)");
+    expect(resolveProductInstruction({ slug: "slot-chatgpt-business-1-thang-bh24h", title: "Slot ChatGPT Business BH 24H" }).title).toContain("Chính Chủ (Tiết Kiệm - BH 24H)");
+    expect(resolveProductInstruction({ slug: "chatgpt-business-admin-5-slot-1-thang", title: "Admin ChatGPT Business 5 Slot" }).title).toContain("Admin ChatGPT Business 5 Slot");
+    expect(resolveProductInstruction({ slug: "chatgpt-plus-1-thang-bh7d", title: "ChatGPT Plus BH 7 Ngày" }).title).toContain("Bảo Hành 7 Ngày");
+    expect(resolveProductInstruction({ slug: "chatgpt-plus-1-thang-bhf", title: "ChatGPT Plus Apple Pay BHF" }).title).toContain("Bảo Hành Full 30 Ngày");
+    expect(resolveProductInstruction({ slug: "chatgpt-plus-1-thang", title: "ChatGPT Plus BH 24H" }).title).toContain("BH 24H");
+  });
 });

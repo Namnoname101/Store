@@ -405,8 +405,52 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
         caption: "Bước 4: Sử dụng đầy đủ tính năng cao cấp của OpenAI",
       },
     ],
-    note: "ĐIỀU KIỆN BẢO HÀNH CAO CẤP (BHF 30 NGÀY): Bảo hành 1 ĐỔI 1 trọn vẹn 30 ngày nếu tài khoản mất gói Plus hoặc lỗi trong suốt thời gian sử dụng. TỪ CHỐI BẢO HÀNH nếu: tự ý đổi Email tài khoản; tự ý bấm hủy gói (Cancel Subscription) trong phần Billing; vi phạm chính sách OpenAI (spam bot, tạo nội dung NSFW/18+, bạo lực khiến OpenAI đình chỉ/khóa nick); hoặc chia sẻ đăng nhập tràn lan nhiều IP/thiết bị bất thường cùng lúc.",
+    note: "ĐIỀU KIỆN BẢO HÀNH CAO CẤP (BHF 30 NGÀY): Bảo hành 1 ĐỔI 1 trọn vẹn 30 ngày nếu tài khoản mất gói Plus hoặc lỗi trong suốt thời gian sử dụng. TỪ CHỐI BẢO HÀNH nếu: tự ý đổi Email tài khoản; tự ý bấm hủy gói (Cancel Subscription) trong phần Billing; vi phạm chính sách OpenAI (spam bot, tạo nội dung NSFW/18+, bạo lực khiến OpenAI đình chỉ/khóa nick); hoặc dùng kèm tool ngoài (9Router, proxy/bot xoay Codex).",
     docsUrl: "https://help.openai.com",
+  },
+
+  "chatgpt-plus-1-thang-bh7d": {
+    title: "Hướng dẫn đăng nhập ChatGPT Plus 1 Tháng Riêng Tư (Bảo Hành 7 Ngày)",
+    steps: [
+      "Bước 1: Truy cập https://chatgpt.com hoặc mở app ChatGPT chính thức rồi chọn 'Log in'.",
+      "Bước 2: Nhập Email và Mật khẩu trong ô bàn giao phía trên; nếu hệ thống hỏi mã 2FA 6 số, sao chép chuỗi 2FA Secret và dán vào https://2fa.live để lấy mã OTP.",
+      "Bước 3: Kiểm tra huy hiệu 'ChatGPT Plus' ở góc trái màn hình để trải nghiệm đầy đủ GPT-6 series (Astra, Sol, Luna), OpenAI o3, o1, GPT-4.5 High-EQ, Canvas và Advanced Voice.",
+    ],
+    note: "CHÍNH SÁCH BẢO HÀNH 7 NGÀY: Bảo hành 1 đổi 1 trong 7 ngày đầu nếu tài khoản mất gói Plus hoặc lỗi đăng nhập. Khuyến nghị giữ nguyên cài đặt bảo mật mặc định để không bị yêu cầu xác minh email ngoài ý muốn và không dùng tool/bot bên thứ 3.",
+    docsUrl: "https://chatgpt.com",
+  },
+
+  "slot-chatgpt-business-1-thang": {
+    title: "Hướng dẫn tham gia Slot ChatGPT Business X2 Quota Chính Chủ (BHF 30 Ngày)",
+    steps: [
+      "Bước 1: Không cần cung cấp mật khẩu — sau khi thanh toán, hệ thống tự động gửi lời mời (Auto Add) tham gia Workspace ChatGPT Business tới đúng địa chỉ Email bạn đã điền khi đặt hàng.",
+      "Bước 2: Mở hộp thư Email của bạn (kiểm tra cả mục Quảng cáo / Spam), tìm thư tiêu đề 'Invitation to join ChatGPT Business' và bấm nút 'Join workspace'.",
+      "Bước 3: Đăng nhập https://chatgpt.com bằng chính Email cá nhân của bạn -> bấm biểu tượng góc trên bên trái để chuyển sang Workspace 'Business' -> sử dụng X2 Quota GPT-6 series, OpenAI o3/o1, GPT-4.5 High-EQ với dữ liệu riêng tư không bị dùng huấn luyện AI.",
+    ],
+    note: "BẢO HÀNH FULL 30 NGÀY (BHF): Bảo hành 1 đổi 1 / cấp lại slot trọn vẹn suốt 30 ngày sử dụng. Toàn bộ lịch sử chat và dữ liệu thuộc tài khoản chính chủ của bạn.",
+    docsUrl: "https://chatgpt.com",
+  },
+
+  "slot-chatgpt-business-1-thang-bh24h": {
+    title: "Hướng dẫn tham gia Slot ChatGPT Business X2 Quota Chính Chủ (Tiết Kiệm - BH 24H)",
+    steps: [
+      "Bước 1: Không cần cung cấp mật khẩu — hệ thống tự động gửi lời mời tham gia Workspace ChatGPT Business về đúng địa chỉ Email bạn nhập lúc đặt hàng.",
+      "Bước 2: Mở hộp thư Email (kiểm tra cả Spam / Quảng cáo), tìm thư 'Invitation to join ChatGPT Business' và bấm 'Join workspace'.",
+      "Bước 3: Truy cập https://chatgpt.com bằng Email cá nhân của bạn, chọn chuyển sang Workspace Business ở góc trên bên trái để dùng X2 Quota toàn bộ model cao cấp.",
+    ],
+    note: "BẢO HÀNH TIẾT KIỆM 24H: Hỗ trợ kiểm tra, gửi lại lời mời hoặc đổi slot trong 24 giờ đầu kể từ khi nhận đơn. Nếu cần bảo hành trọn vẹn 30 ngày, bạn có thể chọn gói Slot ChatGPT Business BHF 30 Ngày.",
+    docsUrl: "https://chatgpt.com",
+  },
+
+  "chatgpt-business-admin-5-slot-1-thang": {
+    title: "Hướng dẫn quản trị Tài Khoản Admin ChatGPT Business 5 Slot X2 Quota (1 Tháng)",
+    steps: [
+      "Bước 1: Truy cập https://chatgpt.com và đăng nhập bằng Email | Mật khẩu | 2FA (lấy mã 6 số tại https://2fa.live) được bàn giao ở trên.",
+      "Bước 2: Ngay sau khi đăng nhập thành công, vào Settings -> Security để chủ động đổi Mật khẩu và cập nhật 2FA cá nhân nhằm bảo vệ toàn quyền quản trị Workspace.",
+      "Bước 3: Bấm vào biểu tượng Workspace ở góc trái -> chọn 'Manage workspace' -> mục 'Members' -> bấm 'Invite members' để nhập Email và mời tối đa 4 thành viên khác (tổng 5 slot chính chủ dùng X2 Quota).",
+    ],
+    note: "BẢO HÀNH 24H ĐẦU: Bảo hành đăng nhập chuẩn quyền Admin Workspace 5 Slot trong 24 giờ đầu kể từ lúc nhận đơn. Vui lòng đổi mật khẩu và 2FA ngay sau khi nhận tài khoản để tự bảo quản tuyệt đối.",
+    docsUrl: "https://chatgpt.com",
   },
 
   // ==========================================
@@ -518,33 +562,6 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
     ],
     note: "QUY ĐỊNH BẢO HÀNH (GÓI TRẢI NGHIỆM - KBH): Bảo hành đăng nhập thành công và chuẩn xác thông tin tài khoản trong 2 giờ đầu (1 đổi 1 ngay nếu sai mật khẩu hoặc lỗi 2FA lúc nhận). Sau khi đăng nhập thành công: KHÔNG BẢO HÀNH THỜI GIAN SỬ DỤNG theo đúng cam kết gói trải nghiệm. LƯU Ý: Gmail này bị khóa hộp thư đến (không nhận được email/OTP bên ngoài) và chỉ dùng cho các dịch vụ Google (Gemini, Drive 5TB, Antigravity, NotebookLM). Khuyến cáo không lưu trữ tài liệu kinh doanh quan trọng duy nhất.",
     docsUrl: "https://gemini.google.com",
-  },
-
-  // ==========================================
-  // 20. SLOT CHATGPT BUSINESS 1 THÁNG (BHF 30 NGÀY)
-  // ==========================================
-  "slot-chatgpt-business-1-thang": {
-    title: "Hướng dẫn đăng nhập & Quy định sử dụng Slot ChatGPT Business (Dùng Chung - BHF 30 Ngày)",
-    steps: [
-      {
-        text: "Bước 1: Mở trình duyệt web truy cập https://chatgpt.com hoặc tải ứng dụng ChatGPT chính thức trên máy tính / điện thoại.",
-        caption: "Bước 1: Truy cập trang chính thức của OpenAI",
-      },
-      {
-        text: "Bước 2: Bấm nút 'Log in' và đăng nhập bằng thông tin Email | Mật khẩu được cung cấp ở trên (không bấm 'Tiếp tục với Google').",
-        caption: "Bước 2: Đăng nhập bằng tài khoản được bàn giao",
-      },
-      {
-        text: "Bước 3: Sau khi vào tài khoản, bấm vào tên tài khoản ở góc dưới bên trái màn hình > Chọn chuyển đổi sang không gian làm việc 'Business Workspace'.",
-        caption: "Bước 3: Chuyển đổi sang Workspace Business để kích hoạt quyền lợi",
-      },
-      {
-        text: "Bước 4: Sử dụng toàn bộ tính năng cao cấp: GPT-6 series, GPT-5 Reasoning, OpenAI o3 & o3-mini, o1, GPT-4.5 High-EQ, Canvas, tạo ảnh DALL·E 3 với hạn mức tin nhắn cao hơn gói Plus thông thường. Toàn bộ lịch sử trò chuyện của bạn là riêng tư 100%.",
-        caption: "Bước 4: Trải nghiệm tính năng ChatGPT Business bản quyền",
-      },
-    ],
-    note: "ĐIỀU KIỆN BẢO HÀNH (BHF 30 NGÀY): Bảo hành 1 ĐỔI 1 trọn vẹn 30 ngày nếu mất quyền thành viên hoặc Workspace bị gián đoạn kỹ thuật. TỪ CHỐI BẢO HÀNH NẾU: Khách hàng tự ý can thiệp phần Billing / Cài đặt quản trị của Workspace; tự ý bấm rời nhóm (Leave Workspace); vi phạm chính sách của OpenAI dẫn đến bị đình chỉ tài khoản.",
-    docsUrl: "https://help.openai.com",
   },
 
   // ==========================================
@@ -1682,22 +1699,28 @@ export function resolveProductInstruction(params: {
     return PRODUCT_GUIDES["grok-plus-1-thang"];
   }
 
-  // 2.14 ChatGPT Plus BHF (Full 30 Ngày) — chỉ khớp khi thực sự là sản phẩm ChatGPT/OpenAI
-  if (
-    (cleanSlug.includes("chatgpt") || cleanTitle.includes("chatgpt") || cleanSlug.includes("openai")) &&
-    (cleanSlug.includes("bhf") || cleanTitle.includes("bhf") || cleanTitle.includes("bảo hành full"))
-  ) {
-    return PRODUCT_GUIDES["chatgpt-plus-1-thang-bhf"];
+  // 2.14 ChatGPT Business Admin 5 Slot, Business Slot Email, Plus BH7D, Plus BHF, Plus Tiết Kiệm
+  if (cleanSlug.includes("chatgpt") || cleanTitle.includes("chatgpt") || cleanSlug.includes("openai")) {
+    if (cleanSlug.includes("admin") || cleanSlug.includes("5-slot") || cleanTitle.includes("admin")) {
+      return PRODUCT_GUIDES["chatgpt-business-admin-5-slot-1-thang"];
+    }
+    if (cleanSlug.includes("slot") && (cleanSlug.includes("business") || cleanTitle.includes("business"))) {
+      if (cleanSlug.includes("bh24h") || cleanSlug.includes("tiet-kiem") || cleanTitle.includes("24h")) {
+        return PRODUCT_GUIDES["slot-chatgpt-business-1-thang-bh24h"];
+      }
+      return PRODUCT_GUIDES["slot-chatgpt-business-1-thang"];
+    }
+    if (cleanSlug.includes("bh7d") || cleanTitle.includes("7 ngày")) {
+      return PRODUCT_GUIDES["chatgpt-plus-1-thang-bh7d"];
+    }
+    if (cleanSlug.includes("bhf") || cleanTitle.includes("bhf") || cleanTitle.includes("bảo hành full")) {
+      return PRODUCT_GUIDES["chatgpt-plus-1-thang-bhf"];
+    }
+    return PRODUCT_GUIDES["chatgpt-plus-1-thang"];
   }
 
-  // 2.15 ChatGPT Plus Tiết Kiệm (BH 24H)
-  if (
-    cleanSlug.includes("chatgpt") ||
-    cleanTitle.includes("chatgpt") ||
-    cleanSlug.includes("openai") ||
-    cleanTitle.includes("openai") ||
-    cleanTitle.includes("gpt-4")
-  ) {
+  // 2.15 OpenAI fallback
+  if (cleanTitle.includes("openai") || cleanTitle.includes("gpt-4") || cleanTitle.includes("gpt-6")) {
     return PRODUCT_GUIDES["chatgpt-plus-1-thang"];
   }
 

@@ -59,6 +59,9 @@ function isMailUpgradeSlotProduct(product?: { slug?: string | null; title?: stri
   return (
     slug.includes("gemini-pro-5tb") ||
     slug.includes("slot-chinh-chu") ||
+    slug.includes("slot-chatgpt-business") ||
+    slug.includes("canva-pro-edu") ||
+    slug.includes("autodesk") ||
     slug.includes("up-gemini") ||
     slug.includes("youtube") ||
     title.includes("nâng mail chính chủ") ||

@@ -169,27 +169,27 @@ const PRODUCT_CONTENT_STANDARDS = [
   },
   {
     slug: 'chatgpt-plus-1-thang',
-    originalPrice: 320000,
-    description: `• Hình thức nhận: Cấp sẵn tài khoản ChatGPT Plus riêng (Email | Mật khẩu | Mã 2FA) ngay sau khi thanh toán.
-• Tính năng mở khóa: Sử dụng trọn bộ mô hình GPT-6 series (Astra, Sol, Luna), GPT-5 Reasoning, OpenAI o3 & o3-mini, o1, GPT-4.5 High-EQ, vẽ ảnh DALL·E 3, Canvas và Advanced Voice.
-• Quy định: Tuyệt đối không xóa bảo mật 2FA và không đổi email gốc của tài khoản.
-• Bảo hành (Gói Tiết Kiệm): Bảo hành đăng nhập và có sẵn Plus chuẩn trong 24 giờ đầu (cần bảo hành trọn 30 ngày vui lòng chọn gói Bảo Hành Full).`,
+    originalPrice: 349000,
+    description: `• Hình thức nhận: Cấp sẵn tài khoản ChatGPT Plus riêng tư 100% (Email | Mật khẩu | 2FA) tự động ngay sau khi thanh toán (lấy mã 2FA 6 số tại https://2fa.live).
+• Quyền lợi 1 tháng: Mở khóa trọn bộ mô hình Frontier AI gồm GPT-6 series (Astra, Sol, Luna), GPT-5 Reasoning, OpenAI o3 & o3-mini, o1, GPT-4.5 High-EQ, tạo ảnh AI, phân tích file và Advanced Voice.
+• Tối ưu chi phí: Lựa chọn tiết kiệm nhất để trải nghiệm tài khoản Plus riêng tư trọn vẹn trên Web và App ChatGPT chính thức.
+• Chính sách bảo hành: Bảo hành đăng nhập & đúng gói Plus trong 24 giờ đầu (1 đổi 1 nếu sai thông tin hoặc thiếu gói; không bảo hành tool ngoài như 9Router/bot).`,
   },
   {
     slug: 'slot-chatgpt-business-1-thang',
-    originalPrice: 320000,
-    description: `• Hình thức nhận: Cấp sẵn tài khoản (Email | Mật khẩu) đã được thêm vào không gian làm việc ChatGPT Business bản quyền.
-• Tính năng mở khóa: Truy cập không giới hạn tốc độ cao các mô hình GPT-6 series, GPT-5 Reasoning, OpenAI o3 & o3-mini, o1, GPT-4.5 High-EQ, phân tích file và vẽ ảnh DALL·E 3 với hạn mức tin nhắn gấp đôi gói Plus thường.
-• Quyền riêng tư: Lịch sử đoạn chat của bạn là riêng tư trong tài khoản được cấp. Không tự ý bấm rời nhóm (Leave Workspace) hoặc can thiệp mục Billing.
-• Bảo hành: Bảo hành 1 đổi 1 trọn vẹn suốt 30 ngày sử dụng.`,
+    originalPrice: 590000,
+    description: `• Hình thức nâng cấp (Auto Add): Không cần mật khẩu. Nhập chính xác Email ChatGPT cá nhân khi đặt hàng — hệ thống tự động mời trực tiếp vào Workspace ChatGPT Business trong vài phút.
+• Quyền lợi X2 Quota: Gấp đôi hạn mức sử dụng so với Plus trên toàn bộ mô hình GPT-6 series (Astra, Sol, Luna), GPT-5 Reasoning, OpenAI o3/o1, GPT-4.5 High-EQ, tải file nặng và phân tích dữ liệu chuyên sâu.
+• An toàn & chính chủ: Dùng trên chính tài khoản OpenAI của bạn, bảo mật dữ liệu doanh nghiệp (không dùng train AI).
+• Bảo hành (BHF): Cam kết bảo hành 1 đổi 1 / cấp lại slot trọn vẹn suốt 30 ngày sử dụng.`,
   },
   {
     slug: 'chatgpt-plus-1-thang-bhf',
-    originalPrice: 450000,
-    description: `• Hình thức nhận: Cấp sẵn tài khoản ChatGPT Plus riêng tư 100% (Email | Mật khẩu | Mã 2FA) dành cho 1 người dùng độc quyền.
-• Tính năng mở khóa: Trọn bộ mô hình cao cấp nhất của OpenAI gồm GPT-6 series (Astra, Sol, Luna), GPT-5 Reasoning, OpenAI o3 & o3-mini, o1 & o1-pro, GPT-4.5 High-EQ, Canvas, DALL·E 3 và giọng nói thời gian thực.
-• Quyền hạn & Lưu ý: Bạn được phép đổi mật khẩu riêng tư, nhưng tuyệt đối không tắt/xóa bảo mật 2FA và không đổi email tài khoản.
-• Bảo hành (Gói Cao Cấp BHF): Cam kết bảo hành 1 đổi 1 trong suốt 30 ngày nếu tài khoản mất Plus hoặc gặp lỗi hệ thống.`,
+    originalPrice: 650000,
+    description: `• Hình thức nhận: Cấp sẵn tài khoản ChatGPT Plus riêng tư thanh toán Apple Pay siêu ổn định (Email | Mật khẩu | 2FA) tự động ngay sau thanh toán.
+• Quyền lợi cao cấp: Trải nghiệm ổn định nhất toàn bộ hệ sinh thái OpenAI gồm GPT-6 series (Astra, Sol, Luna), GPT-5 Reasoning, OpenAI o3 & o3-mini, o1 & o1-pro, GPT-4.5 High-EQ, Canvas và Advanced Voice.
+• Lưu ý sử dụng: Toàn quyền sử dụng cá nhân; không bảo hành nếu dùng kèm công cụ ngoài (9Router, proxy/bot xoay Codex) hoặc tự ý hủy gói/vi phạm chính sách OpenAI.
+• Bảo hành (BHF): Cam kết bảo hành 1 đổi 1 trọn vẹn suốt 30 ngày sử dụng.`,
   },
   {
     slug: 'suno-ai-pro-1-thang',
