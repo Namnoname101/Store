@@ -346,11 +346,15 @@ export function searchLiveCatalogForQuery(
 
   if (tokens.length === 0) return [];
 
-  const expandedTokens = new Set<string>();
+  const directTokens = new Set<string>(tokens);
+  const synonymTokens = new Set<string>();
   for (const t of tokens) {
-    expandedTokens.add(t);
     const syns = KEYWORD_SYNONYMS[t];
-    if (syns) syns.forEach((s) => expandedTokens.add(s));
+    if (syns) {
+      for (const s of syns) {
+        if (!directTokens.has(s)) synonymTokens.add(s);
+      }
+    }
   }
 
   const scored = catalog
@@ -363,26 +367,42 @@ export function searchLiveCatalogForQuery(
       ).toLowerCase();
       let score = 0;
       let hasPrimaryHit = false;
-      for (const tok of expandedTokens) {
+
+      // Direct tokens typed by the customer outweigh synonym expansions 4x so "xem phim Netflix" ALWAYS puts Netflix ahead of cheaper YouTube!
+      for (const tok of directTokens) {
         if (hasTokenMatch(normSlug, tok)) {
-          score += 6;
+          score += 18;
           hasPrimaryHit = true;
         } else if (hasTokenMatch(normTitle, tok)) {
-          score += 5;
+          score += 15;
           hasPrimaryHit = true;
         } else if (hasTokenMatch(normCat, tok)) {
-          score += 4;
+          score += 8;
           hasPrimaryHit = true;
         } else if (hasTokenMatch(hay, tok)) {
-          score += 1;
+          score += 2;
         }
       }
+
+      for (const tok of synonymTokens) {
+        if (hasTokenMatch(normSlug, tok)) {
+          score += 4;
+          hasPrimaryHit = true;
+        } else if (hasTokenMatch(normTitle, tok)) {
+          score += 3;
+          hasPrimaryHit = true;
+        } else if (hasTokenMatch(normCat, tok)) {
+          score += 2;
+          hasPrimaryHit = true;
+        }
+      }
+
       // Require at least one match in slug, title, or categoryName so random Vietnamese words in descriptions never cause false product suggestions
       if (!hasPrimaryHit) score = 0;
       // Deprioritize micro SMM items unless buyer explicitly asked for buff/like/follow
       const wantsSmm = /\b(buff|tang|follow|like|tim|view|sub|member|tiktok|facebook|shopee)\b/.test(norm);
       if (item.categorySlug === "dich-vu-mxh" && !wantsSmm) {
-        score -= 5;
+        score -= 10;
       }
       return { item, score };
     })
@@ -786,6 +806,17 @@ function buildProductCardImageUrl(slugs: string[]): string | undefined {
   return `${STORE_BASE_URL}/api/webhooks/facebook/product-card?slugs=${encodeURIComponent(clean.join(","))}`;
 }
 
+function requiresEmailForMessengerCheckout(product: { slug: string; title: string }): boolean {
+  if (isAccountUpgradeProduct(product)) return false;
+  if (isSlotEmailInviteProduct(product)) return true;
+  const norm = stripVietnameseAccents(`${product.title} ${product.slug}`).toLowerCase();
+  return (
+    norm.includes("email chinh chu") ||
+    norm.includes("gmail chinh chu") ||
+    (norm.includes("youtube") && (norm.includes("chinh chu") || norm.includes("gia han") || norm.includes("family")))
+  );
+}
+
 async function createInMessengerOrder(params: {
   psid: string;
   customerName: string;
@@ -799,8 +830,9 @@ async function createInMessengerOrder(params: {
   let customerNote: string | undefined;
   let targetLink: string | undefined;
 
-  if (isSlotEmailInviteProduct({ slug: product.slug, title: product.title })) {
-    const extracted = extractInviteEmailFromNote(rawInputText);
+  if (requiresEmailForMessengerCheckout({ slug: product.slug, title: product.title })) {
+    const emailMatch = rawInputText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+    const extracted = extractInviteEmailFromNote(rawInputText) || emailMatch?.[0];
     if (!extracted || !isValidEmailAddress(extracted)) {
       upsertCustomerSession(psid, {
         name: customerName,
@@ -817,7 +849,9 @@ async function createInMessengerOrder(params: {
       };
     }
     customerEmail = extracted;
-    customerNote = buildSlotInviteNote(extracted);
+    customerNote = isSlotEmailInviteProduct(product)
+      ? buildSlotInviteNote(extracted)
+      : `YOUTUBE_FAMILY_INVITE\n${extracted}`;
   } else if (isAccountUpgradeProduct({ slug: product.slug, title: product.title })) {
     const check = validateUpgradeAccountsInput(rawInputText, 1);
     if (!check.valid) {
@@ -1393,7 +1427,10 @@ export async function buildFbCustomerReplyPlan(params: {
     }
     const awaitingProd = liveCatalog.find((p) => p.slug === session.awaitingInputForSlug);
     if (awaitingProd) {
-      const hasEmail = Boolean(extractInviteEmailFromNote(rawText));
+      const hasEmail = Boolean(
+        extractInviteEmailFromNote(rawText) ||
+          rawText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)
+      );
       const hasUpgrade = isAccountUpgradeProduct(awaitingProd)
         ? validateUpgradeAccountsInput(rawText, 1).valid
         : false;

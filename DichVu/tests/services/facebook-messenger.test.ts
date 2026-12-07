@@ -334,6 +334,36 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     const aiMatches = searchLiveCatalogForQuery(mockCatalog, "ai");
     expect(aiMatches.some((p) => p.slug === "tai-khoan-netflix-4k")).toBe(false);
 
+    // Direct brand token ("netflix") must ALWAYS outrank cheaper synonym expansion ("xem phim" -> youtube)
+    const netflixVsYt = searchLiveCatalogForQuery(
+      [
+        {
+          id: "yt1",
+          slug: "youtube-premium-1-thang",
+          title: "Gói Gia Hạn YouTube Premium 1 Tháng",
+          price: 29000,
+          categorySlug: "giai-tri",
+          categoryName: "Giải trí",
+          description: "Xem video không quảng cáo",
+          stockCount: 50,
+          url: "https://daitruongstore.fly.dev/products/youtube-premium-1-thang",
+        },
+        {
+          id: "nf1",
+          slug: "netflix-premium-4k-1-thang",
+          title: "Slot Netflix Premium 4K HDR 1 Tháng",
+          price: 99000,
+          categorySlug: "giai-tri",
+          categoryName: "Giải trí",
+          description: "Xem phim 4K",
+          stockCount: 10,
+          url: "https://daitruongstore.fly.dev/products/netflix-premium-4k-1-thang",
+        },
+      ],
+      "khuya quá rồi shop ơi, tư vấn giúp mình gói xem phim Netflix với"
+    );
+    expect(netflixVsYt[0].slug).toBe("netflix-premium-4k-1-thang");
+
     // AI category highlights flagship consumer ChatGPT & Gemini BEFORE cheap API credit packages
     const aiCategory = filterCatalogByCategoryKey(mockCatalog, "AI");
     expect(aiCategory[0].slug).toBe("chatgpt-plus-1-thang");
