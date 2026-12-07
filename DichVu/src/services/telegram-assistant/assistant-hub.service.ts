@@ -4,6 +4,14 @@ import { normalizeDeliveredItemStrings } from "@/services/suppliers/secret-parse
 import { syncAllActiveSuppliers } from "@/services/pricing.service";
 import { retryUpstreamFulfillment } from "@/services/upstream-fulfillment.service";
 import { getProductCommissionRate } from "@/services/affiliate.service";
+import { sendAdminNotification } from "./notification-dispatcher";
+import {
+  dismissSupplierSkus,
+  getVietnamDateKey,
+  getVietnamHour,
+  markDailyDigestSent,
+  readAutoPilotState,
+} from "@/services/autopilot-state.service";
 import {
   createProductDraft,
   deleteProductDraft,
@@ -342,15 +350,23 @@ export async function discoverNewProductsAction(params: {
 
   for (let i = 0; i < res.pageItems.length; i++) {
     const cand = res.pageItems[i];
-    const cbData = `quick_add:${cand.entry.supplierCode}:${cand.entry.supplierProductCode}`;
-    if (Buffer.byteLength(cbData, "utf8") <= 64) {
-      const shortName = cand.cleanTitle.slice(0, 24);
-      kbRows.push([
+    const cbAdd = `quick_add:${cand.entry.supplierCode}:${cand.entry.supplierProductCode}`;
+    const cbDismiss = `dismiss_new:${cand.entry.supplierCode}:${cand.entry.supplierProductCode}`;
+    if (Buffer.byteLength(cbAdd, "utf8") <= 64) {
+      const shortName = cand.cleanTitle.slice(0, 20);
+      const row: Array<{ text: string; callback_data: string }> = [
         {
-          text: `➕ Preview & Đăng: ${shortName} (${formatVnd(cand.suggestedRetailPrice)})`,
-          callback_data: cbData,
+          text: `✅ Đăng: ${shortName} (${formatVnd(cand.suggestedRetailPrice)})`,
+          callback_data: cbAdd,
         },
-      ]);
+      ];
+      if (Buffer.byteLength(cbDismiss, "utf8") <= 64) {
+        row.push({
+          text: `❌ Bỏ qua`,
+          callback_data: cbDismiss,
+        });
+      }
+      kbRows.push(row);
     }
   }
 
@@ -377,8 +393,137 @@ export async function discoverNewProductsAction(params: {
       `🆕 <b>PHÁT HIỆN ${res.totalCandidates} SẢN PHẨM MỚI TỪ CÁC NGUỒN API</b> (Trang ${res.page}/${res.totalPages})\n` +
       `<i>Đã quét: ${escapeHtml(res.scannedSuppliers.join(", "))} · Tự lọc trùng &amp; chọn nguồn vốn rẻ nhất</i>\n\n` +
       lines.join("\n\n") +
-      `\n\n👉 <i>Bấm <b>"⚡ Tự thêm ngay..."</b> để đăng hàng loạt lên web, hoặc chọn lẻ từng món bên dưới!</i>`,
+      `\n\n👉 <i>Bấm <b>"✅ Đăng"</b> để duyệt đăng 1 chạm, <b>"❌ Bỏ qua"</b> để ẩn vĩnh viễn gợi ý đó, hoặc <b>"⚡ Tự thêm ngay..."</b>!</i>`,
     keyboard: { inline_keyboard: kbRows },
+  };
+}
+
+export async function dismissNewProductAction(params: {
+  supplier_code: string;
+  supplier_product_code: string;
+  page?: number;
+  supplier_query?: string;
+}) {
+  const supCode = String(params.supplier_code || "").trim();
+  const prodCode = String(params.supplier_product_code || "").trim();
+  if (!supCode || !prodCode) {
+    throw new Error("Thiếu mã nhà cung cấp hoặc mã sản phẩm cần bỏ qua.");
+  }
+  dismissSupplierSkus([{ supplierCode: supCode, supplierProductCode: prodCode }]);
+  const refreshed = await discoverNewProductsAction({
+    page: params.page || 1,
+    supplier_query: params.supplier_query || undefined,
+    auto_publish: false,
+  });
+  return {
+    ...refreshed,
+    text: `🗑️ <i>Đã bỏ qua <code>${escapeHtml(supCode)}#${escapeHtml(prodCode)}</code> (sẽ không gợi ý lại).</i>\n\n${refreshed.text}`,
+  };
+}
+
+export async function runDailyNewProductDigestAction(params: {
+  force?: boolean;
+  minHourVn?: number;
+} = {}): Promise<{
+  sent: boolean;
+  reason?: string;
+  dateKey: string;
+  totalCandidates: number;
+  shownCount: number;
+}> {
+  const dateKey = getVietnamDateKey();
+  const vnHour = getVietnamHour();
+  const minHour = params.minHourVn ?? 8;
+  const state = readAutoPilotState();
+
+  if (!params.force) {
+    if (vnHour < minHour) {
+      return {
+        sent: false,
+        reason: `Chưa tới khung giờ gửi (${vnHour}h < ${minHour}h VN)`,
+        dateKey,
+        totalCandidates: 0,
+        shownCount: 0,
+      };
+    }
+    if (state.lastDigestDate === dateKey) {
+      return {
+        sent: false,
+        reason: `Đã gửi bản tin ngày ${dateKey}`,
+        dateKey,
+        totalCandidates: 0,
+        shownCount: 0,
+      };
+    }
+  }
+
+  const res = await discoverNewSupplierProducts({
+    includeSmm: false,
+    includeRawMmo: false,
+    includeVariantsOfExisting: false,
+    safeDigestOnly: true,
+    page: 1,
+    pageSize: 5,
+    autoPublish: false,
+  });
+
+  // Mark today's digest checked even if 0 candidates so we don't re-scan every 15 mins all day
+  markDailyDigestSent(dateKey);
+
+  if (res.totalCandidates === 0 || res.pageItems.length === 0) {
+    return {
+      sent: false,
+      reason: "Không có sản phẩm mới an toàn nào chưa đăng trên web",
+      dateKey,
+      totalCandidates: 0,
+      shownCount: 0,
+    };
+  }
+
+  const lines = res.pageItems.map((cand, idx) => {
+    const profit = cand.suggestedRetailPrice - cand.entry.costVnd;
+    return (
+      `<b>${idx + 1}. [${escapeHtml(cand.entry.supplierCode)} #<code>${escapeHtml(cand.entry.supplierProductCode)}</code>]</b>\n` +
+      `   🆕 <b>${escapeHtml(cand.cleanTitle.slice(0, 75))}</b>\n` +
+      `   ↳ Vốn: <b>${formatVnd(cand.entry.costVnd)}</b> ➜ Gợi ý bán: <b>${formatVnd(cand.suggestedRetailPrice)}</b> (+${formatVnd(profit)}) | Kho: <b>${cand.entry.inStock}</b>`
+    );
+  });
+
+  const kbRows: Array<Array<{ text: string; callback_data: string }>> = [];
+  for (const cand of res.pageItems) {
+    const cbAdd = `quick_add:${cand.entry.supplierCode}:${cand.entry.supplierProductCode}`;
+    const cbDismiss = `dismiss_new:${cand.entry.supplierCode}:${cand.entry.supplierProductCode}`;
+    if (Buffer.byteLength(cbAdd, "utf8") <= 64) {
+      const row: Array<{ text: string; callback_data: string }> = [
+        {
+          text: `✅ Đăng: ${cand.cleanTitle.slice(0, 20)} (${formatVnd(cand.suggestedRetailPrice)})`,
+          callback_data: cbAdd,
+        },
+      ];
+      if (Buffer.byteLength(cbDismiss, "utf8") <= 64) {
+        row.push({ text: "❌ Bỏ qua", callback_data: cbDismiss });
+      }
+      kbRows.push(row);
+    }
+  }
+  kbRows.push([
+    { text: `🔍 Xem toàn bộ (${res.totalCandidates} món)`, callback_data: "cmd:discover_new" },
+    { text: "⚡ Sync toàn bộ NCC", callback_data: "cmd:sync" },
+  ]);
+
+  const msg =
+    `🌅 <b>BẢN TIN HÀNG MỚI NCC HẰNG NGÀY (${escapeHtml(dateKey)})</b>\n` +
+    `<i>Auto-Pilot đã quét ${escapeHtml(res.scannedSuppliers.join(", "))} · tự lọc bỏ hàng rác/KBH rủi ro/SMM 1đ.</i>\n\n` +
+    lines.join("\n\n") +
+    `\n\n👉 <i>Bấm <b>"✅ Đăng"</b> để xem nháp &amp; đăng 1 chạm lên web, hoặc <b>"❌ Bỏ qua"</b> để không gợi ý lại!</i>`;
+
+  const sent = await sendAdminNotification(msg, { inline_keyboard: kbRows });
+
+  return {
+    sent,
+    dateKey,
+    totalCandidates: res.totalCandidates,
+    shownCount: res.pageItems.length,
   };
 }
 
@@ -613,7 +758,10 @@ export async function updateProductInfoAction(params: {
     data,
   });
 
-  if (prod.supplierMapping && (data.price !== undefined || params.reseller_price !== undefined)) {
+  if (
+    prod.supplierMapping &&
+    (data.price !== undefined || params.reseller_price !== undefined || data.isActive !== undefined)
+  ) {
     let conf: Record<string, any> = {};
     try {
       conf = prod.supplierMapping.customConfig ? JSON.parse(prod.supplierMapping.customConfig) : {};
@@ -624,6 +772,11 @@ export async function updateProductInfoAction(params: {
     }
     if (params.reseller_price !== undefined && params.reseller_price > 0) {
       conf.resellerPrice = Math.round(params.reseller_price);
+    }
+    if (data.isActive !== undefined) {
+      conf.autoPausedByStock = false;
+      conf.autoPausedByPriceSpike = false;
+      conf.outOfStockStreak = 0;
     }
     const cost = prod.supplierMapping.supplierPrice || 0;
     const isHttpApi =
@@ -975,6 +1128,10 @@ export async function executeAssistantHubAction(action: string, payload: Record<
       return searchCatalogAction(payload as any);
     case "discover_new_products":
       return discoverNewProductsAction(payload as any);
+    case "dismiss_new_product":
+      return dismissNewProductAction(payload as any);
+    case "run_daily_digest":
+      return runDailyNewProductDigestAction(payload as any);
     case "preview_add_product":
       return previewAddProductAction(payload as any);
     case "edit_draft":

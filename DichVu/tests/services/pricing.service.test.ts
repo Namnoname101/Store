@@ -328,11 +328,15 @@ describe("Dynamic Pricing & Auto Stock Sync Engine", () => {
       expect(dbProduct?.isActive).toBe(true);
     });
 
-    it("should re-activate product (isActive = true) when supplier stock replenishes", async () => {
-      // Ensure product is currently inactive
+    it("should re-activate auto-paused product (isActive = true) when supplier stock replenishes", async () => {
+      // Simulate product auto-paused by Auto-Pilot due to stock exhaustion
       await prisma.product.update({
         where: { id: productId2 },
         data: { isActive: false },
+      });
+      await prisma.supplierProductMapping.update({
+        where: { id: mappingId2 },
+        data: { customConfig: JSON.stringify({ autoPausedByStock: true, outOfStockStreak: 3 }) },
       });
 
       // Supplier now has 15 items in stock

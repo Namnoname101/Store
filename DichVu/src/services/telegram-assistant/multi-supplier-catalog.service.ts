@@ -5,6 +5,10 @@ import { getSmmPlatform, isSmmServiceTitleOrSlug } from "@/lib/product-types";
 import { getProductCommissionRate } from "@/services/affiliate.service";
 import { getSupplierAdapter } from "@/services/suppliers/adapter.registry";
 import { XOAINON_KNOWN_PRODUCTS } from "@/services/suppliers/adapters/telegram-bot.adapter";
+import {
+  isSupplierSkuDismissed,
+  isRiskyAutoDigestProduct,
+} from "@/services/autopilot-state.service";
 
 export interface SupplierCatalogEntry {
   supplierId: string;
@@ -1593,6 +1597,8 @@ export async function discoverNewSupplierProducts(params: {
   includeSmm?: boolean;
   includeRawMmo?: boolean;
   includeVariantsOfExisting?: boolean;
+  includeDismissed?: boolean;
+  safeDigestOnly?: boolean;
   page?: number;
   pageSize?: number;
   autoPublish?: boolean;
@@ -1703,6 +1709,12 @@ export async function discoverNewSupplierProducts(params: {
       const key1 = `${sup.id}::${item.supplierProductCode.toLowerCase()}`;
       const key2 = `CODE:${sup.code.toUpperCase()}::${item.supplierProductCode.toLowerCase()}`;
       if (mappedPairSet.has(key1) || mappedPairSet.has(key2)) continue;
+      if (!params.includeDismissed && isSupplierSkuDismissed(sup.code, item.supplierProductCode)) {
+        continue;
+      }
+      if (params.safeDigestOnly && isRiskyAutoDigestProduct(item.rawName, item.costVnd)) {
+        continue;
+      }
 
       rawPool.push(item);
     }

@@ -165,6 +165,17 @@ export async function PUT(
       if (markupType !== undefined) {
         mappingUpdate.markupType = String(markupType);
       }
+      if (isActive !== undefined) {
+        try {
+          const cfg = existingMapping.customConfig ? JSON.parse(existingMapping.customConfig) : {};
+          if (cfg && (cfg.autoPausedByStock || cfg.autoPausedByPriceSpike || cfg.outOfStockStreak)) {
+            cfg.autoPausedByStock = false;
+            cfg.autoPausedByPriceSpike = false;
+            cfg.outOfStockStreak = 0;
+            mappingUpdate.customConfig = JSON.stringify(cfg);
+          }
+        } catch {}
+      }
 
       const willBeAutoSync =
         mappingUpdate.isAutoSync !== undefined

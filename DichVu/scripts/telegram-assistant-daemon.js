@@ -2222,6 +2222,28 @@ async function pollUpdates() {
               continue;
             }
 
+            if (dataStr.startsWith("dismiss_new:")) {
+              const parts = dataStr.split(":");
+              const supCode = parts[1] || "";
+              const prodCode = parts.slice(2).join(":");
+              try {
+                const dRes = await callAssistantHubApi("dismiss_new_product", {
+                  supplier_code: supCode,
+                  supplier_product_code: prodCode,
+                  page: 1,
+                });
+                await editMessageText(
+                  cb.message.chat.id,
+                  cb.message.message_id,
+                  dRes.text,
+                  dRes.keyboard || getMainKeyboard()
+                );
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${escapeHtml(err.message)}`, getMainKeyboard());
+              }
+              continue;
+            }
+
             if (dataStr === "cmd:orders_attention") {
               try {
                 const ordRes = await callAssistantHubApi("list_orders", { filter: "attention" });

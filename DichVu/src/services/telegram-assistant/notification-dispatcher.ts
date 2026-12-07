@@ -205,3 +205,81 @@ export async function notifyInsufficientSupplierBalance(opts: {
   });
 }
 
+export interface AutoPilotSyncEvent {
+  type:
+    | "AUTO_FAILOVER_PROMOTED"
+    | "PRICE_SPIKE_BUMPED"
+    | "PRICE_SPIKE_PAUSED"
+    | "AUTO_RESTORED"
+    | "AUTO_HIDDEN_OOS"
+    | "DEAD_SKU_HIDDEN";
+  slug: string;
+  title: string;
+  detail: string;
+}
+
+function escapeHtmlSafe(val: string): string {
+  return String(val || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/**
+ * 6. Báo cáo tổng hợp Auto-Pilot 24/7 mỗi khi có biến động NCC
+ * (xoay nguồn dự phòng, khiên chống lỗ nâng giá/tạm khóa, tự bật/ẩn theo kho, mã NCC bị xóa).
+ */
+export async function notifyAutoPilotSyncSummary(
+  events: AutoPilotSyncEvent[]
+): Promise<boolean> {
+  if (!Array.isArray(events) || events.length === 0) return false;
+
+  const groups: Array<{
+    key: AutoPilotSyncEvent["type"];
+    header: string;
+  }> = [
+    { key: "AUTO_FAILOVER_PROMOTED", header: "🔄 <b>Tự xoay nguồn dự phòng</b>" },
+    { key: "PRICE_SPIKE_BUMPED", header: "🛡️ <b>Khiên chống lỗ — Đã tự nâng giá</b>" },
+    { key: "PRICE_SPIKE_PAUSED", header: "🚨 <b>Tạm ẩn — NCC tăng giá đột biến</b>" },
+    { key: "AUTO_RESTORED", header: "🟢 <b>Tự bật lại (NCC vừa nhập hàng)</b>" },
+    { key: "AUTO_HIDDEN_OOS", header: "⏸️ <b>Tự ẩn tạm (hết kho nhiều chu kỳ)</b>" },
+    { key: "DEAD_SKU_HIDDEN", header: "❌ <b>Mã NCC bị xóa / không tồn tại</b>" },
+  ];
+
+  const sections: string[] = [];
+  for (const g of groups) {
+    const items = events.filter((e) => e.type === g.key);
+    if (items.length === 0) continue;
+    const shown = items.slice(0, 8);
+    const lines = shown.map(
+      (i) =>
+        `  • <b>${escapeHtmlSafe(i.title.slice(0, 48))}</b>\n    <i>${escapeHtmlSafe(i.detail)}</i>`
+    );
+    if (items.length > shown.length) {
+      lines.push(`  • <i>...và ${items.length - shown.length} sản phẩm khác</i>`);
+    }
+    sections.push(`${g.header} (${items.length}):\n${lines.join("\n")}`);
+  }
+
+  if (sections.length === 0) return false;
+
+  const msg =
+    `🤖 <b>AUTO-PILOT 24/7 — CẬP NHẬT TỰ ĐỘNG TỪ NCC</b>\n\n` +
+    sections.join("\n\n") +
+    `\n\n<i>Hệ thống vẫn tiếp tục theo dõi mỗi 15 phút và tự bật lại ngay khi NCC nhập kho.</i>`;
+
+  return sendAdminNotification(msg, {
+    inline_keyboard: [
+      [
+        { text: "🆕 Quét hàng mới NCC", callback_data: "cmd:discover_new" },
+        { text: "📦 Kho & Tồn kho", callback_data: "cmd:stock" },
+      ],
+      [
+        { text: "🔘 Bật/Tắt sản phẩm", callback_data: "cmd:toggles" },
+        { text: "🏷️ Bảng giá (Lẻ/CTV)", callback_data: "cmd:prices" },
+      ],
+    ],
+  });
+}
+
+

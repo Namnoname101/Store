@@ -69,6 +69,7 @@ async function handleSync(req: NextRequest) {
       totalMappings: result.totalMappings,
       syncedCount: result.syncedCount,
       pausedCount: result.pausedCount,
+      autoPilotEventsCount: result.events?.length || 0,
       errors: result.errors,
     });
   } catch (err: any) {

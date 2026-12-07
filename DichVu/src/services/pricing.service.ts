@@ -1,5 +1,19 @@
-import { prisma, MarkupType } from "@/lib/prisma";
+import { prisma, MarkupType, ItemStatus } from "@/lib/prisma";
 import { getSupplierAdapter } from "@/services/suppliers/adapter.registry";
+import { getProductCommissionRate } from "@/services/affiliate.service";
+import { isAllowManualFulfillmentProduct } from "@/lib/product-types";
+import {
+  notifyAutoPilotSyncSummary,
+  type AutoPilotSyncEvent,
+} from "@/services/telegram-assistant/notification-dispatcher";
+
+/**
+ * Number of consecutive OOS sync cycles (15m each => ~45m) before Auto-Pilot
+ * automatically hides an out-of-stock API dropship product (autoPausedByStock: true).
+ * Immediately restored on the first sync cycle where stock returns > 0.
+ */
+export const AUTO_HIDE_OOS_THRESHOLD = 3;
+const DEAD_SKU_ALERT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 export interface SyncProductResult {
   success: boolean;
@@ -15,6 +29,7 @@ export interface SyncProductResult {
   inStock: number;
   isActive: boolean;
   isPaused: boolean;
+  autoPilotEvents?: AutoPilotSyncEvent[];
   error?: string;
 }
 
@@ -28,6 +43,7 @@ export interface BulkSyncResult {
   syncedCount: number;
   pausedCount: number;
   errors: BulkSyncError[];
+  events?: AutoPilotSyncEvent[];
 }
 
 /**
@@ -69,9 +85,51 @@ export function calculateRetailPrice(
 }
 
 /**
+ * Computes the minimum safe Charm retail price so that even after a 5% referral coupon
+ * AND CTV commission payout, Shop Net Profit remains strictly greater than CTV Commission
+ * with a healthy margin floor.
+ */
+export function computeSafeMinRetailPrice(
+  supplierCost: number,
+  ctvRatePct: number = 10
+): number {
+  if (!Number.isFinite(supplierCost) || supplierCost <= 0) return 0;
+
+  const r = Math.min(Math.max(ctvRatePct, 0), 35) / 100;
+  const denom = 0.95 * (1 - 2 * r);
+  const ctvSafeFloor = Math.ceil((supplierCost + 1) / (denom > 0.1 ? denom : 0.5));
+
+  // Micro SMM per-unit items (< 1,000 VND)
+  if (supplierCost < 1000) {
+    return Math.max(ctvSafeFloor, Math.ceil(supplierCost * 1.5));
+  }
+
+  // Small items (1,000 - 14,999 VND): round up to clean .000đ
+  if (supplierCost < 15000) {
+    const raw = Math.max(ctvSafeFloor, Math.ceil(supplierCost * 1.5));
+    return Math.ceil(raw / 1000) * 1000;
+  }
+
+  // Standard digital items (>= 15,000 VND): Charm Pricing ending in 9,000đ
+  const raw = Math.max(ctvSafeFloor, Math.ceil(supplierCost * 1.45));
+  const charm = Math.ceil((raw - 9000) / 10000) * 10000 + 9000;
+  return Math.max(charm, Math.ceil(raw / 1000) * 1000);
+}
+
+function isUpstreamNotFoundError(err: any): boolean {
+  const msg = String(err?.message || err || "").toLowerCase();
+  return /không tìm thấy|not found|\b404\b|removed|deleted|không tồn tại|invalid product/i.test(
+    msg
+  );
+}
+
+/**
  * Synchronizes single product price and stock status directly from upstream supplier.
- * Updates supplier mapping price, recalculates retail price, and handles auto-pausing
- * when product is out of stock. Supports multi-supplier fallback checks.
+ * Includes Auto-Pilot 24/7 safeguards:
+ *  1. Auto-Failover promotion when primary SKU is deleted upstream and an HTTP alternative has live stock.
+ *  2. Anti-Loss Price Spike Guard (even on priceLock=true products) ensuring Shop Net Profit > CTV Commission.
+ *  3. Smart Auto-Hide after 3 consecutive OOS cycles (or immediately on deleted SKU) & instant Auto-Restore
+ *     on restock, while strictly respecting manual admin hides and [NGỪNG BÁN].
  */
 export async function syncProductFromSupplier(
   mappingId: string
@@ -79,7 +137,11 @@ export async function syncProductFromSupplier(
   const mapping = await prisma.supplierProductMapping.findUnique({
     where: { id: mappingId },
     include: {
-      product: true,
+      product: {
+        include: {
+          category: { select: { name: true, slug: true } },
+        },
+      },
       supplier: true,
     },
   });
@@ -96,19 +158,6 @@ export async function syncProductFromSupplier(
     throw new Error(`Supplier not found for mapping: ${mappingId}`);
   }
 
-  const adapter = getSupplierAdapter(mapping.supplier.type);
-  const info = await adapter.fetchProductInfo(
-    {
-      baseUrl: mapping.supplier.baseUrl,
-      apiKey: mapping.supplier.apiKey,
-      apiSecret: mapping.supplier.apiSecret,
-    },
-    mapping.supplierProductCode
-  );
-
-  let totalStock = Math.max(0, info.inStock);
-  let effectiveSupplierPrice = info.price > 0 ? info.price : mapping.supplierPrice;
-
   let parsedCustomConfig: Record<string, any> | null = null;
   if (mapping.customConfig) {
     try {
@@ -117,6 +166,63 @@ export async function syncProductFromSupplier(
       parsedCustomConfig = null;
     }
   }
+  const nextCustomConfig: Record<string, any> = parsedCustomConfig
+    ? { ...parsedCustomConfig }
+    : {};
+
+  const events: AutoPilotSyncEvent[] = [];
+  const adapter = getSupplierAdapter(mapping.supplier.type);
+
+  let primaryInfo: {
+    supplierProductCode?: string;
+    name?: string;
+    price: number;
+    inStock: number;
+  } | null = null;
+  let primaryNotFound = false;
+  let primaryFetchError: any = null;
+
+  try {
+    primaryInfo = await adapter.fetchProductInfo(
+      {
+        baseUrl: mapping.supplier.baseUrl,
+        apiKey: mapping.supplier.apiKey,
+        apiSecret: mapping.supplier.apiSecret,
+      },
+      mapping.supplierProductCode
+    );
+    if (
+      primaryInfo.name === "Sản phẩm không tìm thấy" ||
+      (primaryInfo.price === 0 && primaryInfo.inStock === 0)
+    ) {
+      primaryNotFound = true;
+    }
+  } catch (err: any) {
+    if (isUpstreamNotFoundError(err)) {
+      primaryNotFound = true;
+    } else {
+      primaryFetchError = err;
+    }
+  }
+
+  let primaryStock = primaryInfo ? Math.max(0, primaryInfo.inStock) : 0;
+  let totalStock = primaryStock;
+  let effectiveSupplierPrice =
+    primaryInfo && primaryInfo.price > 0 ? primaryInfo.price : mapping.supplierPrice;
+
+  let activeSupplierId = mapping.supplierId;
+  let activeSupplierCode = mapping.supplier.code;
+  let activeProductCode = primaryInfo?.supplierProductCode || mapping.supplierProductCode;
+
+  interface LiveAltCandidate {
+    supplierId: string;
+    supplierCode: string;
+    supplierProductCode: string;
+    price: number;
+    inStock: number;
+  }
+  let bestLiveHttpAlt: LiveAltCandidate | null = null;
+  let anyAltSucceeded = false;
 
   // Aggregate live stock from alternative HTTP API suppliers (and Telegram fallbacks when primary is 0)
   if (Array.isArray(parsedCustomConfig?.alternativeSuppliers)) {
@@ -149,10 +255,23 @@ export async function syncProductFromSupplier(
           },
           alt.supplierProductCode
         );
+        anyAltSucceeded = true;
         if (altInfo.inStock > 0) {
           totalStock += altInfo.inStock;
-          if (effectiveSupplierPrice <= 0 && altInfo.price > 0) {
-            effectiveSupplierPrice = altInfo.price;
+          const altPrice = altInfo.price > 0 ? altInfo.price : Number(alt.supplierPrice || 0);
+          if (effectiveSupplierPrice <= 0 && altPrice > 0) {
+            effectiveSupplierPrice = altPrice;
+          }
+          if (altSupplier.type !== "TELEGRAM_BOT" && altPrice > 0) {
+            if (!bestLiveHttpAlt || altPrice < bestLiveHttpAlt.price) {
+              bestLiveHttpAlt = {
+                supplierId: altSupplier.id,
+                supplierCode: altSupplier.code,
+                supplierProductCode: altInfo.supplierProductCode || alt.supplierProductCode,
+                price: altPrice,
+                inStock: altInfo.inStock,
+              };
+            }
           }
         }
       } catch {
@@ -161,23 +280,205 @@ export async function syncProductFromSupplier(
     }
   }
 
-  // Product visibility (isActive) is controlled by admin only.
-  // Never re-activate products marked as discontinued ([NGỪNG BÁN]) or deactivated by admin.
+  // If primary failed with a transient network/API error (not 404) and NO alternative succeeded, rethrow so caller records sync error
+  if (primaryFetchError && !anyAltSucceeded) {
+    throw primaryFetchError;
+  }
+
+  // 1. AUTO-FAILOVER PROMOTION: If primary SKU was removed/deleted upstream and an HTTP API alternative has live stock,
+  // automatically promote that healthy alternative to primary so checkout & stock sync continue seamlessly.
+  if (primaryNotFound && bestLiveHttpAlt) {
+    const oldSourceLabel = `${mapping.supplier.code}#${mapping.supplierProductCode}`;
+    activeSupplierId = bestLiveHttpAlt.supplierId;
+    activeSupplierCode = bestLiveHttpAlt.supplierCode;
+    activeProductCode = bestLiveHttpAlt.supplierProductCode;
+    effectiveSupplierPrice = bestLiveHttpAlt.price;
+    primaryStock = bestLiveHttpAlt.inStock;
+    primaryNotFound = false;
+
+    if (Array.isArray(nextCustomConfig.alternativeSuppliers)) {
+      nextCustomConfig.alternativeSuppliers = nextCustomConfig.alternativeSuppliers.filter(
+        (a: any) =>
+          !(
+            (a.supplierCode === bestLiveHttpAlt!.supplierCode ||
+              a.supplierId === bestLiveHttpAlt!.supplierId) &&
+            String(a.supplierProductCode) === String(bestLiveHttpAlt!.supplierProductCode)
+          )
+      );
+    }
+    nextCustomConfig.lastAutoPromotedAt = new Date().toISOString();
+
+    if (mapping.product.isActive) {
+      events.push({
+        type: "AUTO_FAILOVER_PROMOTED",
+        slug: mapping.product.slug,
+        title: mapping.product.title,
+        detail: `${oldSourceLabel} đã mất -> chuyển sang ${activeSupplierCode}#${activeProductCode} (vốn ${effectiveSupplierPrice.toLocaleString("vi-VN")}đ, kho ${bestLiveHttpAlt.inStock})`,
+      });
+    }
+  }
+
+  // 2. PRICING + ANTI-LOSS PRICE SPIKE GUARD
   const isDiscontinued = mapping.product.title.includes("[NGỪNG BÁN]");
-  const shouldBeActive = isDiscontinued ? false : mapping.product.isActive;
-  // Price Lock Guard: preserve admin's fixed retail price when isAutoSync is false OR customConfig.priceLock is true
   const isPriceLocked = !mapping.isAutoSync || parsedCustomConfig?.priceLock === true;
-  const targetRetailPrice = isPriceLocked
+  let targetRetailPrice = isPriceLocked
     ? mapping.product.price
     : calculateRetailPrice(effectiveSupplierPrice, mapping.markupType, mapping.markupValue);
+  let nextMarkupValue = mapping.markupValue;
+  let pausedByPriceSpikeNow = false;
+
+  // Worst-case active wholesale cost: if primary is OOS but orders will route to bestLiveHttpAlt, guard against alt cost too
+  const activeCostForGuard =
+    primaryStock === 0 && bestLiveHttpAlt
+      ? Math.max(effectiveSupplierPrice, bestLiveHttpAlt.price)
+      : effectiveSupplierPrice;
+
+  const isManuallyDisabled =
+    !mapping.product.isActive &&
+    parsedCustomConfig?.autoPausedByStock !== true &&
+    parsedCustomConfig?.autoPausedByPriceSpike !== true;
+
+  if (
+    !isDiscontinued &&
+    !isManuallyDisabled &&
+    activeCostForGuard > 0 &&
+    totalStock > 0 &&
+    (isPriceLocked || targetRetailPrice < activeCostForGuard)
+  ) {
+    const ctvRatePct = getProductCommissionRate(
+      mapping.product.category?.name,
+      10.0,
+      mapping.product.slug
+    );
+    const r = Math.min(Math.max(ctvRatePct, 0), 35) / 100;
+    const netAfterCoupon = 0.95 * targetRetailPrice;
+    const ctvPayout = netAfterCoupon * r;
+    const shopNetProfit = netAfterCoupon - ctvPayout - activeCostForGuard;
+
+    const costIncreased = activeCostForGuard > mapping.supplierPrice;
+    const outrightLoss = targetRetailPrice < activeCostForGuard;
+
+    if ((costIncreased || outrightLoss) && shopNetProfit <= ctvPayout) {
+      // Extreme price spike (> 2.2x jump on items >= 10k) -> pause for admin verification instead of silently listing crazy price
+      if (mapping.supplierPrice >= 10000 && activeCostForGuard > mapping.supplierPrice * 2.2) {
+        pausedByPriceSpikeNow = true;
+        nextCustomConfig.autoPausedByPriceSpike = true;
+        nextCustomConfig.lastPriceSpikeAt = new Date().toISOString();
+        if (mapping.product.isActive) {
+          events.push({
+            type: "PRICE_SPIKE_PAUSED",
+            slug: mapping.product.slug,
+            title: mapping.product.title,
+            detail: `Giá nhập tăng đột biến ${mapping.supplierPrice.toLocaleString("vi-VN")}đ -> ${activeCostForGuard.toLocaleString("vi-VN")}đ (>2.2x). Đã tạm ẩn để tránh lỗ!`,
+          });
+        }
+      } else {
+        const safeRetail = computeSafeMinRetailPrice(activeCostForGuard, ctvRatePct);
+        if (safeRetail > targetRetailPrice) {
+          const prevRetail = targetRetailPrice;
+          targetRetailPrice = safeRetail;
+          if (mapping.markupType === MarkupType.FIXED_AMOUNT) {
+            nextMarkupValue = Math.max(0, safeRetail - activeCostForGuard);
+          }
+          nextCustomConfig.retailPrice = safeRetail;
+          nextCustomConfig.supplierCost = activeCostForGuard;
+          nextCustomConfig.lastAntiLossBumpAt = new Date().toISOString();
+          events.push({
+            type: "PRICE_SPIKE_BUMPED",
+            slug: mapping.product.slug,
+            title: mapping.product.title,
+            detail: `NCC tăng vốn ${mapping.supplierPrice.toLocaleString("vi-VN")}đ -> ${activeCostForGuard.toLocaleString("vi-VN")}đ | Giá bán tự nâng ${prevRetail.toLocaleString("vi-VN")}đ -> ${safeRetail.toLocaleString("vi-VN")}đ`,
+          });
+        }
+      }
+    }
+  }
+
+  // 3. SMART AUTO-HIDE / AUTO-RESTORE VISIBILITY (respects local stock, manual-allowed products, and manual admin hides)
+  const localAvailableCount = await prisma.productItem.count({
+    where: {
+      productId: mapping.productId,
+      status: ItemStatus.AVAILABLE,
+    },
+  });
+  const manualAllowed = isAllowManualFulfillmentProduct(mapping.product);
+  const effectiveAvailableTotal = localAvailableCount + totalStock;
+
+  let shouldBeActive = isDiscontinued ? false : mapping.product.isActive;
+
+  if (isDiscontinued) {
+    shouldBeActive = false;
+  } else if (pausedByPriceSpikeNow) {
+    shouldBeActive = false;
+  } else if (effectiveAvailableTotal > 0 || manualAllowed) {
+    nextCustomConfig.outOfStockStreak = 0;
+
+    // Auto-restore ONLY products that were previously auto-paused by Auto-Pilot (never override manual admin hides)
+    if (
+      !mapping.product.isActive &&
+      (parsedCustomConfig?.autoPausedByStock === true ||
+        parsedCustomConfig?.autoPausedByPriceSpike === true)
+    ) {
+      shouldBeActive = true;
+      nextCustomConfig.autoPausedByStock = false;
+      nextCustomConfig.autoPausedByPriceSpike = false;
+      nextCustomConfig.lastAutoRestoredAt = new Date().toISOString();
+      events.push({
+        type: "AUTO_RESTORED",
+        slug: mapping.product.slug,
+        title: mapping.product.title,
+        detail: `Kho đã có lại ${effectiveAvailableTotal} slot (${activeSupplierCode}) -> đã tự bật mở bán lại!`,
+      });
+    } else if (parsedCustomConfig?.autoPausedByStock === true) {
+      nextCustomConfig.autoPausedByStock = false;
+    }
+  } else {
+    // Out of stock everywhere (localAvailableCount === 0 && totalStock === 0 && !manualAllowed)
+    const nextStreak = (Number(parsedCustomConfig?.outOfStockStreak) || 0) + 1;
+    nextCustomConfig.outOfStockStreak = nextStreak;
+
+    if (mapping.product.isActive && (primaryNotFound || nextStreak >= AUTO_HIDE_OOS_THRESHOLD)) {
+      shouldBeActive = false;
+      nextCustomConfig.autoPausedByStock = true;
+      nextCustomConfig.autoPausedAt = new Date().toISOString();
+
+      if (primaryNotFound) {
+        const lastAlertMs = parsedCustomConfig?.lastDeadAlertAt
+          ? new Date(parsedCustomConfig.lastDeadAlertAt).getTime()
+          : 0;
+        if (!lastAlertMs || Date.now() - lastAlertMs >= DEAD_SKU_ALERT_COOLDOWN_MS) {
+          nextCustomConfig.lastDeadAlertAt = new Date().toISOString();
+          events.push({
+            type: "DEAD_SKU_HIDDEN",
+            slug: mapping.product.slug,
+            title: mapping.product.title,
+            detail: `Mã ${mapping.supplier.code}#${mapping.supplierProductCode} không còn trên API & không có nguồn dự phòng còn kho -> đã tự ẩn`,
+          });
+        }
+      } else {
+        events.push({
+          type: "AUTO_HIDDEN_OOS",
+          slug: mapping.product.slug,
+          title: mapping.product.title,
+          detail: `Hết kho ${nextStreak} chu kỳ liên tiếp (${mapping.supplier.code}#${mapping.supplierProductCode}) -> đã tạm ẩn, sẽ tự bật lại khi NCC có hàng`,
+        });
+      }
+    }
+  }
+
+  const nextCustomConfigStr =
+    Object.keys(nextCustomConfig).length > 0 ? JSON.stringify(nextCustomConfig) : mapping.customConfig;
 
   const [updatedMapping, updatedProduct] = await prisma.$transaction([
     prisma.supplierProductMapping.update({
       where: { id: mappingId },
       data: {
-        supplierProductCode: info.supplierProductCode || mapping.supplierProductCode,
+        supplierId: activeSupplierId,
+        supplierProductCode: activeProductCode,
         supplierPrice: effectiveSupplierPrice,
         supplierStock: totalStock,
+        markupValue: nextMarkupValue,
+        customConfig: nextCustomConfigStr,
         lastSyncAt: new Date(),
       },
     }),
@@ -194,7 +495,7 @@ export async function syncProductFromSupplier(
     success: true,
     mappingId: mapping.id,
     productId: mapping.productId,
-    supplierProductCode: mapping.supplierProductCode,
+    supplierProductCode: updatedMapping.supplierProductCode,
     oldSupplierPrice: mapping.supplierPrice,
     newSupplierPrice: updatedMapping.supplierPrice,
     supplierPrice: updatedMapping.supplierPrice,
@@ -204,6 +505,7 @@ export async function syncProductFromSupplier(
     inStock: totalStock,
     isActive: updatedProduct.isActive,
     isPaused: totalStock === 0,
+    autoPilotEvents: events,
   };
 }
 
@@ -227,8 +529,8 @@ function withSyncTimeout<T>(promise: Promise<T>, timeoutMs: number, label: strin
 
 /**
  * Iterates through all active mappings where auto-sync is enabled and synchronizes
- * pricing and inventory from suppliers. Runs distinct suppliers in parallel so 100+
- * mappings complete in seconds instead of timing out, while throttling per-supplier.
+ * pricing, inventory, failover promotion, anti-loss guards, and auto-hide/auto-restore
+ * across suppliers in parallel, emitting one batched Telegram report when transitions occur.
  */
 export async function syncAllActiveSuppliers(): Promise<BulkSyncResult> {
   const mappings = await prisma.supplierProductMapping.findMany({
@@ -317,6 +619,7 @@ export async function syncAllActiveSuppliers(): Promise<BulkSyncResult> {
   let syncedCount = 0;
   let pausedCount = 0;
   const errors: BulkSyncError[] = [];
+  const allEvents: AutoPilotSyncEvent[] = [];
 
   await Promise.allSettled(
     Array.from(mappingsBySupplier.values()).map(async (supplierMappings) => {
@@ -332,6 +635,9 @@ export async function syncAllActiveSuppliers(): Promise<BulkSyncResult> {
           if (result.isPaused) {
             pausedCount++;
           }
+          if (result.autoPilotEvents && result.autoPilotEvents.length > 0) {
+            allEvents.push(...result.autoPilotEvents);
+          }
         } catch (err: any) {
           errors.push({
             mappingId: mapping.id,
@@ -346,10 +652,18 @@ export async function syncAllActiveSuppliers(): Promise<BulkSyncResult> {
     })
   );
 
+  // 3. Emit one batched Telegram Auto-Pilot notification if any product state changed
+  if (allEvents.length > 0) {
+    await notifyAutoPilotSyncSummary(allEvents).catch((err) => {
+      console.warn("[AutoPilot] Failed to dispatch batched Telegram summary:", err?.message || err);
+    });
+  }
+
   return {
     totalMappings,
     syncedCount,
     pausedCount,
     errors,
+    events: allEvents,
   };
 }

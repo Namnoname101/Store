@@ -30,7 +30,7 @@ async function triggerSupplierSync() {
     const data = await res.json();
     if (data.ok) {
       console.log(
-        `[SupplierSyncDaemon ${new Date().toISOString()}] Synced ${data.syncedCount}/${data.totalMappings} supplier mappings (${data.pausedCount} out of stock) in ${data.durationMs}ms.`
+        `[SupplierSyncDaemon ${new Date().toISOString()}] Synced ${data.syncedCount}/${data.totalMappings} supplier mappings (${data.pausedCount} out of stock, ${data.autoPilotEventsCount || 0} autopilot events) in ${data.durationMs}ms.`
       );
       if (data.errors && data.errors.length > 0) {
         console.warn(`[SupplierSyncDaemon] Errors during sync:`, data.errors);
@@ -38,6 +38,28 @@ async function triggerSupplierSync() {
     }
   } catch (err) {
     console.warn(`[SupplierSyncDaemon] Warning: could not connect to sync endpoint (${err.message}). Will retry.`);
+  }
+}
+
+async function triggerDailyDigestIfDue() {
+  const url = `http://127.0.0.1:${APP_PORT}/api/cron/daily-digest`;
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "x-cron-secret": CRON_SECRET,
+        "Content-Type": "application/json",
+      },
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.ok && data.sent) {
+      console.log(
+        `[AutoPilotDigest ${new Date().toISOString()}] Sent daily digest (${data.dateKey}): ${data.shownCount}/${data.totalCandidates} candidates.`
+      );
+    }
+  } catch (err) {
+    console.warn(`[AutoPilotDigest] Warning: could not reach daily-digest endpoint (${err.message}).`);
   }
 }
 
@@ -137,6 +159,10 @@ async function main() {
 
   // Periodic supplier sync loop (every 15 mins by default)
   setInterval(triggerSupplierSync, SUPPLIER_SYNC_INTERVAL_SECONDS * 1000);
+
+  // Auto-Pilot daily new-product discovery digest (checks VN >= 08:00 & sends max 1/day)
+  setTimeout(triggerDailyDigestIfDue, 35000);
+  setInterval(triggerDailyDigestIfDue, SUPPLIER_SYNC_INTERVAL_SECONDS * 1000);
 
   // Graceful shutdown
   const shutdown = async () => {
