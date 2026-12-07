@@ -75,7 +75,7 @@ jobs:
 
       - name: Post-deploy HTTP smoke check
         run: |
-          for url in "https://daitruongstore.fly.dev/" "https://daitruongstore.fly.dev/products/capcut-pro-7-ngay"; do
+          for url in "https://daitruongstore.fly.dev/" "https://daitruongstore.fly.dev/huong-dan/codex"; do
             code=$(curl -sS -o /dev/null -w "%{http_code}" "$url")
             echo "$code $url"
             if [ "$code" != "200" ]; then
