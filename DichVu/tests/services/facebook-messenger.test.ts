@@ -3,6 +3,10 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { prisma, FulfillmentType, OrderStatus } from "@/lib/prisma";
 import { GET as fbWebhookGet, POST as fbWebhookPost } from "@/app/api/webhooks/facebook/route";
+import {
+  GET as fbBridgeGet,
+  POST as fbBridgePost,
+} from "@/app/api/webhooks/facebook/bridge/route";
 import { verifyMetaWebhookSignature } from "@/services/facebook-messenger/fb-messenger-client";
 import {
   appendConversationTurn,
@@ -360,5 +364,80 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     expect(prompt).toContain("miền Nam");
     expect(prompt).toContain("KHÔNG chào giới thiệu lại cả shop từ đầu");
     expect(prompt).toContain("189.000đ");
+  });
+
+  it("8. Universal Bridge API (Smax.ai / Botcake / ManyChat) authenticates, replies with live catalog + cards, and respects human pause", async () => {
+    // Missing/wrong key -> 401
+    const unauthReq = new NextRequest(
+      "https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=WRONG",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ user_id: "BRIDGE_U1", full_name: "Nam", text: "ChatGPT Plus giá sao" }),
+      }
+    );
+    const unauthRes = await fbBridgePost(unauthReq);
+    expect(unauthRes.status).toBe(401);
+
+    // Valid Smax.ai / Botcake POST request -> flat reply fields + dynamic messages array with generic product cards
+    const okReq = new NextRequest(
+      `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          user_id: "BRIDGE_U1",
+          full_name: "Nam",
+          last_input: "ChatGPT Plus giá bao nhiêu?",
+        }),
+      }
+    );
+    const okRes = await fbBridgePost(okReq);
+    expect(okRes.status).toBe(200);
+    const okJson = await okRes.json();
+    expect(okJson.ok).toBe(true);
+    expect(okJson.paused).toBe(false);
+    expect(okJson.reply).toContain("189.000đ");
+    expect(okJson.product_url).toContain(`/products/${PROD_SLUG}`);
+    expect(Array.isArray(okJson.messages)).toBe(true);
+    expect(okJson.messages.some((m: any) => m?.attachment?.payload?.template_type === "generic")).toBe(
+      true
+    );
+
+    // ManyChat format via GET query params
+    const mcReq = new NextRequest(
+      `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}&format=manychat&psid=BRIDGE_MC1&name=Lan&text=${encodeURIComponent("he lo")}`,
+      { method: "GET" }
+    );
+    const mcRes = await fbBridgeGet(mcReq);
+    expect(mcRes.status).toBe(200);
+    const mcJson = await mcRes.json();
+    expect(mcJson.version).toBe("v2");
+    expect(mcJson.content.messages[0].type).toBe("text");
+    expect(mcJson.content.messages[0].text).toContain("Kho DEE");
+
+    // Escalation pauses AI; subsequent bridge call returns paused: true & empty messages
+    const escReq = new NextRequest(
+      `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ user_id: "BRIDGE_U2", full_name: "Hải", text: "Cho mình gặp chủ shop" }),
+      }
+    );
+    const escJson = await (await fbBridgePost(escReq)).json();
+    expect(escJson.escalated).toBe(true);
+
+    const followReq = new NextRequest(
+      `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ user_id: "BRIDGE_U2", full_name: "Hải", text: "Alo shop ơi" }),
+      }
+    );
+    const followJson = await (await fbBridgePost(followReq)).json();
+    expect(followJson.paused).toBe(true);
+    expect(followJson.messages).toEqual([]);
   });
 });

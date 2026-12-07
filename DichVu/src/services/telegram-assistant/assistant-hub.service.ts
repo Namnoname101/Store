@@ -1196,6 +1196,7 @@ export async function executeAssistantHubAction(action: string, payload: Record<
       const cfg = getEffectiveFbConfig();
       const stats = getFbMessengerStats();
       const webhookUrl = `${STORE_BASE_URL}/api/webhooks/facebook`;
+      const bridgeUrl = `${STORE_BASE_URL}/api/webhooks/facebook/bridge?key=${encodeURIComponent(cfg.verifyToken)}`;
       let pageLine = "🔴 <b>Chưa gắn Page Access Token</b>";
       let isConnected = false;
 
@@ -1241,7 +1242,8 @@ export async function executeAssistantHubAction(action: string, payload: Record<
             : "") +
           `\n• Page Token: <code>${escapeHtml(maskedToken)}</code>\n` +
           `• App Secret (HMAC): <b>${cfg.appSecret ? "🟢 Đã bật xác thực chữ ký" : "🟡 Chưa gắn (tùy chọn)"}</b>\n` +
-          `• Webhook URL: <code>${escapeHtml(webhookUrl)}</code>\n` +
+          `• Webhook URL (Meta App): <code>${escapeHtml(webhookUrl)}</code>\n` +
+          `• Bridge URL (Smax.ai / Botcake không cần GPKD): <code>${escapeHtml(bridgeUrl)}</code>\n` +
           `• Verify Token: <code>${escapeHtml(cfg.verifyToken)}</code>\n` +
           `• Khách đã nhắn: <b>${stats.totalSessions}</b> (đang chờ chủ shop: <b>${stats.activeHandoverCount}</b>)\n\n` +
           `<b>🔧 Cài đặt nhanh ngay từ Telegram:</b>\n` +
