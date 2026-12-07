@@ -25,7 +25,9 @@ export function isSlotEmailInviteProduct(params: {
       (slugLower.includes("canva") || titleLower.includes("canva")) &&
       !slugLower.includes("100-slots")) ||
     (slugLower.includes("slot") &&
-      (slugLower.includes("adobe") || titleLower.includes("adobe")))
+      (slugLower.includes("adobe") || titleLower.includes("adobe"))) ||
+    slugLower.includes("autodesk") ||
+    titleLower.includes("autodesk")
   );
 }
 

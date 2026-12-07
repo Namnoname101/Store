@@ -1,9 +1,10 @@
 /**
  * add-logical-curated-products.js
- * Adds 9 high-demand, logically-tiered digital products (Spotify 1M/3M, Grok Plus 1M,
- * Gemini Pro 3M CDK, Canva Pro Edu 1Y, LinkedIn Career 3M, Autodesk 1 App 3Y,
- * Coursera Premium 12M, Zoom Pro 14D BHF) and heals out-of-stock mappings for
- * ChatGPT Plus 1M and Meitu VIP 7D with CTV-safe Charm Pricing and priceLock=true.
+ * Adds/updates 9 high-demand, logically-tiered digital products with 100% accurate
+ * upstream delivery/checkout metadata (`maxQuantity: 1` for slot/upgrade products,
+ * instant auto-delivery Spotify 3M BHF instead of manual DNS hack, accurate activation
+ * rules for CDK Gemini / VPN Mexico / Coursera 2FA / Autodesk email upgrade),
+ * and heals out-of-stock mappings for ChatGPT Plus 1M and Meitu VIP 7D.
  */
 
 const { PrismaClient } = require("@prisma/client");
@@ -12,48 +13,48 @@ const prisma = new PrismaClient();
 
 const NEW_CURATED_PRODUCTS = [
   {
-    slug: "spotify-premium-1-thang-bhf",
-    title: "Tài Khoản Spotify Premium 1 Tháng (Bảo Hành Full)",
+    slug: "spotify-premium-3-thang-bhf",
+    title: "Tài Khoản Spotify Premium 3 Tháng Cấp Sẵn (Bảo Hành Full)",
     categorySlug: "giai-tri",
     categoryName: "Giải Trí & Phim Ảnh",
-    price: 79000,
-    originalPrice: 129000,
+    price: 219000,
+    originalPrice: 359000,
     type: "ACCOUNT",
+    maxQuantity: 5,
     thumbnailUrl: "/images/brands/spotify.svg",
     supplierCode: "DKEY_API",
-    supplierProductCode: "6b0fcb30035522f04bca2236",
-    supplierPrice: 40000,
-    initialStock: 60,
+    supplierProductCode: "6b0fcb60035522f04bca3207",
+    supplierPrice: 110000,
+    initialStock: 13,
     description: [
-      "• Hình thức nhận: Cấp sẵn tài khoản Spotify Premium riêng tư (Email | Mật khẩu) tự động ngay trên màn hình sau khi thanh toán.",
-      "• Quyền lợi gói VIP: Nghe nhạc chất lượng cao Lossless / 320kbps 100% không quảng cáo, chuyển bài không giới hạn và tải nhạc nghe Offline trên điện thoại, máy tính, ô tô.",
-      "• Quy định sử dụng: Không tự ý đổi email gốc hoặc thay đổi khu vực thanh toán của tài khoản.",
-      "• Bảo hành (BHF): Cam kết bảo hành 1 đổi 1 trọn vẹn suốt 30 ngày sử dụng.",
+      "• Hình thức nhận: Cấp sẵn tài khoản Spotify Premium riêng tư (Email | Mật khẩu Spotify | Mật khẩu Hotmail) tự động ngay sau thanh toán — đăng nhập nghe nhạc ngay, KHÔNG cần VPN và KHÔNG cần thêm thẻ thanh toán.",
+      "• Quyền lợi 3 tháng: Nghe nhạc chất lượng cao 320kbps 100% không quảng cáo, chuyển bài không giới hạn và tải playlist nghe Offline trên điện thoại, máy tính, ô tô.",
+      "• Bảo mật riêng tư: Có sẵn hộp thư Hotmail đi kèm giúp bạn chủ động đổi sang email/mật khẩu cá nhân để bảo quản tài khoản suốt thời gian sử dụng.",
+      "• Bảo hành (BHF): Cam kết bảo hành 1 đổi 1 trọn vẹn suốt 3 tháng sử dụng.",
     ].join("\n"),
     alternativeSuppliers: [],
   },
   {
     slug: "spotify-premium-3-thang-link",
-    title: "Link Kích Hoạt Spotify Premium 3 Tháng Chính Chủ (Gói Tiết Kiệm)",
+    title: "Link Kích Hoạt Spotify Premium 3 Tháng Chính Chủ (Tự Kích Hoạt - Tiết Kiệm)",
     categorySlug: "giai-tri",
     categoryName: "Giải Trí & Phim Ảnh",
-    price: 99000,
+    price: 69000,
     originalPrice: 179000,
     type: "COURSE_LINK",
+    maxQuantity: 5,
     thumbnailUrl: "/images/brands/spotify.svg",
     supplierCode: "DKEY_API",
     supplierProductCode: "6b098e60b641a6502f0844d8",
     supplierPrice: 19000,
-    initialStock: 186,
+    initialStock: 195,
     description: [
-      "• Hình thức nâng cấp: Không cần mật khẩu. Hệ thống giao tự động Link kích hoạt ưu đãi Spotify Premium 3 tháng để bạn bấm nâng trực tiếp trên tài khoản Spotify cá nhân.",
-      "• Quyền lợi 3 tháng: Nghe nhạc không quảng cáo, tải playlist nghe Offline, giữ nguyên toàn bộ danh sách bài hát yêu thích của bạn với chi phí siêu tiết kiệm (~33.000đ/tháng).",
-      "• Điều kiện kích hoạt: Áp dụng cho tài khoản Spotify chưa từng kích hoạt ưu đãi dùng thử Premium trước đó (có thể dùng tài khoản mới tạo).",
-      "• Chính sách bảo hành: Bảo hành link kích hoạt sống 100% trong 24 giờ kể từ khi nhận đơn (kích hoạt lên gói thành công là hoàn tất đơn).",
+      "• Hình thức nhận: Giao tự động Link kích hoạt ưu đãi Spotify Premium 3 tháng ngay trên màn hình sau khi thanh toán (không cần cung cấp mật khẩu).",
+      "• Điều kiện kích hoạt bắt buộc: Áp dụng cho tài khoản Spotify mới / chưa từng dùng Premium; cần bật VPN sang Mexico (NordVPN / Surfshark...) trước khi bấm link và thêm thẻ Visa/MasterCard quốc tế xác minh (0đ).",
+      "• Gợi ý nhanh: Nếu bạn không có thẻ quốc tế hoặc muốn đăng nhập nghe ngay không cần VPN, hãy chọn gói Tài Khoản Spotify Premium 3 Tháng Cấp Sẵn (Bảo Hành Full).",
+      "• Chính sách bảo hành: Link đã kiểm tra hoạt động 100% khi bật VPN Mexico; bảo hành link kích hoạt trong 24 giờ kể từ lúc nhận (không hoàn tiền nếu thẻ của khách không thanh toán được).",
     ].join("\n"),
-    alternativeSuppliers: [
-      { supplierCode: "SHOPHXN_API", supplierProductCode: "6ab46c5a0944def028cc1a31", supplierPrice: 69000 },
-    ],
+    alternativeSuppliers: [],
   },
   {
     slug: "grok-plus-1-thang",
@@ -63,15 +64,16 @@ const NEW_CURATED_PRODUCTS = [
     price: 149000,
     originalPrice: 249000,
     type: "ACCOUNT",
+    maxQuantity: 5,
     thumbnailUrl: "/images/brands/grok.svg",
     supplierCode: "XOAINON_API",
     supplierProductCode: "local_24",
     supplierPrice: 69000,
-    initialStock: 117,
+    initialStock: 142,
     description: [
       "• Hình thức nhận: Cấp sẵn tài khoản Grok Plus riêng tư 100% (Email | Mật khẩu) tự động ngay sau khi thanh toán.",
-      "• Quyền lợi xAI: Mở khóa truy cập Grok thế hệ mới nhất, tra cứu dữ liệu thời gian thực (DeepSearch), suy luận chuyên sâu (Think) và tạo ảnh/video AI tốc độ cao không giới hạn chặt như bản Free.",
-      "• Quyền riêng tư: Sử dụng độc lập 1 người 1 tài khoản, toàn bộ lịch sử trò chuyện là riêng tư tuyệt đối.",
+      "• Quyền lợi xAI: Mở khóa truy cập Grok thế hệ mới nhất, tra cứu DeepSearch, Voice và tạo ảnh Imagine tốc độ cao trên web/app Grok.",
+      "• Quy định sử dụng: Bạn chỉ được phép đổi mật khẩu để bảo mật; giữ nguyên email gốc, username và không liên kết/gỡ tài khoản X (dùng trực tiếp trên Grok, không bảo hành login Cursor/bot ngoài).",
       "• Bảo hành: Bảo hành đăng nhập và quyền lợi gói Grok Plus 1 đổi 1 trong 7 ngày đầu kể từ khi nhận đơn.",
     ].join("\n"),
     alternativeSuppliers: [
@@ -86,16 +88,17 @@ const NEW_CURATED_PRODUCTS = [
     price: 99000,
     originalPrice: 189000,
     type: "COURSE_LINK",
+    maxQuantity: 5,
     thumbnailUrl: "/images/products/gemini-pro.svg",
     supplierCode: "KHOMMO_API",
     supplierProductCode: "3959",
     supplierPrice: 42750,
-    initialStock: 145,
+    initialStock: 151,
     description: [
-      "• Hình thức nâng cấp: Không cần mật khẩu, không cần thêm thẻ thanh toán quốc tế. Thanh toán xong hệ thống cấp ngay Mã/Link Redeem kích hoạt trực tiếp vào Gmail cá nhân của bạn.",
-      "• Quyền lợi 3 tháng: Mở khóa mô hình Gemini 4 Argon & Gemini 3.8 Flash trên Gemini Web, Google Antigravity, NotebookLM Plus kèm 2TB dung lượng lưu trữ Google One (Drive, Photos, Gmail).",
-      "• Chia sẻ gia đình: Chủ động tạo nhóm Google Family và chia sẻ 2TB lưu trữ cho tối đa 5 Gmail người thân cùng sử dụng.",
-      "• Bảo hành: Bảo hành mã kích hoạt sống 100% và lên gói thành công trong 24 giờ kể từ khi nhận đơn.",
+      "• Hình thức nhận: Thanh toán xong hệ thống cấp tự động mã CDK Key ngay trên màn hình. Bạn nhập mã kèm tài khoản Gmail (định dạng Gmail | Mật khẩu | 2FA) tại cổng kích hoạt https://redeem.serviceactivation.in/ để nâng cấp chính chủ.",
+      "• Quyền lợi 3 tháng: Lên thẳng Chủ nhóm Google Family 2TB Google One (Drive, Photos, Gmail), mở khóa Gemini 4 Argon & Gemini 3.8 Flash trên Gemini Web, NotebookLM Plus và Google Antigravity.",
+      "• Lưu ý giữ gói: Kích hoạt ngay trong 24 giờ sau khi mua; không tự ý đóng hồ sơ thanh toán Google sau khi lên gói và không mời thành viên Family ngay lập tức để tránh Google quét.",
+      "• Bảo hành: Bảo hành mã kích hoạt sống 100% trong 24 giờ kể từ khi nhận đơn (chỉ hỗ trợ kiểm tra/đổi mã với key chưa kích hoạt).",
     ].join("\n"),
     alternativeSuppliers: [
       { supplierCode: "CHODAUMOI_API", supplierProductCode: "ds_v032r1", supplierPrice: 60000 },
@@ -109,57 +112,60 @@ const NEW_CURATED_PRODUCTS = [
     price: 99000,
     originalPrice: 189000,
     type: "COURSE_LINK",
+    maxQuantity: 1,
     thumbnailUrl: "/images/products/canva-pro.svg",
     supplierCode: "DKEY_API",
     supplierProductCode: "6b094d3a6cfddfc09bdc4153",
     supplierPrice: 25000,
     initialStock: 34,
     description: [
-      "• Hình thức nâng cấp: Không cần mật khẩu. Hệ thống cấp link tham gia đội nhóm Canva Pro Education kích hoạt trực tiếp trên tài khoản Canva chính chủ của bạn.",
+      "• Hình thức nâng cấp: Không cần mật khẩu. Bạn chỉ cần nhập chính xác Email tài khoản Canva của mình ngay ở ô đặt hàng — sau khi thanh toán, hệ thống tự động đẩy lệnh mời tham gia đội nhóm Canva Pro Education về hộp thư của bạn (thường hoàn tất sau 5 – 30 phút).",
       "• Quyền lợi 12 tháng: Mở khóa kho 100+ triệu mẫu thuyết trình, poster, hình ảnh Premium, trọn bộ AI Magic Studio (tách nền 1 chạm, xóa vật thể) và xuất file PNG trong suốt / PDF chất lượng cao.",
-      "• Phù hợp sinh viên & học tập: Gói Edu tối ưu chi phí cho nhu cầu làm slide thuyết trình, thiết kế bài tập, báo cáo và ấn phẩm truyền thông suốt 1 năm.",
-      "• Bảo hành (BHF): Bảo hành 1 đổi 1 trọn vẹn suốt 12 tháng sử dụng (hỗ trợ cấp lại link tham gia mới nhanh chóng nếu lớp gặp sự cố).",
+      "• Lưu ý gói Edu: Đây là gói Slot Canva Giáo dục (Education) tối ưu chi phí cho học sinh, sinh viên thiết kế slide, báo cáo và bài tập suốt 1 năm.",
+      "• Bảo hành (BHF): Bảo hành 1 đổi 1 trọn vẹn suốt 12 tháng sử dụng.",
     ].join("\n"),
     alternativeSuppliers: [],
   },
   {
     slug: "linkedin-premium-career-3-thang",
-    title: "Code Kích Hoạt LinkedIn Premium Career 3 Tháng (Chính Chủ)",
+    title: "Link Kích Hoạt LinkedIn Premium Career 3 Tháng (Chính Chủ)",
     categorySlug: "hoc-tap-phan-mem",
     categoryName: "Học tập & Thiết kế",
     price: 119000,
     originalPrice: 229000,
     type: "COURSE_LINK",
+    maxQuantity: 5,
     thumbnailUrl: "/images/brands/linkedin.svg",
     supplierCode: "DKEY_API",
     supplierProductCode: "6b098fcbb641a6502f08d49d",
     supplierPrice: 45000,
     initialStock: 30,
     description: [
-      "• Hình thức kích hoạt: Không cần cung cấp mật khẩu. Hệ thống giao tự động mã/link voucher kích hoạt gói LinkedIn Premium Career 3 tháng trực tiếp trên hồ sơ LinkedIn cá nhân của bạn.",
-      "• Quyền lợi tìm việc & sự nghiệp: Xem trọn vẹn danh sách ai đã xem hồ sơ của bạn trong 90 ngày, gửi tin nhắn InMail trực tiếp tới nhà tuyển dụng, gắn huy hiệu Premium và so sánh hồ sơ với các ứng viên khác.",
-      "• Tặng kèm LinkedIn Learning: Truy cập không giới hạn hơn 21.000+ khóa học kỹ năng chuyên môn (IT, Marketing, Data, Quản trị) và nhận chứng chỉ gắn trực tiếp lên CV LinkedIn.",
-      "• Điều kiện & Bảo hành: Áp dụng cho tài khoản hiện không có gói Premium đang chạy. Bảo hành kích hoạt thành công trong 24 giờ kể từ khi nhận mã.",
+      "• Hình thức kích hoạt: Không cần mật khẩu. Hệ thống giao tự động Link khuyến mãi LinkedIn Career 3 tháng; bạn chỉ cần đăng nhập LinkedIn, bấm vào link và thêm thẻ thanh toán xác minh (0đ) để kích hoạt.",
+      "• Điều kiện bắt buộc: Áp dụng cho tài khoản LinkedIn đã tạo từ 1 tháng trở lên và chưa từng nâng cấp gói Premium trước đó.",
+      "• Quyền lợi tìm việc & học tập: Xem ai đã xem hồ sơ trong 90 ngày, gửi tin nhắn InMail tới nhà tuyển dụng, so sánh hồ sơ ứng viên và học không giới hạn 21.000+ khóa học có chứng chỉ trên LinkedIn Learning.",
+      "• Bảo hành: Bảo hành link kích hoạt sống 100% trong 24 giờ kể từ khi nhận đơn.",
     ].join("\n"),
     alternativeSuppliers: [],
   },
   {
     slug: "autodesk-1-app-3-nam",
-    title: "Bản Quyền Autodesk 1 App 3 Năm (AutoCAD / Revit / Maya - BH 1 Năm)",
+    title: "Bản Quyền Autodesk 3 Năm Chính Chủ (AutoCAD / Revit / Maya - BH 1 Năm)",
     categorySlug: "software",
     categoryName: "Phần mềm & Bản quyền",
     price: 269000,
     originalPrice: 490000,
-    type: "ACCOUNT",
+    type: "COURSE_LINK",
+    maxQuantity: 1,
     thumbnailUrl: "/images/brands/autodesk.svg",
     supplierCode: "DKEY_API",
     supplierProductCode: "6a7e62eafc53808c464823c3",
     supplierPrice: 125000,
     initialStock: 278,
     description: [
-      "• Hình thức nhận: Cấp bản quyền Autodesk chính hãng thời hạn 3 năm cho 1 phần mềm tự chọn trong hệ sinh thái Autodesk, cài đặt và cập nhật trực tiếp từ trang chủ Autodesk.",
-      "• Phần mềm hỗ trợ: Tùy chọn kích hoạt AutoCAD, Revit, 3ds Max, Maya, Civil 3D, Fusion 360 hoặc Inventor phục vụ sinh viên Kỹ thuật, Kiến trúc, Xây dựng và Cơ khí.",
-      "• An toàn 100%: Dùng phần mềm gốc sạch không crack, không lỗi mất bản quyền giữa chừng khi đang làm đồ án, tương thích cả Windows và macOS.",
+      "• Hình thức nâng cấp: Không cần mật khẩu. Bạn nhập chính xác Email tài khoản Autodesk cần nâng cấp ngay khi đặt hàng — hệ thống tự động kích hoạt bản quyền 3 năm chính chủ trong khoảng 10 – 30 phút.",
+      "• Cài đặt chính hãng: Sau khi nâng cấp, đăng nhập https://manage.autodesk.com/products/all (hoặc bấm 'Get Software' trong email) để tải trực tiếp AutoCAD, Revit, 3ds Max, Maya, Civil 3D, Fusion 360, Inventor... sạch 100% không crack.",
+      "• Tương thích: Hoạt động ổn định trên cả Windows và macOS, phục vụ sinh viên Kỹ thuật, Kiến trúc, Xây dựng và Cơ khí.",
       "• Bảo hành: Bảo hành bản quyền 1 đổi 1 trong suốt 12 tháng (1 năm) đầu sử dụng.",
     ].join("\n"),
     alternativeSuppliers: [],
@@ -172,16 +178,17 @@ const NEW_CURATED_PRODUCTS = [
     price: 299000,
     originalPrice: 590000,
     type: "ACCOUNT",
+    maxQuantity: 5,
     thumbnailUrl: "/images/brands/coursera.svg",
     supplierCode: "DKEY_API",
     supplierProductCode: "6af69a5c97bebbcda88cc435",
     supplierPrice: 150000,
     initialStock: 11,
     description: [
-      "• Hình thức nhận: Cấp sẵn tài khoản Coursera Premium thời hạn 12 tháng (Email | Mật khẩu) tự động ngay trên màn hình sau khi thanh toán.",
-      "• Kho học liệu chuẩn quốc tế: Học không giới hạn hơn 7.000+ khóa học, Chuyên ngành (Specializations) và Chứng chỉ Nghề nghiệp từ Google, IBM, Meta, Stanford, Yale, Duke...",
-      "• Chứng chỉ xác thực: Nhận chứng chỉ điện tử có mã xác minh chính thức để đính kèm trực tiếp vào CV xin việc và hồ sơ LinkedIn (hỗ trợ hoàn tất môn học đại học).",
-      "• Bảo hành: Bảo hành đăng nhập và đầy đủ quyền lợi Coursera Premium 1 đổi 1 trong 7 ngày đầu kể từ khi nhận đơn.",
+      "• Hình thức nhận: Cấp sẵn tài khoản Coursera Org+ Premium 12 tháng (Email | Mật khẩu | Mã 2FA) tự động ngay sau thanh toán (lấy mã 6 số 2FA tại https://2fa.live/).",
+      "• Kho học liệu chuẩn quốc tế: Học không giới hạn 7.000+ khóa học và Chứng chỉ Nghề nghiệp xác thực từ Google, IBM, Meta, Stanford, Yale, Duke... để gắn thẳng lên CV & LinkedIn.",
+      "• Lưu ý bảo mật: Hộp thư gốc không nhận được mail; sau khi đăng nhập hãy đổi mật khẩu riêng, liên kết thêm Gmail cá nhân và lưu kỹ thông tin (tuyệt đối không đổi email chính).",
+      "• Bảo hành: Bảo hành đăng nhập và đầy đủ quyền lợi gói Premium trong 7 ngày đầu kể từ khi nhận đơn.",
     ].join("\n"),
     alternativeSuppliers: [],
   },
@@ -193,28 +200,48 @@ const NEW_CURATED_PRODUCTS = [
     price: 59000,
     originalPrice: 99000,
     type: "ACCOUNT",
+    maxQuantity: 5,
     thumbnailUrl: "/images/products/zoom-pro.svg",
     supplierCode: "DKEY_API",
     supplierProductCode: "6afae93fcf8ca0be16c2ec22",
     supplierPrice: 25000,
     initialStock: 7,
     description: [
-      "• Hình thức nhận: Cấp sẵn tài khoản Zoom Pro bản quyền 14 ngày (Email | Mật khẩu) ngay sau khi thanh toán, tối ưu cho nhu cầu họp nhóm, thuyết trình đồ án hoặc dạy học ngắn ngày.",
-      "• Tính năng mở khóa: Tạo phòng họp lên đến 100 người tham gia, thời lượng họp liên tục tới 30 giờ (không bị ngắt sau 40 phút như bản miễn phí), ghi hình Cloud & chia sẻ màn hình sắc nét.",
-      "• Quy định sử dụng: Dùng ổn định trên máy tính & điện thoại, không thay đổi email gốc của tài khoản.",
-      "• Bảo hành (BHF): Bảo hành 1 đổi 1 trọn vẹn suốt 14 ngày sử dụng.",
+      "• Hình thức nhận: Cấp sẵn tài khoản Zoom Pro bản quyền 14 ngày (Email | Mật khẩu) tự động ngay sau thanh toán — tối ưu cho họp nhóm, thuyết trình đồ án hoặc dạy học ngắn ngày.",
+      "• Tính năng mở khóa: Tạo phòng họp 100 thành viên, thời lượng liên tục tới 30 giờ (không bị ngắt sau 40 phút), ghi hình Cloud & chia sẻ màn hình sắc nét.",
+      "• Quy định bắt buộc: Tuyệt đối KHÔNG đổi mật khẩu và TẮT xác minh 2 bước / mã OTP dùng một lần để hệ thống giữ bản quyền ổn định trọn gói.",
+      "• Bảo hành (BHF): Bảo hành 1 đổi 1 trọn vẹn suốt 14 ngày sử dụng (miễn trừ bảo hành nếu khách tự ý đổi pass hoặc bật 2FA).",
     ].join("\n"),
     alternativeSuppliers: [],
   },
 ];
 
 async function main() {
-  console.log("=== ADD 9 LOGICAL CURATED PRODUCTS & HEAL OUT-OF-STOCK MAPPINGS ===");
+  console.log("=== SYNC 9 CURATED PRODUCTS (ACCURATE FULFILLMENT) & HEAL OOS MAPPINGS ===");
 
   const suppliers = await prisma.supplier.findMany({ where: { isActive: true } });
   const supByCode = new Map(suppliers.map((s) => [s.code, s]));
 
-  // 1. Upsert 9 curated products with logical Charm Pricing & priceLock=true
+  // 0. Deactivate manual-DNS Spotify 1M hack if previously created (replaced by 100% auto-delivery Spotify 3M BHF)
+  const oldDnsSpotify = await prisma.product.findUnique({
+    where: { slug: "spotify-premium-1-thang-bhf" },
+    include: { orderItems: { take: 1 } },
+  });
+  if (oldDnsSpotify) {
+    if (oldDnsSpotify.orderItems.length > 0) {
+      await prisma.product.update({
+        where: { id: oldDnsSpotify.id },
+        data: { isActive: false },
+      });
+      console.log("✓ Deactivated old manual-DNS spotify-premium-1-thang-bhf (preserved order history)");
+    } else {
+      await prisma.supplierProductMapping.deleteMany({ where: { productId: oldDnsSpotify.id } });
+      await prisma.product.delete({ where: { id: oldDnsSpotify.id } });
+      console.log("✓ Removed unused manual-DNS spotify-premium-1-thang-bhf (replaced by instant auto Spotify 3M BHF)");
+    }
+  }
+
+  // 1. Upsert 9 curated products with exact maxQuantity, logical Charm Pricing & priceLock=true
   for (const item of NEW_CURATED_PRODUCTS) {
     const sup = supByCode.get(item.supplierCode);
     if (!sup) {
@@ -245,6 +272,7 @@ async function main() {
         fulfillmentType: "API_DROPSHIP",
         isActive: true,
         minQuantity: 1,
+        maxQuantity: item.maxQuantity ?? null,
       },
       create: {
         slug: item.slug,
@@ -258,6 +286,7 @@ async function main() {
         fulfillmentType: "API_DROPSHIP",
         isActive: true,
         minQuantity: 1,
+        maxQuantity: item.maxQuantity ?? null,
       },
     });
 
@@ -298,7 +327,7 @@ async function main() {
 
     const marginPct = Math.round(((item.price - item.supplierPrice) / item.supplierPrice) * 100);
     console.log(
-      `✓ UPSERTED ${item.slug}: cost=${item.supplierPrice.toLocaleString("vi-VN")}đ -> retail=${item.price.toLocaleString("vi-VN")}đ (+${marginPct}% on cost, ${item.supplierCode}#${item.supplierProductCode})`
+      `✓ UPSERTED ${item.slug}: cost=${item.supplierPrice.toLocaleString("vi-VN")}đ -> retail=${item.price.toLocaleString("vi-VN")}đ (+${marginPct}% on cost, maxQty=${item.maxQuantity}, ${item.supplierCode}#${item.supplierProductCode})`
     );
   }
 
@@ -345,7 +374,7 @@ async function main() {
     }
   }
 
-  // 3. Heal Meitu VIP 7 Ngày from OOS XoaiNon -> DKEY_API#6ad7fd01cf74fcbdf58a4f89 (cost 29k -> retail 49k, matches Photoroom 7D 49k & Meitu 1M 119k)
+  // 3. Heal Meitu VIP 7 Ngày from OOS XoaiNon -> DKEY_API#6ad7fd01cf74fcbdf58a4f89 (cost 29k -> retail 49k)
   if (dkeyApi) {
     const meituProd = await prisma.product.findUnique({
       where: { slug: "meitu-vip-7-ngay" },
@@ -358,6 +387,12 @@ async function main() {
           price: 49000,
           originalPrice: 89000,
           isActive: true,
+          description: [
+            "• Hình thức nhận: Cấp sẵn tài khoản Meitu VIP+ (SĐT kèm mã vùng +86/+852 | Mật khẩu) tự động ngay sau khi thanh toán.",
+            "• Tính năng mở khóa: Toàn bộ bộ lọc VIP, công cụ chỉnh ảnh/video AI, làm nét, xóa vật thể và xuất file HD/4K không logo.",
+            "• Quy định bắt buộc: Đăng nhập ngay sau khi nhận bằng SĐT (nhớ đổi mã vùng sang đúng mã vùng hệ thống gửi); chỉ đăng nhập 01 lần trên 01 thiết bị cố định, không đăng xuất và không đổi máy.",
+            "• Bảo hành: Bảo hành đăng nhập và quyền lợi VIP 1 đổi 1 (miễn trừ bảo hành nếu đăng xuất hoặc đăng nhập trên thiết bị thứ 2).",
+          ].join("\n"),
         },
       });
       const meituCfg = JSON.stringify({

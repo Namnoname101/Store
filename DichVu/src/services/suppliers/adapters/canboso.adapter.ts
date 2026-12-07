@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import {
   ISupplierAdapter,
   SupplierCredentials,
@@ -9,6 +10,12 @@ import { extractDeliveredSecret } from "../secret-parser";
 interface CanbosoProduct {
   productId: string;
   name: string;
+  productType?: string;
+  purchaseRequirements?: {
+    customerEmail?: boolean;
+    customerAccounts?: boolean;
+    quantityFixed?: number;
+  };
   price?: {
     amount: number;
     currency: string;
@@ -28,6 +35,17 @@ export class CanbosoAdapter implements ISupplierAdapter {
   public clearCache(): void {
     this.cache.clear();
     this.inFlightFetches.clear();
+  }
+
+  /**
+   * Generates a deterministic 36-char UUID Idempotency-Key (required 8-128 chars by Canboso v2 purchase API).
+   */
+  public generateIdempotencyKey(orderCode?: string): string {
+    if (orderCode && orderCode.trim()) {
+      const hash = crypto.createHash("sha256").update(orderCode.trim()).digest("hex");
+      return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+    }
+    return crypto.randomUUID();
   }
 
   private getRetryDelayMs(attempt: number): number {
@@ -224,11 +242,23 @@ export class CanbosoAdapter implements ISupplierAdapter {
 
     const baseUrl = (creds.baseUrl || "https://canboso.com").replace(/\/+$/, "");
     const url = `${baseUrl}/api/v2/telegram-buyer/purchase`;
+    const qty = quantity > 0 ? quantity : 1;
+
+    // Inspect cached product metadata to honor Canboso purchaseRequirements (slot vs upgrade_account)
+    let matchedProd: CanbosoProduct | undefined;
+    try {
+      const catalog = await this.fetchProducts(creds);
+      matchedProd = catalog.find(
+        (p) => p.productId === supplierProductCode || (p as any).id === supplierProductCode
+      );
+    } catch {
+      // Proceed even if catalog cache refresh fails transiently
+    }
 
     const body: Record<string, any> = {
       key: creds.apiKey,
       productId: supplierProductCode,
-      quantity: quantity > 0 ? quantity : 1,
+      quantity: qty,
     };
 
     if (extra?.customerEmail) {
@@ -238,11 +268,29 @@ export class CanbosoAdapter implements ISupplierAdapter {
       body.slotMonths = extra.slotMonths;
     }
 
+    const needsCustomerAccounts = Boolean(matchedProd?.purchaseRequirements?.customerAccounts);
+    if (Array.isArray(extra?.customerAccounts) && extra.customerAccounts.length > 0) {
+      body.customerAccounts = extra.customerAccounts;
+    } else if (needsCustomerAccounts) {
+      const fallbackAccount = String(extra?.customerEmail || "").trim();
+      if (!fallbackAccount) {
+        return {
+          success: false,
+          deliveredKeys: [],
+          error: "Thiếu thông tin email/tài khoản khách hàng cần nâng cấp (customerAccounts).",
+        };
+      }
+      body.customerAccounts = Array.from({ length: qty }, () => fallbackAccount);
+    }
+
+    const idempotencyKey = this.generateIdempotencyKey(orderCode);
+
     try {
       const res = await fetch(url, {
         method: "POST",
         headers: {
           "x-buyer-key": creds.apiKey,
+          "Idempotency-Key": idempotencyKey,
           "Content-Type": "application/json",
           Accept: "application/json",
         },
@@ -280,7 +328,25 @@ export class CanbosoAdapter implements ISupplierAdapter {
         }
       }
 
-      // 2. Fallback to generic secret parser
+      // 2. For slot / upgrade_account orders where delivery happens directly on the customer's email/account
+      const isEmailUpgradeFlow =
+        matchedProd?.productType === "slot" ||
+        matchedProd?.productType === "upgrade_account" ||
+        Boolean(matchedProd?.purchaseRequirements?.customerEmail) ||
+        needsCustomerAccounts;
+
+      if (deliveredKeys.length === 0 && isEmailUpgradeFlow) {
+        const targetLabel =
+          extra?.customerEmail ||
+          (Array.isArray(body.customerAccounts) ? body.customerAccounts.join(", ") : "");
+        deliveredKeys.push(
+          targetLabel
+            ? `Đã gửi yêu cầu nâng cấp bản quyền chính chủ cho ${targetLabel}. Vui lòng kiểm tra hộp thư email hoặc đăng nhập lại sau 10 – 30 phút.`
+            : "Đã tiếp nhận nâng cấp bản quyền chính chủ thành công. Vui lòng kiểm tra hộp thư email sau 10 – 30 phút."
+        );
+      }
+
+      // 3. Fallback to generic secret parser for account/key items
       if (deliveredKeys.length === 0) {
         const parsed = extractDeliveredSecret(JSON.stringify(data));
         if (parsed) {
@@ -294,7 +360,7 @@ export class CanbosoAdapter implements ISupplierAdapter {
         deliveredKeys:
           deliveredKeys.length > 0
             ? deliveredKeys
-            : [`Đã giao hàng thành công (Mã đơn đối tác: ${data.order?.orderCode})`],
+            : ["Đã bàn giao đơn hàng thành công. Vui lòng kiểm tra thông tin hướng dẫn bên dưới."],
         rawResponse: data,
       };
     } catch (err: any) {

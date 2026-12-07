@@ -13,6 +13,8 @@ import {
   extractVariantLabel,
 } from "@/lib/catalog-grouping";
 import { matchProductBrand } from "@/lib/brand-matching";
+import { CanbosoAdapter } from "@/services/suppliers/adapters/canboso.adapter";
+import { DbotAdapter } from "@/services/suppliers/adapters/dbot.adapter";
 
 describe("Slot Email Invite & Batch 1 Guide Regression Tests", () => {
   it("correctly identifies Canboso & Gemini email-invite slot products without matching multi-slot admin or password-upgrade products", () => {
@@ -217,5 +219,57 @@ describe("Slot Email Invite & Batch 1 Guide Regression Tests", () => {
     expect(resolveProductInstruction({ slug: "minimax-redeem-custom", title: "MiniMax 100K Credit" }).title).toContain("MiniMax");
     expect(resolveProductInstruction({ slug: "higgsfield-genjutsu-1-thang", title: "Higgsfield Genjutsu" }).title).toContain("Higgsfield");
     expect(resolveProductInstruction({ slug: "ilovepdf-premium-1-nam", title: "iLovePDF Premium" }).title).toContain("iLovePDF");
+  });
+
+  it("validates Batch 3 curated delivery flows, Autodesk/Canva Edu email slots, Canboso Idempotency-Key, and all 9 dedicated guides", () => {
+    // 1. Autodesk & Canva Edu require customer email on checkout; instant-delivery items do not
+    expect(isSlotEmailInviteProduct({ slug: "autodesk-1-app-3-nam", title: "Bản Quyền Autodesk 3 Năm Chính Chủ" })).toBe(true);
+    expect(isSlotEmailInviteProduct({ slug: "canva-pro-edu-1-nam-slot", title: "Slot Canva Pro Edu 1 Năm Chính Chủ" })).toBe(true);
+    expect(isSlotEmailInviteProduct({ slug: "spotify-premium-3-thang-bhf", title: "Tài Khoản Spotify Premium 3 Tháng Cấp Sẵn" })).toBe(false);
+    expect(isSlotEmailInviteProduct({ slug: "coursera-premium-12-thang", title: "Tài Khoản Coursera Premium 12 Tháng" })).toBe(false);
+
+    // 2. Canboso generates deterministic 36-char UUID Idempotency-Key (required 8-128 chars by Canboso v2 API)
+    const canboso = new CanbosoAdapter();
+    const k1 = canboso.generateIdempotencyKey("ORD999111_1234_1");
+    const k2 = canboso.generateIdempotencyKey("ORD999111_1234_1");
+    expect(k1).toBe(k2);
+    expect(k1.length).toBeGreaterThanOrEqual(8);
+    expect(k1.length).toBeLessThanOrEqual(128);
+
+    // 3. Dedicated guides resolve accurately for all 9 Batch 3 products & never misroute BHF products to ChatGPT
+    expect(resolveProductInstruction({ slug: "spotify-premium-3-thang-bhf", title: "Spotify Premium 3 Tháng BHF" }).title).toContain("Spotify Premium 3 Tháng");
+    expect(resolveProductInstruction({ slug: "spotify-premium-3-thang-link", title: "Link Spotify 3 Tháng" }).title).toContain("VPN Mexico");
+    expect(resolveProductInstruction({ slug: "grok-plus-1-thang", title: "Grok Plus 1 Tháng" }).title).toContain("Grok Plus");
+    expect(resolveProductInstruction({ slug: "gemini-pro-3-thang-chinh-chu", title: "Gemini Pro 3 Tháng" }).docsUrl).toContain("serviceactivation.in");
+    expect(resolveProductInstruction({ slug: "canva-pro-edu-1-nam-slot", title: "Slot Canva Pro Edu 1 Năm BHF" }).title).toContain("Canva Pro Edu");
+    expect(resolveProductInstruction({ slug: "linkedin-premium-career-3-thang", title: "LinkedIn Career 3 Tháng" }).title).toContain("LinkedIn");
+    expect(resolveProductInstruction({ slug: "autodesk-1-app-3-nam", title: "Autodesk 3 Năm" }).docsUrl).toContain("manage.autodesk.com");
+    expect(resolveProductInstruction({ slug: "coursera-premium-12-thang", title: "Coursera Premium 12 Tháng" }).title).toContain("Coursera");
+    expect(resolveProductInstruction({ slug: "zoom-pro-14-ngay-bhf", title: "Zoom Pro 14 Ngày BHF" }).title).toContain("Zoom Pro 14 Ngày");
+    expect(resolveProductInstruction({ slug: "unknown-product-bhf", title: "Gói Khác Bảo Hành Full", type: "ACCOUNT" }).title).not.toContain("ChatGPT");
+
+    // 4. DbotAdapter extracts full Netflix credential from delivered_data (preserving PIN/login mode + verify tool, stripping warehouse index & instruction prose) and rejects pending_manual
+    const dbot = new DbotAdapter();
+    expect(
+      dbot.extractRealAccounts({
+        status: "processing",
+        accounts: [{ email: "pending_manual", password: "", note: "" }],
+        delivered_data: "pending_manual",
+      })
+    ).toEqual([]);
+
+    const nfExtracted = dbot.extractRealAccounts({
+      status: "paid",
+      accounts: [
+        { email: "13/ user@gnote.icu ", password: " 324879 ", note: " slot 1" },
+        { email: "ĐỌC KỸ HƯỚNG DẪN ĐĂNG NHẬP...", password: "", note: "" },
+        { email: "Bước 1: Nhấn Sign in (Đăng nhập).", password: "", note: "" },
+      ],
+      delivered_data:
+        "13/ user@gnote.icu | 324879 | slot 1|pin 7410|login pass\n\nĐỌC KỸ HƯỚNG DẪN ĐĂNG NHẬP\nTool verify: https://tools.hellosir.site/\nBước 1: Nhấn Sign in (Đăng nhập).",
+    });
+    expect(nfExtracted).toEqual([
+      "user@gnote.icu|324879|slot 1 | pin 7410 | login pass | Tool lấy mã: https://tools.hellosir.site/",
+    ]);
   });
 });

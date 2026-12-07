@@ -482,6 +482,9 @@ export async function fulfillOrderViaUpstream(
             itemCustomerNote,
             order.customerEmail
           );
+          const resolvedCustomerAccounts = resolvedCustomerEmail
+            ? Array.from({ length: Math.max(1, quantityNeeded) }, () => resolvedCustomerEmail)
+            : undefined;
           purchaseResult = await adapter.buyProduct(
             {
               baseUrl: candidate.supplier.baseUrl,
@@ -495,6 +498,7 @@ export async function fulfillOrderViaUpstream(
               link: targetLink,
               customerNote: itemCustomerNote,
               customerEmail: resolvedCustomerEmail,
+              customerAccounts: resolvedCustomerAccounts,
               expectedPrice: candidate.supplierPrice,
               supplierPrice: candidate.supplierPrice,
               customConfig: parsedCustomConfig,

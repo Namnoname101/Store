@@ -190,6 +190,7 @@ export function getProductCommissionRate(
     slug.includes("meitu-vip-1-thang") ||
     slug.includes("meitu-vip-plus-1-thang") ||
     slug.includes("meitu-vip-30-ngay") ||
+    slug.includes("spotify-premium-3-thang-bhf") ||
     slug.includes("spotify-premium-1-thang") ||
     slug.includes("coursera") ||
     slug.includes("linkedin") ||

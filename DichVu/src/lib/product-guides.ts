@@ -199,12 +199,11 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
   meitu: {
     title: "Hướng dẫn đăng nhập & Sử dụng Meitu VIP",
     steps: [
-      "Mở ứng dụng Meitu trên điện thoại (iOS / Android) hoặc máy tính.",
-      "Vào mục 'Tôi' (Me / Hồ sơ) > Chọn 'Đăng nhập' (Log In) bằng Tài khoản & Mật khẩu được cấp.",
-      "Đây là tài khoản riêng tư, bạn có thể chủ động đổi mật khẩu tùy ý để bảo mật cá nhân.",
-      "Tận hưởng trọn bộ tính năng Meitu VIP: làm nét ảnh AI, xóa vật thể AI, chỉnh sửa video HD và bộ lọc độc quyền.",
+      "Bước 1: Mở ứng dụng Meitu trên điện thoại (iOS / Android) -> vào mục 'Tôi' (Me / Hồ sơ) -> chọn 'Đăng nhập bằng số điện thoại / mật khẩu'.",
+      "Bước 2: Chọn đúng mã vùng điện thoại (+86, +852...) đi kèm trong tài khoản được bàn giao, sau đó nhập Số điện thoại và Mật khẩu để đăng nhập.",
+      "Bước 3: Sau khi vào VIP, giữ đăng nhập cố định trên 01 thiết bị duy nhất để tận hưởng trọn bộ bộ lọc VIP, làm nét ảnh AI, xóa vật thể và xuất video HD/4K.",
     ],
-    note: "Tài khoản riêng tư 100%, bảo hành Full thời hạn (BHF). Quý khách thoải mái đổi mật khẩu sau khi nhận tài khoản.",
+    note: "LƯU Ý BẢO HÀNH MEITU VIP: Vui lòng đăng nhập ngay sau khi nhận, chỉ sử dụng cố định trên 01 thiết bị, KHÔNG đổi mật khẩu và KHÔNG đăng xuất để tránh mất phiên VIP.",
   },
 
   // ==========================================
@@ -1016,11 +1015,12 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
   "netflix-premium-4k-1-thang": {
     title: "Hướng dẫn đăng nhập Slot Netflix Premium 4K HDR (Hồ Sơ Riêng - BHF 30 Ngày)",
     steps: [
-      "Bước 1: Mở ứng dụng Netflix trên Smart TV, Máy tính, Điện thoại hoặc truy cập https://www.netflix.com.",
-      "Bước 2: Đăng nhập bằng Email và Mật khẩu được bàn giao trong đơn hàng.",
-      "Bước 3: Chọn đúng tên Hồ sơ (Profile) và nhập mã PIN (nếu có) được ghi kèm trong thông tin bàn giao để xem phim chuẩn 4K Ultra HD.",
+      "Bước 1: Mở ứng dụng Netflix trên Smart TV, Máy tính, Điện thoại hoặc truy cập https://www.netflix.com rồi nhấn Sign in (Đăng nhập).",
+      "Bước 2: Nhập Email được bàn giao trong đơn hàng và bấm Continue (Tiếp tục). Nếu hệ thống mặc định hỏi mã đăng nhập mà tài khoản ghi 'login pass', bấm 'Get help' (Nhận trợ giúp) -> chọn 'Use password instead' (Sử dụng mật khẩu thay thế) rồi nhập Mật khẩu.",
+      "Bước 3: Nếu Netflix yêu cầu mã xác minh (code) hoặc tài khoản ghi 'login with code', mở link Tool lấy mã được đính kèm ngay trong ô thông tin đơn hàng để nhận mã OTP 1 chạm.",
+      "Bước 4: Chọn đúng số Slot / Hồ sơ (Profile) và nhập mã PIN được ghi kèm trong đơn hàng để xem phim chuẩn 4K Ultra HD.",
     ],
-    note: "CHÍNH SÁCH BẢO HÀNH (BHF 30 NGÀY): Bảo hành 1 đổi 1 suốt 30 ngày. Vui lòng chỉ sử dụng đúng Profile được cấp, không đổi mật khẩu tài khoản và không chỉnh sửa hồ sơ của thành viên khác.",
+    note: "CHÍNH SÁCH BẢO HÀNH (BHF 30 NGÀY): Bảo hành 1 đổi 1 suốt 30 ngày. Vui lòng chỉ sử dụng đúng Profile/PIN được cấp, không đổi mật khẩu tài khoản và không chỉnh sửa hồ sơ của thành viên khác.",
     docsUrl: "https://www.netflix.com",
   },
 
@@ -1337,6 +1337,104 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
     docsUrl: "https://vibi.top/docs-setup/vi/usage",
   },
 
+  "spotify-premium-3-thang-bhf": {
+    title: "Hướng dẫn đăng nhập & bảo quản Tài khoản Spotify Premium 3 Tháng (BHF)",
+    steps: [
+      "Bước 1: Sao chép thông tin bàn giao theo định dạng Email | Mật khẩu Spotify | Mật khẩu Hotmail hiển thị ở trên.",
+      "Bước 2: Mở ứng dụng Spotify trên điện thoại, máy tính hoặc https://open.spotify.com và đăng nhập trực tiếp bằng Email + Mật khẩu Spotify (không cần bật VPN, không cần gắn thẻ).",
+      "Bước 3: Để bảo quản tài khoản riêng tư lâu dài, bạn có thể vào mục Hồ sơ (Account Overview) trên web Spotify và đổi sang email/mật khẩu cá nhân của bạn (dùng hộp thư Hotmail kèm theo nếu cần xác nhận đổi mail).",
+      "Bước 4: Thưởng thức nhạc chất lượng cao không quảng cáo và tải playlist Offline trọn vẹn 3 tháng.",
+    ],
+    note: "BẢO HÀNH FULL 3 THÁNG (BHF): 1 đổi 1 nếu mất gói Premium trong suốt thời gian sử dụng.",
+  },
+
+  "spotify-premium-3-thang-link": {
+    title: "Hướng dẫn kích hoạt Link Spotify Premium 3 Tháng (Cần VPN Mexico & Thẻ 0đ)",
+    steps: [
+      "Bước 1: Chuẩn bị 1 tài khoản Spotify mới tạo (hoặc tài khoản chưa từng dùng Premium / bản dùng thử trước đó).",
+      "Bước 2: Bật ứng dụng VPN ổn định (như NordVPN, Surfshark, ProtonVPN...) và kết nối sang máy chủ Mexico (MX) trước khi mở link.",
+      "Bước 3: Mở trình duyệt Chrome, dán Link kích hoạt được cấp ở trên vào thanh địa chỉ, đăng nhập tài khoản Spotify và hoàn tất bước thêm phương thức thanh toán (0đ) theo màn hình.",
+      "Bước 4: Sau khi tài khoản báo nâng cấp Premium 3 tháng thành công, bạn có thể tắt VPN và nghe nhạc bình thường tại Việt Nam.",
+    ],
+    note: "LƯU Ý QUAN TRỌNG: Bắt buộc bật VPN Mexico trước khi bấm link. Một số thẻ nội địa VN có thể bị cổng thanh toán từ chối (khuyến nghị dùng thẻ Visa/MasterCard quốc tế hoặc chọn gói Spotify 3 Tháng Cấp Sẵn BHF nếu muốn đăng nhập dùng ngay không cần VPN/thẻ).",
+  },
+
+  "grok-plus-1-thang": {
+    title: "Hướng dẫn đăng nhập & sử dụng Tài khoản Grok Plus xAI 1 Tháng",
+    steps: [
+      "Bước 1: Truy cập https://grok.com hoặc ứng dụng Grok trên điện thoại (iOS / Android).",
+      "Bước 2: Chọn đăng nhập bằng Email và nhập chính xác Email | Mật khẩu được hệ thống cấp ở trên.",
+      "Bước 3: Bạn được phép đổi mật khẩu riêng để bảo mật, nhưng giữ nguyên email gốc và không liên kết/gỡ tài khoản X.",
+      "Bước 4: Bắt đầu sử dụng Grok Chat, DeepSearch, Voice và tạo ảnh Imagine ngay lập tức.",
+    ],
+    note: "Bảo hành đăng nhập và quyền lợi gói Grok Plus 1 đổi 1 trong 7 ngày đầu. Chỉ dùng trực tiếp trên Grok Web/App (không bảo hành khi gắn vào phần mềm/bot bên thứ 3).",
+  },
+
+  "gemini-pro-3-thang-chinh-chu": {
+    title: "Hướng dẫn kích hoạt Mã CDK Gemini Pro & 2TB 3 Tháng Chính Chủ",
+    steps: [
+      "Bước 1: Sao chép mã CDK Key vừa được bàn giao ở trên (nên kích hoạt ngay trong vòng 24 giờ sau khi nhận).",
+      "Bước 2: Truy cập cổng kích hoạt chính thức: https://redeem.serviceactivation.in/ và đọc kỹ hướng dẫn trên trang.",
+      "Bước 3: Chuẩn bị Gmail cần nâng cấp (định dạng Gmail | Mật khẩu | 2FA) và nhập cùng mã CDK Key để hệ thống tự động nâng lên Chủ nhóm Google Family 2TB + Gemini 4 Argon / 3.8 Flash.",
+      "Bước 4: Sau khi kích hoạt thành công, KHÔNG tự ý đóng hồ sơ thanh toán Google (Google Payments Profile) để tránh mất gói. Nếu muốn mời thêm thành viên Family, nên dùng ổn định vài ngày rồi mới thêm.",
+    ],
+    note: "Bảo hành kích hoạt mã CDK thành công trong 24 giờ kể từ khi nhận đơn. Chỉ hỗ trợ kiểm tra/đổi mã với Key chưa được kích hoạt.",
+    docsUrl: "https://redeem.serviceactivation.in/",
+  },
+
+  "canva-pro-edu-1-nam-slot": {
+    title: "Hướng dẫn nhận lời mời nâng cấp Slot Canva Pro Edu 1 Năm Chính Chủ",
+    steps: [
+      "Bước 1: Hệ thống đã tự động ghi nhận địa chỉ Email Canva bạn nhập khi đặt hàng và đẩy lệnh mời trực tiếp lên máy chủ.",
+      "Bước 2: Mở hộp thư Gmail của bạn (kiểm tra cả mục Hộp thư đến, Quảng cáo và Spam) để tìm thư mời tham gia đội nhóm Canva Pro Education (thường về sau 5 – 30 phút).",
+      "Bước 3: Bấm nút 'Chấp nhận lời mời' (Join Team) và đăng nhập tại https://www.canva.com — sau đó chuyển sang không gian đội nhóm (Team) ở góc trên để mở khóa 100% tính năng Pro.",
+    ],
+    note: "BẢO HÀNH FULL 12 THÁNG (BHF): Mọi thiết kế của bạn được lưu riêng trên tài khoản Canva cá nhân; nếu đội nhóm gặp sự cố trong năm, shop hỗ trợ cấp lại slot mới miễn phí.",
+  },
+
+  "linkedin-premium-career-3-thang": {
+    title: "Hướng dẫn kích hoạt Link LinkedIn Premium Career 3 Tháng Chính Chủ",
+    steps: [
+      "Bước 1: Đăng nhập sẵn vào tài khoản LinkedIn cá nhân của bạn trên trình duyệt (yêu cầu tài khoản đã tạo từ 1 tháng trở lên và chưa từng nâng cấp Premium trước đó).",
+      "Bước 2: Bấm vào Link khuyến mãi được cấp ở trên (hoặc dán link vào thanh địa chỉ trình duyệt đang đăng nhập LinkedIn).",
+      "Bước 3: Xác nhận kích hoạt gói LinkedIn Premium Career 3 tháng và liên kết phương thức thanh toán xác minh (0đ) theo yêu cầu của LinkedIn.",
+      "Bước 4: Mở khóa ngay tính năng InMail, xem người đã truy cập hồ sơ và 21.000+ khóa học trên LinkedIn Learning.",
+    ],
+    note: "Bảo hành link kích hoạt sống 100% trong 24 giờ kể từ lúc nhận. Lưu ý tắt tự động gia hạn (Cancel Renewal) trước khi hết 3 tháng nếu không muốn bị trừ phí ở chu kỳ tiếp theo.",
+  },
+
+  "autodesk-1-app-3-nam": {
+    title: "Hướng dẫn tải phần mềm sau khi nâng cấp Bản quyền Autodesk 3 Năm",
+    steps: [
+      "Bước 1: Hệ thống đã tự động gửi địa chỉ Email Autodesk bạn cung cấp khi thanh toán để kích hoạt bản quyền chính chủ 3 năm.",
+      "Bước 2: Chờ khoảng 10 – 30 phút để hệ thống hoàn tất cấp phép, sau đó kiểm tra hộp thư Email (kể cả Spam) và bấm nút 'Get Software' nếu có thư xác nhận từ Autodesk.",
+      "Bước 3: Đăng nhập tài khoản của bạn tại cổng chính thức: https://manage.autodesk.com/products/all để tải trực tiếp AutoCAD, Revit, 3ds Max, Maya, Civil 3D, Fusion 360... bản gốc không crack.",
+    ],
+    note: "BẢO HÀNH 1 NĂM (12 THÁNG): Hỗ trợ 1 đổi 1 bản quyền nếu tài khoản mất giấy phép trong năm đầu sử dụng. Liên hệ Hỗ trợ Telegram nếu sau 60 phút chưa thấy mục Products & Services.",
+    docsUrl: "https://manage.autodesk.com/products/all",
+  },
+
+  "coursera-premium-12-thang": {
+    title: "Hướng dẫn đăng nhập & bảo mật Tài khoản Coursera Premium 12 Tháng",
+    steps: [
+      "Bước 1: Sao chép thông tin bàn giao theo định dạng Email | Mật khẩu | Mã 2FA hiển thị ở trên.",
+      "Bước 2: Đăng nhập vào Coursera bằng Email + Mật khẩu được cấp. Khi được hỏi mã xác thực 6 số (2FA), mở https://2fa.live/, dán chuỗi mã 2FA (phần thứ 3) và bấm Submit để lấy 6 chữ số.",
+      "Bước 3: Ngay sau khi vào được tài khoản, hãy đổi sang mật khẩu riêng của bạn, liên kết thêm Gmail cá nhân và lưu lại cẩn thận (không thay đổi Email chính của tài khoản).",
+      "Bước 4: Chọn bất kỳ khóa học / chứng chỉ chuyên ngành nào trong kho 7.000+ khóa học của Google, IBM, Meta, Stanford... và bấm Enroll miễn phí.",
+    ],
+    note: "QUAN TRỌNG: Hộp thư email gốc của tài khoản không thể truy cập nhận OTP khôi phục, vì vậy hãy lưu kỹ mật khẩu mới sau khi đổi. Bảo hành đăng nhập & gói Org+ Premium trong 7 ngày đầu.",
+  },
+
+  "zoom-pro-14-ngay-bhf": {
+    title: "Hướng dẫn đăng nhập & quy định giữ bản quyền Zoom Pro 14 Ngày (BHF)",
+    steps: [
+      "Bước 1: Mở ứng dụng Zoom Workplace hoặc truy cập https://zoom.us/signin và đăng nhập bằng Email | Mật khẩu được bàn giao ở trên.",
+      "Bước 2: Bắt đầu tạo phòng họp 100 người tham gia không giới hạn 40 phút ngay lập tức.",
+      "Bước 3: Tuyệt đối KHÔNG đổi mật khẩu tài khoản và KHÔNG bật xác minh 2 bước (2FA / mã OTP dùng một lần) để hệ thống duy trì bản quyền ổn định trọn gói.",
+    ],
+    note: "BẢO HÀNH FULL 14 NGÀY (BHF): Nếu khách tự ý đổi mật khẩu hoặc bật 2FA/OTP làm gián đoạn gia hạn hệ thống, gói sẽ không đủ điều kiện bảo hành.",
+  },
+
 };
 
 /**
@@ -1450,6 +1548,12 @@ export function resolveProductInstruction(params: {
         PRODUCT_GUIDES["gemini-pro-argon-4-family-5tb"]
       );
     }
+    if (
+      cleanSlug.includes("gemini-pro-3-thang") ||
+      (cleanSlug.includes("gemini") && cleanTitle.includes("3 tháng") && !cleanTitle.includes("family"))
+    ) {
+      return PRODUCT_GUIDES["gemini-pro-3-thang-chinh-chu"];
+    }
     return (
       PRODUCT_GUIDES["gemini-pro-5tb-1-nam-slot-chinh-chu"] ||
       PRODUCT_GUIDES["gemini-advanced-18-thang"]
@@ -1518,7 +1622,32 @@ export function resolveProductInstruction(params: {
 
   // 2.13e Zoom Pro (trước check BHF vì slug chứa "bhf")
   if (cleanSlug.includes("zoom") || cleanTitle.includes("zoom")) {
+    if (cleanSlug.includes("14-ngay") || cleanTitle.includes("14 ngày")) {
+      return PRODUCT_GUIDES["zoom-pro-14-ngay-bhf"];
+    }
     return PRODUCT_GUIDES["zoom-pro-28-ngay-bhf"];
+  }
+
+  // 2.13e2 Spotify Premium
+  if (cleanSlug.includes("spotify") || cleanTitle.includes("spotify")) {
+    if (cleanSlug.includes("link") || cleanTitle.includes("link")) {
+      return PRODUCT_GUIDES["spotify-premium-3-thang-link"];
+    }
+    return PRODUCT_GUIDES["spotify-premium-3-thang-bhf"];
+  }
+
+  // 2.13e3 Coursera, LinkedIn, Autodesk, Canva Edu Slot
+  if (cleanSlug.includes("coursera") || cleanTitle.includes("coursera")) {
+    return PRODUCT_GUIDES["coursera-premium-12-thang"];
+  }
+  if (cleanSlug.includes("linkedin") || cleanTitle.includes("linkedin")) {
+    return PRODUCT_GUIDES["linkedin-premium-career-3-thang"];
+  }
+  if (cleanSlug.includes("autodesk") || cleanTitle.includes("autodesk") || cleanTitle.includes("autocad")) {
+    return PRODUCT_GUIDES["autodesk-1-app-3-nam"];
+  }
+  if (cleanSlug.includes("canva-pro-edu") || (cleanSlug.includes("canva") && cleanSlug.includes("edu"))) {
+    return PRODUCT_GUIDES["canva-pro-edu-1-nam-slot"];
   }
 
   // 2.13f iLovePDF Premium (trước check BHF)
@@ -1539,7 +1668,7 @@ export function resolveProductInstruction(params: {
     return PRODUCT_GUIDES["api-deepseek-10-1-thang-bhf"];
   }
 
-  // 2.13i Grok API vs Grok Combo (trước check BHF vì slug chứa "bhf")
+  // 2.13i Grok API vs Grok Plus vs Grok Combo (trước check BHF vì slug chứa "bhf")
   if (cleanSlug.includes("grok") || cleanTitle.includes("grok")) {
     if (cleanSlug.includes("api") || cleanTitle.includes("api")) {
       if (cleanSlug.includes("100") || cleanTitle.includes("$100")) {
@@ -1547,14 +1676,16 @@ export function resolveProductInstruction(params: {
       }
       return PRODUCT_GUIDES["api-grok-50-1-thang-bhf"];
     }
-    return PRODUCT_GUIDES["grok-premium-cursor-ai"];
+    if (cleanSlug.includes("cursor") || cleanTitle.includes("cursor")) {
+      return PRODUCT_GUIDES["grok-premium-cursor-ai"];
+    }
+    return PRODUCT_GUIDES["grok-plus-1-thang"];
   }
 
-  // 2.14 ChatGPT Plus BHF (Full 30 Ngày)
+  // 2.14 ChatGPT Plus BHF (Full 30 Ngày) — chỉ khớp khi thực sự là sản phẩm ChatGPT/OpenAI
   if (
-    cleanSlug.includes("bhf") ||
-    cleanTitle.includes("bhf") ||
-    cleanTitle.includes("bảo hành full")
+    (cleanSlug.includes("chatgpt") || cleanTitle.includes("chatgpt") || cleanSlug.includes("openai")) &&
+    (cleanSlug.includes("bhf") || cleanTitle.includes("bhf") || cleanTitle.includes("bảo hành full"))
   ) {
     return PRODUCT_GUIDES["chatgpt-plus-1-thang-bhf"];
   }

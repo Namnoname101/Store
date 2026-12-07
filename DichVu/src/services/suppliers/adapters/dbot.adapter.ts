@@ -85,6 +85,113 @@ export class DbotAdapter implements ISupplierAdapter {
     };
   }
 
+  public extractRealAccounts(data: any): string[] {
+    const isPlaceholder = (val: string) => {
+      const lower = val.trim().toLowerCase();
+      return !lower || lower === "pending_manual" || lower === "processing" || lower === "pending";
+    };
+
+    const stripWarehouseIndex = (val: string) =>
+      val.trim().replace(/^\d+\s*[\/\.\)]\s*(?=[a-zA-Z0-9._%+-]+@)/, "");
+
+    const isInstructionProse = (line: string) =>
+      /^(?:đọc\s*kỹ|hướng\s*dẫn|cách\s*đăng\s*nhập|bước\s*\d+|lưu\s*ý|tool\s*verify|chính\s*sách|bảo\s*hành)/i.test(
+        line.trim()
+      );
+
+    // 1. Prefer delivered_data FIRST because DBot's `accounts[]` parser truncates pipe columns beyond col 3
+    // (dropping Netflix PIN / login mode) and splits multi-line Vietnamese instructions into fake account objects.
+    if (typeof data?.delivered_data === "string" && !isPlaceholder(data.delivered_data)) {
+      const rawLines = data.delivered_data
+        .split(/\r?\n/)
+        .map((l: string) => l.trim())
+        .filter(Boolean);
+
+      const toolUrls: string[] = [];
+      const credLines: string[] = [];
+
+      for (const line of rawLines) {
+        if (isPlaceholder(line)) continue;
+        const urlMatch = line.match(/https?:\/\/[^\s"'<>]+/gi);
+        if (isInstructionProse(line)) {
+          if (urlMatch) {
+            for (const u of urlMatch) {
+              if (!toolUrls.includes(u) && !/t\.me\/|telegram\.me\//i.test(u)) {
+                toolUrls.push(u);
+              }
+            }
+          }
+          continue;
+        }
+        if (line.includes("|")) {
+          const cleanedCols = line
+            .split("|")
+            .map((c: string) => c.trim())
+            .filter(Boolean);
+          if (cleanedCols.length >= 2) {
+            cleanedCols[0] = stripWarehouseIndex(cleanedCols[0]);
+            const formatted =
+              cleanedCols.length > 2
+                ? `${cleanedCols[0]}|${cleanedCols[1]}|${cleanedCols.slice(2).join(" | ")}`
+                : `${cleanedCols[0]}|${cleanedCols[1]}`;
+            credLines.push(formatted);
+            continue;
+          }
+        }
+        if (/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(stripWarehouseIndex(line))) {
+          credLines.push(stripWarehouseIndex(line));
+        }
+      }
+
+      if (credLines.length > 0) {
+        const suffix =
+          toolUrls.length > 0 ? ` | Tool lấy mã: ${toolUrls[0]}` : "";
+        return credLines.map((c) =>
+          suffix && !c.includes(toolUrls[0]) ? `${c}${suffix}` : c
+        );
+      }
+
+      // Non-pipe product (e.g. single claim URL / license key / clean notice)
+      const nonProseLines = rawLines.filter((l: string) => !isPlaceholder(l) && !/t\.me\/|telegram\.me\//i.test(l));
+      if (nonProseLines.length > 0) {
+        return [nonProseLines.join("\n")];
+      }
+    }
+
+    // 2. Fallback to `accounts[]` when `delivered_data` is absent
+    const deliveredKeys: string[] = [];
+    if (Array.isArray(data?.accounts)) {
+      const realObjects = data.accounts.filter((acc: any) => {
+        if (typeof acc === "string") return !isPlaceholder(acc) && !isInstructionProse(acc);
+        const user = String(acc?.email || acc?.username || "").trim();
+        const pass = String(acc?.password || "").trim();
+        const note = String(acc?.note || "").trim();
+        if (!pass && !note && isInstructionProse(user)) return false;
+        return !isPlaceholder(user) || !isPlaceholder(pass);
+      });
+
+      for (const acc of realObjects) {
+        if (typeof acc === "string") {
+          deliveredKeys.push(stripWarehouseIndex(acc));
+          continue;
+        }
+        const parts: string[] = [];
+        const user = stripWarehouseIndex(String(acc?.email || acc?.username || ""));
+        const pass = String(acc?.password || "").trim();
+        const note = String(acc?.note || "").trim();
+        if (user && !isPlaceholder(user)) parts.push(user);
+        if (pass && !isPlaceholder(pass)) parts.push(pass);
+        let line = parts.join("|");
+        if (note && !isPlaceholder(note)) {
+          line = line ? `${line}|${note}` : note;
+        }
+        if (line && !isPlaceholder(line)) deliveredKeys.push(line);
+      }
+    }
+
+    return deliveredKeys;
+  }
+
   public async buyProduct(
     creds: SupplierCredentials,
     supplierProductCode: string,
@@ -133,33 +240,72 @@ export class DbotAdapter implements ISupplierAdapter {
         };
       }
 
-      const deliveredKeys: string[] = [];
-      if (Array.isArray(data.accounts)) {
-        for (const acc of data.accounts) {
-          const parts: string[] = [];
-          if (acc.email || acc.username) parts.push(acc.email || acc.username);
-          if (acc.password) parts.push(acc.password);
-          let line = parts.join("|");
-          if (acc.note) {
-            line += ` | ${acc.note}`;
+      const upstreamOrderCode = String(data.order_code || "").trim();
+      let latestData = data;
+      let deliveredKeys = this.extractRealAccounts(data);
+
+      // Poll GET /public-api/v1/orders/{order_code} when DBot creates an async dropship/processing order
+      if (deliveredKeys.length === 0 && upstreamOrderCode) {
+        const pollUrl = `${baseUrl}/public-api/v1/orders/${encodeURIComponent(upstreamOrderCode)}`;
+        for (let attempt = 1; attempt <= 10; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          try {
+            const pollRes = await fetch(pollUrl, {
+              headers: {
+                "X-API-Key": creds.apiKey,
+                Accept: "application/json",
+              },
+              signal: AbortSignal.timeout(8000),
+            });
+            if (!pollRes.ok) continue;
+            const pollJson = await pollRes.json().catch(() => null);
+            if (!pollJson) continue;
+            latestData = pollJson;
+            deliveredKeys = this.extractRealAccounts(pollJson);
+            if (deliveredKeys.length > 0) break;
+            if (pollJson.status === "failed" || pollJson.status === "cancelled" || pollJson.status === "refunded") {
+              break;
+            }
+          } catch {
+            // Continue polling on transient network blip
           }
-          if (line) deliveredKeys.push(line);
         }
       }
 
       if (deliveredKeys.length === 0) {
-        const parsed = extractDeliveredSecret(JSON.stringify(data));
-        if (parsed.content) deliveredKeys.push(parsed.content);
+        const isPendingManual =
+          String(latestData?.delivered_data || "").toLowerCase() === "pending_manual" ||
+          String(latestData?.status || "").toLowerCase() === "processing";
+        if (isPendingManual) {
+          return {
+            success: false,
+            upstreamOrderId: upstreamOrderCode || `DBOT_${orderCode}`,
+            deliveredKeys: [],
+            rawResponse: latestData,
+            error: `Đơn nguồn DBot (${upstreamOrderCode}) đang chờ xuất tài khoản thủ công (pending_manual).`,
+          };
+        }
+        const parsed = extractDeliveredSecret(JSON.stringify(latestData));
+        if (parsed.content && !/pending_manual/i.test(parsed.content)) {
+          deliveredKeys.push(parsed.content);
+        }
+      }
+
+      if (deliveredKeys.length === 0) {
+        return {
+          success: false,
+          upstreamOrderId: upstreamOrderCode || `DBOT_${orderCode}`,
+          deliveredKeys: [],
+          rawResponse: latestData,
+          error: `Nguồn DBot chưa trả về dữ liệu bàn giao cho mã đơn ${upstreamOrderCode || orderCode}.`,
+        };
       }
 
       return {
         success: true,
-        upstreamOrderId: data.order_code || `DBOT_${orderCode}`,
-        deliveredKeys:
-          deliveredKeys.length > 0
-            ? deliveredKeys
-            : [`Đã nhận đơn hàng thành công (Mã đơn: ${data.order_code})`],
-        rawResponse: data,
+        upstreamOrderId: upstreamOrderCode || `DBOT_${orderCode}`,
+        deliveredKeys,
+        rawResponse: latestData,
       };
     } catch (err: any) {
       return {
