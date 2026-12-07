@@ -167,24 +167,13 @@ function buildBridgeMessages(plan: FbReplyPlan): Array<Record<string, any>> {
 
   const out: Array<Record<string, any>> = bubbles.map((b) => ({ text: b }));
 
-  // Convert carousel elements to platform-safe web_url generic cards (works on Smax.ai, Botcake, Chatfuel, ManyChat)
-  if (plan.carousel && plan.carousel.length > 0) {
+  if (plan.imageUrl) {
     out.push({
       attachment: {
-        type: "template",
+        type: "image",
         payload: {
-          template_type: "generic",
-          elements: plan.carousel.slice(0, 6).map((el) => {
-            const url = el.default_action?.url || el.buttons.find((b) => b.url)?.url;
-            return {
-              title: el.title.slice(0, 80),
-              subtitle: el.subtitle ? el.subtitle.slice(0, 80) : undefined,
-              ...(url ? { default_action: { type: "web_url", url } } : {}),
-              buttons: url
-                ? [{ type: "web_url", title: "🛒 Mua ngay 24/7", url }]
-                : [],
-            };
-          }),
+          url: plan.imageUrl,
+          is_reusable: false,
         },
       },
     });
@@ -212,7 +201,12 @@ async function handleBridge(req: NextRequest) {
         reply: "",
         reply_1: "",
         reply_2: "",
-        has_reply_2: false,
+        reply_3: "",
+        image_url: "",
+        has_r1: "no",
+        has_r2: "no",
+        has_r3: "no",
+        has_image: "no",
         messages: [],
       },
       { status: 200 }
@@ -244,7 +238,12 @@ async function handleBridge(req: NextRequest) {
       reply: "",
       reply_1: "",
       reply_2: "",
-      has_reply_2: false,
+      reply_3: "",
+      image_url: "",
+      has_r1: "no",
+      has_r2: "no",
+      has_r3: "no",
+      has_image: "no",
       messages: [],
     });
   }
@@ -259,14 +258,19 @@ async function handleBridge(req: NextRequest) {
     customerName: input.customerName,
     text: input.text,
     payload: input.payload,
+    mode: "bridge",
   });
 
-  const bubbles =
+  const bubbles = (
     plan.messages && plan.messages.length > 0
-      ? plan.messages
+      ? [...plan.messages]
       : plan.text
       ? [plan.text]
-      : [];
+      : []
+  )
+    .map((b) => b.trim())
+    .filter(Boolean)
+    .slice(0, 3);
 
   if (input.text) {
     appendConversationTurn(input.psid, "user", input.text);
@@ -275,16 +279,17 @@ async function handleBridge(req: NextRequest) {
     appendConversationTurn(input.psid, "model", bubbles.join(" "));
   }
 
+  const imageUrl = plan.imageUrl || "";
   const messages = buildBridgeMessages(plan);
-  const topCard = plan.carousel?.[0];
-  const topUrl =
-    topCard?.default_action?.url || topCard?.buttons.find((b) => b.url)?.url || "";
 
   if (input.format === "manychat") {
     return NextResponse.json({
       version: "v2",
       content: {
-        messages: bubbles.map((b) => ({ type: "text", text: b })),
+        messages: [
+          ...bubbles.map((b) => ({ type: "text", text: b })),
+          ...(imageUrl ? [{ type: "image", url: imageUrl }] : []),
+        ],
       },
     });
   }
@@ -294,16 +299,18 @@ async function handleBridge(req: NextRequest) {
     paused: false,
     escalated: Boolean(plan.escalated),
     matched_order: plan.matchedOrderCode || "",
+    pending_order: plan.createdOrderCode || "",
+    delivered_order: plan.deliveredOrderCode || "",
     matched_count: plan.matchedProductsCount || 0,
     reply: bubbles.join("\n\n"),
     reply_1: bubbles[0] || "",
     reply_2: bubbles[1] || "",
     reply_3: bubbles[2] || "",
-    has_reply_2: bubbles.length >= 2,
-    product_title: topCard?.title || "",
-    product_subtitle: topCard?.subtitle || "",
-    product_url: topUrl,
-    // Native dynamic array for Smax.ai JsonAPI, Fchat, Chatfuel, and Botcake Dynamic Blocks
+    image_url: imageUrl,
+    has_r1: bubbles[0] ? "yes" : "no",
+    has_r2: bubbles[1] ? "yes" : "no",
+    has_r3: bubbles[2] ? "yes" : "no",
+    has_image: imageUrl ? "yes" : "no",
     messages,
   });
 }

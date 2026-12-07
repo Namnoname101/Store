@@ -155,6 +155,35 @@ export async function sendFbTextMessage(
   return lastRes;
 }
 
+export async function sendFbImageMessage(
+  psid: string,
+  imageUrl: string,
+  quickReplies?: FbQuickReply[]
+): Promise<{ ok: boolean; error?: string }> {
+  if (!imageUrl || !/^https?:\/\//i.test(imageUrl)) return { ok: true };
+  const messagePayload: Record<string, any> = {
+    attachment: {
+      type: "image",
+      payload: {
+        url: imageUrl,
+        is_reusable: false,
+      },
+    },
+  };
+  if (quickReplies && quickReplies.length > 0) {
+    messagePayload.quick_replies = quickReplies.slice(0, 11).map((qr) => ({
+      content_type: "text",
+      title: qr.title.slice(0, 20),
+      payload: qr.payload,
+    }));
+  }
+  return callSendApi({
+    messaging_type: "RESPONSE",
+    recipient: { id: psid },
+    message: messagePayload,
+  });
+}
+
 export async function sendFbProductCarousel(
   psid: string,
   elements: FbCarouselElement[],

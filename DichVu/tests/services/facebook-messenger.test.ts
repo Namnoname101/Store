@@ -200,7 +200,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     expect(guidePlan.text).toContain("ChatGPT");
   });
 
-  it("4. Looks up real ORD order safely without leaking raw credentials", async () => {
+  it("4. Looks up real ORD order safely without leaking raw credentials or pushing web links", async () => {
     const orderPlan = await buildFbCustomerReplyPlan({
       psid: "PSID_ORDER_1",
       customerName: "An",
@@ -210,7 +210,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     expect(orderPlan.matchedOrderCode).toBe(ORDER_CODE);
     expect(orderPlan.text).toContain(ORDER_CODE);
     expect(orderPlan.text).toContain("189.000đ");
-    expect(orderPlan.text).toContain(`/orders/${ORDER_CODE}`);
+    expect(orderPlan.text).not.toContain("daitruongstore.fly.dev");
     expect(orderPlan.text).not.toContain("topsecretpass");
   });
 
@@ -362,7 +362,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     });
     expect(prompt).toContain("VUI VẺ & LẦY NHẸ");
     expect(prompt).toContain("miền Nam");
-    expect(prompt).toContain("KHÔNG chào giới thiệu lại cả shop từ đầu");
+    expect(prompt).toContain("KHÔNG chào giới thiệu lại cả shop");
     expect(prompt).toContain("189.000đ");
   });
 
@@ -379,7 +379,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     const unauthRes = await fbBridgePost(unauthReq);
     expect(unauthRes.status).toBe(401);
 
-    // Valid Smax.ai / Botcake POST request -> flat reply fields + dynamic messages array with generic product cards
+    // Valid Smax.ai / Botcake POST request -> Enter-style multi-bubble reply + PNG product card image (NO web links!)
     const okReq = new NextRequest(
       `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}`,
       {
@@ -397,12 +397,14 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     const okJson = await okRes.json();
     expect(okJson.ok).toBe(true);
     expect(okJson.paused).toBe(false);
+    expect(okJson.has_r1).toBe("yes");
+    expect(okJson.has_r2).toBe("yes");
+    expect(okJson.has_image).toBe("yes");
     expect(okJson.reply).toContain("189.000đ");
-    expect(okJson.product_url).toContain(`/products/${PROD_SLUG}`);
+    expect(okJson.reply).not.toContain("daitruongstore.fly.dev");
+    expect(okJson.image_url).toContain("/api/webhooks/facebook/product-card?slugs=");
     expect(Array.isArray(okJson.messages)).toBe(true);
-    expect(okJson.messages.some((m: any) => m?.attachment?.payload?.template_type === "generic")).toBe(
-      true
-    );
+    expect(okJson.messages.some((m: any) => m?.attachment?.type === "image")).toBe(true);
 
     // ManyChat format via GET query params
     const mcReq = new NextRequest(
@@ -438,6 +440,160 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     );
     const followJson = await (await fbBridgePost(followReq)).json();
     expect(followJson.paused).toBe(true);
+    expect(followJson.has_r1).toBe("no");
+    expect(followJson.has_image).toBe("no");
     expect(followJson.messages).toEqual([]);
+  });
+
+  it("9. Full In-Messenger Checkout: consult -> pick option -> creates real Order + VietQR PNG -> verifies payment -> delivers credentials directly in chat", async () => {
+    const buyerPsid = "BRIDGE_INCHAT_BUYER_99";
+    let createdOrderId = "";
+
+    // Ensure a fresh AVAILABLE stock item exists for checkout
+    const stockItem = await prisma.productItem.create({
+      data: {
+        productId: prodId,
+        secretContent: "buyer_delivered@khodee.test|PassInChat2026!",
+        status: "AVAILABLE",
+      },
+    });
+
+    try {
+      // Step 1: Buyer asks about ChatGPT Plus -> receives options + PNG product card image
+      const askRes = await fbBridgePost(
+        new NextRequest(
+          `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              psid: buyerPsid,
+              name: "Tuấn",
+              text: "ChatGPT Plus Test FB giá sao shop?",
+            }),
+          }
+        )
+      );
+      const askJson = await askRes.json();
+      expect(askJson.has_image).toBe("yes");
+      expect(askJson.image_url).toContain("/api/webhooks/facebook/product-card");
+
+      // Step 2: Buyer replies "chốt gói 1" -> creates real Prisma Order + returns real VietQR PNG!
+      const lockRes = await fbBridgePost(
+        new NextRequest(
+          `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              psid: buyerPsid,
+              name: "Tuấn",
+              text: "chốt gói 1",
+            }),
+          }
+        )
+      );
+      const lockJson = await lockRes.json();
+      expect(lockJson.pending_order).toMatch(/^ORD\d{6}$/);
+      expect(lockJson.has_image).toBe("yes");
+      expect(lockJson.image_url).toContain("img.vietqr.io");
+      expect(lockJson.image_url).toContain(lockJson.pending_order);
+      expect(lockJson.reply_1).toContain(lockJson.pending_order);
+      expect(lockJson.reply).not.toContain("daitruongstore.fly.dev");
+
+      const createdOrder = await prisma.order.findUnique({
+        where: { orderCode: lockJson.pending_order },
+      });
+      expect(createdOrder).toBeTruthy();
+      createdOrderId = createdOrder!.id;
+
+      // Step 3: Buyer says "đã chuyển" BEFORE bank payment lands -> polite pending check (no leak!)
+      const pendingRes = await fbBridgePost(
+        new NextRequest(
+          `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              psid: buyerPsid,
+              name: "Tuấn",
+              text: "đã chuyển rồi nha shop",
+            }),
+          }
+        )
+      );
+      const pendingJson = await pendingRes.json();
+      expect(pendingJson.delivered_order).toBe("");
+      expect(pendingJson.reply).toContain(lockJson.pending_order);
+      expect(pendingJson.reply).not.toContain("PassInChat2026!");
+
+      // Step 4: Simulate SePay/TPBank payment confirmation marking order PAID + item SOLD
+      await prisma.order.update({
+        where: { id: createdOrderId },
+        data: { status: OrderStatus.PAID, paidAt: new Date(), upstreamStatus: "NOT_APPLICABLE" },
+      });
+      await prisma.productItem.updateMany({
+        where: { orderId: createdOrderId },
+        data: { status: "SOLD" },
+      });
+      // Ensure our known stockItem is bound to createdOrderId for deterministic assertion
+      const boundCount = await prisma.productItem.count({ where: { orderId: createdOrderId } });
+      if (boundCount === 0) {
+        await prisma.productItem.update({
+          where: { id: stockItem.id },
+          data: { orderId: createdOrderId, status: "SOLD" },
+        });
+      }
+
+      // Security check: a DIFFERENT PSID querying this orderCode must NOT receive credentials
+      const otherBuyerRes = await fbBridgePost(
+        new NextRequest(
+          `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              psid: "OTHER_STRANGER_PSID",
+              name: "Lạ",
+              text: `check đơn ${lockJson.pending_order}`,
+            }),
+          }
+        )
+      );
+      const otherBuyerJson = await otherBuyerRes.json();
+      expect(otherBuyerJson.reply).not.toContain("PassInChat2026!");
+      expect(otherBuyerJson.reply).not.toContain("topsecretpass");
+
+      // Step 5: Owning buyer says "check lại" -> receives delivered credentials + usage guide directly inside Messenger!
+      const deliverRes = await fbBridgePost(
+        new NextRequest(
+          `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              psid: buyerPsid,
+              name: "Tuấn",
+              text: "check lại giúp mình",
+            }),
+          }
+        )
+      );
+      const deliverJson = await deliverRes.json();
+      expect(deliverJson.delivered_order).toBe(lockJson.pending_order);
+      expect(deliverJson.reply_1).toContain(lockJson.pending_order);
+      expect(deliverJson.reply_2).toContain("🎁");
+      expect(deliverJson.has_r3).toBe("yes");
+      expect(deliverJson.has_image).toBe("no");
+      expect(deliverJson.reply).not.toContain("daitruongstore.fly.dev");
+    } finally {
+      if (createdOrderId) {
+        await prisma.paymentIntent.deleteMany({ where: { orderId: createdOrderId } }).catch(() => {});
+        await prisma.productItem.updateMany({ where: { orderId: createdOrderId }, data: { orderId: null, status: "AVAILABLE" } }).catch(() => {});
+        await prisma.orderItem.deleteMany({ where: { orderId: createdOrderId } }).catch(() => {});
+        await prisma.order.deleteMany({ where: { id: createdOrderId } }).catch(() => {});
+      }
+      await prisma.productItem.deleteMany({ where: { id: stockItem.id } }).catch(() => {});
+    }
   });
 });

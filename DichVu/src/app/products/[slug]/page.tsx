@@ -32,9 +32,17 @@ export async function generateMetadata({
     };
   }
 
+  const priceLabel = `${Math.round(product.price || 0).toLocaleString("vi-VN")}đ`;
+  const summary = product.description.replace(/\s+/g, " ").trim().slice(0, 155);
   return {
-    title: `${product.title} — Kho DEE`,
-    description: product.description.slice(0, 160),
+    title: `${product.title} (${priceLabel}) — Kho DEE`,
+    description: summary,
+    openGraph: {
+      title: `${product.title} — ${priceLabel} | Kho DEE`,
+      description: summary,
+      type: "website",
+      siteName: "Kho DEE (DaiTruong Store)",
+    },
   };
 }
 

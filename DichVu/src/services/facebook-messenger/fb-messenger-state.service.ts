@@ -28,6 +28,10 @@ export interface FbCustomerSession {
   humanPausedUntil?: number;
   lastEscalatedAt?: number;
   lastProductSlug?: string;
+  lastPresentedSlugs?: string[];
+  awaitingInputForSlug?: string;
+  pendingOrderCode?: string;
+  deliveredOrderCodes?: string[];
   history?: FbChatTurn[];
 }
 

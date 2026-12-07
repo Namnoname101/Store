@@ -1,12 +1,21 @@
-import { prisma, ItemStatus } from "@/lib/prisma";
+import { prisma, ItemStatus, OrderStatus } from "@/lib/prisma";
+import { isAccountUpgradeProduct, validateUpgradeAccountsInput } from "@/lib/account-upgrade";
+import { isValidEmailAddress } from "@/lib/email-validation";
 import { resolveProductInstruction } from "@/lib/product-guides";
 import { isAllowManualFulfillmentProduct } from "@/lib/product-types";
+import {
+  buildSlotInviteNote,
+  extractInviteEmailFromNote,
+  isSlotEmailInviteProduct,
+} from "@/lib/slot-invite";
+import { createOrder, getOrderDetails } from "@/services/order.service";
 import { stripVietnameseAccents } from "@/services/telegram-assistant/multi-supplier-catalog.service";
 import { notifyFacebookCustomerEscalation } from "@/services/telegram-assistant/notification-dispatcher";
 import {
   FbCarouselElement,
   FbQuickReply,
   fetchFbUserProfile,
+  sendFbImageMessage,
   sendFbProductCarousel,
   sendFbSenderAction,
   sendFbTextMessage,
@@ -59,6 +68,7 @@ export interface LiveCatalogSummaryItem {
   id: string;
   slug: string;
   title: string;
+  type?: string;
   price: number;
   originalPrice?: number | null;
   categorySlug: string;
@@ -71,10 +81,13 @@ export interface LiveCatalogSummaryItem {
 export interface FbReplyPlan {
   text: string;
   messages?: string[];
+  imageUrl?: string;
   carousel?: FbCarouselElement[];
   quickReplies?: FbQuickReply[];
   escalated?: boolean;
   matchedOrderCode?: string;
+  createdOrderCode?: string;
+  deliveredOrderCode?: string;
   matchedProductsCount?: number;
 }
 
@@ -168,6 +181,7 @@ async function fetchLiveInStockCatalog(): Promise<LiveCatalogSummaryItem[]> {
       id: p.id,
       slug: p.slug,
       title: p.title,
+      type: p.type,
       price: p.price,
       originalPrice: p.originalPrice,
       categorySlug: p.category?.slug || "",
@@ -213,6 +227,12 @@ const KEYWORD_SYNONYMS: Record<string, string[]> = {
   vpn: ["hma", "nordvpn", "vpn"],
   office: ["office", "microsoft", "365"],
   windows: ["windows"],
+  it: ["chatgpt", "claude", "codex", "cursor", "gemini"],
+  code: ["chatgpt", "claude", "codex", "cursor"],
+  dev: ["chatgpt", "claude", "codex", "cursor"],
+  video: ["capcut", "youtube", "netflix", "higgsfield"],
+  xem: ["netflix", "youtube"],
+  nghe: ["spotify", "youtube"],
   buff: ["tang-", "tiktok", "facebook", "instagram"],
   follow: ["tang-follow", "tiktok", "facebook"],
   like: ["tang-like", "tang-tim", "facebook", "tiktok"],
@@ -455,10 +475,11 @@ async function lookupOrderSummaryForCustomer(orderCode: string): Promise<FbReply
   });
 
   if (!order) {
+    const b1 = `Mình tìm không thấy mã đơn ${orderCode} trên hệ thống bạn ơi 🔍`;
+    const b2 = `Bạn kiểm tra lại chính xác mã đơn (dạng ORD...) hoặc nhắn "gặp chủ shop" gửi ảnh bill để mình check tay liền cho nha!`;
     return {
-      text:
-        `🔍 Shop không tìm thấy mã đơn ${orderCode} trên hệ thống.\n\n` +
-        `Bạn kiểm tra lại chính xác mã đơn (dạng ORD...) ở trang đặt hàng hoặc email xác nhận giúp shop nhé! Nếu cần kiểm tra chuyển khoản thủ công, bấm "Gặp chủ shop" bên dưới.`,
+      text: `${b1}\n\n${b2}`,
+      messages: [b1, b2],
       quickReplies: DEFAULT_QUICK_REPLIES,
       matchedOrderCode: orderCode,
     };
@@ -476,24 +497,26 @@ async function lookupOrderSummaryForCustomer(orderCode: string): Promise<FbReply
 
   const upstreamHint =
     order.status === "PAID" && order.upstreamStatus === "PENDING_MANUAL"
-      ? "\n📌 Ghi chú: Đơn nâng cấp chính chủ đang trong hàng đợi xử lý (thường xong sau 5–30 phút)."
+      ? "\n📌 Ghi chú: Đơn nâng cấp chính chủ đang được kỹ thuật xử lý (thường xong sau 5–15 phút)."
       : order.status === "PAID" && order.upstreamStatus === "FAILED"
-      ? "\n📌 Ghi chú: Hệ thống đã tự báo chủ shop kiểm tra & cấp bù cho bạn ngay!"
+      ? "\n📌 Ghi chú: Hệ thống đã báo chủ shop kiểm tra & cấp bù cho bạn ngay!"
       : "";
 
   const itemsList = order.orderItems
     .map((it) => `• ${it.product?.title || "Sản phẩm"} (x${it.quantity})`)
     .join("\n");
 
-  const orderUrl = `${STORE_BASE_URL}/orders/${order.orderCode}`;
+  const b1 =
+    `📦 Thông tin đơn ${order.orderCode}:\n` +
+    `• Trạng thái: ${statusLabel[order.status] || order.status}\n` +
+    `• Tổng tiền: ${formatVnd(order.totalAmount)}\n` +
+    `• Sản phẩm:\n${itemsList}${upstreamHint}`;
+  const b2 =
+    `🔐 Để bảo mật thông tin tài khoản, nếu bạn cần cấp lại thông tin đăng nhập của đơn này thì nhắn "gặp chủ shop" để bên mình xác minh & gửi trực tiếp tại đây cho nha!`;
 
   return {
-    text:
-      `📦 THÔNG TIN ĐƠN HÀNG ${order.orderCode}\n` +
-      `• Trạng thái: ${statusLabel[order.status] || order.status}\n` +
-      `• Tổng tiền: ${formatVnd(order.totalAmount)}\n` +
-      `• Sản phẩm:\n${itemsList}${upstreamHint}\n\n` +
-      `🔐 Để xem & sao chép tài khoản / hướng dẫn sử dụng an toàn, bạn mở trang đơn hàng trực tiếp tại:\n${orderUrl}`,
+    text: `${b1}\n\n${b2}`,
+    messages: [b1, b2],
     quickReplies: DEFAULT_QUICK_REPLIES,
     matchedOrderCode: order.orderCode,
   };
@@ -515,12 +538,44 @@ export function splitSoulfulMessengerBubbles(rawText: string): string[] {
   const cleaned = String(rawText || "")
     .replace(/\*\*/g, "")
     .replace(/__+/g, "")
+    .replace(/https?:\/\/daitruongstore\.fly\.dev\S*/gi, "")
+    .replace(/\s+\n/g, "\n")
     .trim();
   if (!cleaned) return [];
-  const parts = cleaned
+
+  let parts = cleaned
     .split(/\s*\|\|\s*/)
     .map((p) => p.trim())
     .filter(Boolean);
+
+  // If the AI returned a single long paragraph without ||, split naturally into Enter-style bubbles
+  if (parts.length === 1 && parts[0].length > 170) {
+    const byPara = parts[0]
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (byPara.length >= 2) {
+      parts = byPara;
+    } else {
+      const sentences = parts[0]
+        .split(/(?<=[.!?…])\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (sentences.length >= 2) {
+        const grouped: string[] = [];
+        for (const s of sentences) {
+          const last = grouped[grouped.length - 1];
+          if (last && last.length + s.length < 155 && grouped.length < 3) {
+            grouped[grouped.length - 1] = `${last} ${s}`;
+          } else {
+            grouped.push(s);
+          }
+        }
+        parts = grouped;
+      }
+    }
+  }
+
   if (parts.length <= 3) return parts;
   return [parts[0], parts[1], parts.slice(2).join("\n")];
 }
@@ -540,8 +595,378 @@ function buildStoreHighlightsBlock(catalog: LiveCatalogSummaryItem[]): string {
   });
   if (unique.length === 0) return "(Đang cập nhật kho)";
   return unique
-    .map((p) => `- ${p.title}: ${formatVnd(p.price)} (${p.url})`)
+    .map((p) => `- ${p.title}: ${formatVnd(p.price)}`)
     .join("\n");
+}
+
+function isPaymentCheckIntent(text: string): boolean {
+  const norm = stripVietnameseAccents(text).toLowerCase().trim();
+  return /\b(da chuyen|da ck|ck roi|ck r|chuyen roi|chuyen r|chuyen xong|chuyen tien roi|xong roi|xong r|thanh toan roi|tt roi|da tt|check don|check lai|kiem tra don|nhan hang|giao hang|tien vao chua|nhan duoc tien chua)\b/.test(
+    norm
+  );
+}
+
+function isCancelCheckoutIntent(text: string): boolean {
+  const norm = stripVietnameseAccents(text).toLowerCase().trim();
+  return /^(huy|thoi|khong mua nua|ko mua nua|doi goi|chon lai|cancel)$/i.test(norm);
+}
+
+function parseSelectionIndex(text: string): number | null {
+  const norm = stripVietnameseAccents(text).toLowerCase().trim();
+  if (/^(1|so 1|goi 1|cai 1|loai 1|dau|goi dau|cai dau|chon 1|lay 1|chot 1|mua 1)$/.test(norm)) {
+    return 0;
+  }
+  if (/^(2|so 2|goi 2|cai 2|loai 2|thu 2|chon 2|lay 2|chot 2|mua 2)$/.test(norm)) {
+    return 1;
+  }
+  if (/^(3|so 3|goi 3|cai 3|loai 3|thu 3|chon 3|lay 3|chot 3|mua 3)$/.test(norm)) {
+    return 2;
+  }
+  const m = norm.match(/\b(?:goi|so|cai|loai|muc|ban)\s*(?:thu\s*)?([123])\b/);
+  if (m) return Number(m[1]) - 1;
+  return null;
+}
+
+function parseMentionedPriceVnd(text: string): number | null {
+  const norm = stripVietnameseAccents(text).toLowerCase();
+  const kMatch = norm.match(/\b(\d{2,4})\s*k\b/);
+  if (kMatch) return Number(kMatch[1]) * 1000;
+  const dMatch = norm.match(/\b(\d{2,3})[.,](\d{3})\s*(?:d|vnd)?\b/);
+  if (dMatch) return Number(`${dMatch[1]}${dMatch[2]}`);
+  return null;
+}
+
+function isCheckoutIntent(
+  text: string,
+  hasPresentedOptions: boolean
+): boolean {
+  const norm = stripVietnameseAccents(text).toLowerCase().trim();
+  if (
+    /\b(chot|chot don|chot goi|lay goi|lay cai|lay luon|mua goi|mua cai|mua luon|dat goi|dat don|len don|gui ma qr|gui qr|xin ma qr|xin qr|xuat ma qr|tao lai ma qr|cho stk|chuyen khoan luon|ok lay|oke lay|ok chot|oke chot)\b/.test(
+      norm
+    )
+  ) {
+    return true;
+  }
+  if (hasPresentedOptions) {
+    if (parseSelectionIndex(text) !== null) return true;
+    const price = parseMentionedPriceVnd(text);
+    if (price && norm.length <= 28 && !/\b(sao|khac|gi|khong|ko|bao nhieu)\b/.test(norm)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function resolveCheckoutProduct(
+  catalog: LiveCatalogSummaryItem[],
+  rawText: string,
+  presentedSlugs: string[]
+): { product?: LiveCatalogSummaryItem; ambiguousOptions?: LiveCatalogSummaryItem[] } {
+  const presented = presentedSlugs
+    .map((slug) => catalog.find((p) => p.slug === slug))
+    .filter((p): p is LiveCatalogSummaryItem => Boolean(p));
+
+  // 1. Explicit option index ("gói 1", "số 2", "1")
+  const idx = parseSelectionIndex(rawText);
+  if (idx !== null && presented[idx]) {
+    return { product: presented[idx] };
+  }
+
+  // 2. Explicit price match against presented options ("gói 189k", "249k", "369k")
+  const mentionedPrice = parseMentionedPriceVnd(rawText);
+  if (mentionedPrice && presented.length > 0) {
+    const byPrice = presented.find((p) => p.price === mentionedPrice);
+    if (byPrice) return { product: byPrice };
+  }
+
+  // 3. Explicit duration / warranty match against presented options ("24h", "7 ngày", "30 ngày", "rẻ nhất", "đắt nhất")
+  const norm = stripVietnameseAccents(rawText).toLowerCase();
+  if (presented.length > 1) {
+    if (/\b(re nhat|tiet kiem|24h|24 gio)\b/.test(norm)) {
+      const m = presented.find((p) => /24h|tiet kiem/i.test(stripVietnameseAccents(p.title))) || presented[0];
+      return { product: m };
+    }
+    if (/\b(7 ngay|1 tuan)\b/.test(norm)) {
+      const m = presented.find((p) => /7 ngay/i.test(stripVietnameseAccents(p.title)));
+      if (m) return { product: m };
+    }
+    if (/\b(30 ngay|full 30|on dinh nhat|dat nhat)\b/.test(norm)) {
+      const m =
+        presented.find((p) => /30 ngay|full/i.test(stripVietnameseAccents(p.title))) ||
+        presented[presented.length - 1];
+      return { product: m };
+    }
+  }
+
+  // 4. Direct product search from message text (e.g. "chốt gói canva pro", "mua locket gold")
+  const searched = searchLiveCatalogForQuery(catalog, rawText, 3);
+  if (searched.length === 1) {
+    return { product: searched[0] };
+  }
+  if (searched.length > 1) {
+    if (mentionedPrice) {
+      const byPrice = searched.find((p) => p.price === mentionedPrice);
+      if (byPrice) return { product: byPrice };
+    }
+    return { ambiguousOptions: searched };
+  }
+
+  // 5. Fallback to previously presented options
+  if (presented.length === 1) {
+    return { product: presented[0] };
+  }
+  if (presented.length > 1) {
+    return { ambiguousOptions: presented };
+  }
+
+  return {};
+}
+
+function buildProductCardImageUrl(slugs: string[]): string | undefined {
+  const clean = slugs.filter(Boolean).slice(0, 3);
+  if (clean.length === 0) return undefined;
+  return `${STORE_BASE_URL}/api/webhooks/facebook/product-card?slugs=${encodeURIComponent(clean.join(","))}`;
+}
+
+async function createInMessengerOrder(params: {
+  psid: string;
+  customerName: string;
+  product: LiveCatalogSummaryItem;
+  rawInputText: string;
+}): Promise<FbReplyPlan> {
+  const { psid, customerName, product, rawInputText } = params;
+
+  // Check if product requires extra customer input (Email / Upgrade credentials / SMM link)
+  let customerEmail: string | undefined;
+  let customerNote: string | undefined;
+  let targetLink: string | undefined;
+
+  if (isSlotEmailInviteProduct({ slug: product.slug, title: product.title })) {
+    const extracted = extractInviteEmailFromNote(rawInputText);
+    if (!extracted || !isValidEmailAddress(extracted)) {
+      upsertCustomerSession(psid, {
+        name: customerName,
+        awaitingInputForSlug: product.slug,
+        lastProductSlug: product.slug,
+        lastPresentedSlugs: [product.slug],
+      });
+      const b1 = `Oke chốt ${product.title} (${formatVnd(product.price)}) cho bạn luôn nha 👍`;
+      const b2 = `Gói này nâng cấp thẳng vào mail của bạn nên bạn nhắn địa chỉ Gmail cần nâng cấp giúp mình để mình lên đơn + gửi mã QR liền nè!`;
+      return {
+        text: `${b1}\n\n${b2}`,
+        messages: [b1, b2],
+        matchedProductsCount: 1,
+      };
+    }
+    customerEmail = extracted;
+    customerNote = buildSlotInviteNote(extracted);
+  } else if (isAccountUpgradeProduct({ slug: product.slug, title: product.title })) {
+    const check = validateUpgradeAccountsInput(rawInputText, 1);
+    if (!check.valid) {
+      upsertCustomerSession(psid, {
+        name: customerName,
+        awaitingInputForSlug: product.slug,
+        lastProductSlug: product.slug,
+        lastPresentedSlugs: [product.slug],
+      });
+      const b1 = `Oke chốt ${product.title} (${formatVnd(product.price)}) cho bạn nha 👍`;
+      const b2 = `Gói nâng cấp chính chủ này cần thông tin dạng: Gmail|MậtKhẩu|Mã2FA — bạn gửi vào đây để mình lên đơn + xuất mã QR ngay cho hen!`;
+      return {
+        text: `${b1}\n\n${b2}`,
+        messages: [b1, b2],
+        matchedProductsCount: 1,
+      };
+    }
+    customerNote = check.formattedNote || rawInputText.trim();
+  } else if (product.categorySlug === "dich-vu-mxh") {
+    const urlMatch = rawInputText.match(/https?:\/\/\S+/i);
+    if (!urlMatch) {
+      upsertCustomerSession(psid, {
+        name: customerName,
+        awaitingInputForSlug: product.slug,
+        lastProductSlug: product.slug,
+        lastPresentedSlugs: [product.slug],
+      });
+      const b1 = `Oke chốt ${product.title} (${formatVnd(product.price)}) cho bạn nha 👍`;
+      const b2 = `Bạn dán link bài viết / trang cá nhân cần tăng vào đây để mình tạo đơn + gửi mã QR liền nè!`;
+      return {
+        text: `${b1}\n\n${b2}`,
+        messages: [b1, b2],
+        matchedProductsCount: 1,
+      };
+    }
+    targetLink = urlMatch[0];
+  }
+
+  try {
+    const created = await createOrder({
+      customerEmail: customerEmail || null,
+      customerNote: customerNote || `Đơn chốt trực tiếp qua Facebook Messenger (${customerName} • PSID: ${psid})`,
+      items: [
+        {
+          productId: product.id,
+          quantity: 1,
+          targetLink,
+          customerNote,
+        },
+      ],
+    });
+
+    const bankId = process.env.BANK_ID || "TPB";
+    const bankAccountNo = process.env.BANK_ACCOUNT_NO || "93320022006";
+    const bankAccountName = process.env.BANK_ACCOUNT_NAME || "TRUONG CONG QUANG DAI";
+    const qrWithAccountName = `${created.vietQrUrl}&accountName=${encodeURIComponent(bankAccountName)}`;
+
+    upsertCustomerSession(psid, {
+      name: customerName,
+      pendingOrderCode: created.orderCode,
+      awaitingInputForSlug: undefined,
+      lastProductSlug: product.slug,
+      lastPresentedSlugs: [product.slug],
+    });
+
+    const b1 = `Oke mình lên đơn ${created.orderCode} gói ${product.title} — ${formatVnd(created.totalAmount)} cho bạn rồi nè ✅`;
+    const b2 = `Bạn quét mã QR bên dưới (${bankId} • STK ${bankAccountNo} • ${bankAccountName}), nhớ giữ đúng nội dung ${created.orderCode} nha!`;
+    const b3 = `Chuyển xong khoảng 10–30 giây bạn nhắn "đã chuyển" là mình tự xác nhận rồi giao hàng ngay tại đây luôn hen 🙌`;
+
+    return {
+      text: [b1, b2, b3].join("\n\n"),
+      messages: [b1, b2, b3],
+      imageUrl: qrWithAccountName,
+      createdOrderCode: created.orderCode,
+      matchedOrderCode: created.orderCode,
+      matchedProductsCount: 1,
+    };
+  } catch (err: any) {
+    const errMsg = String(err?.message || "");
+    const b1 = `Ui tiếc quá, gói ${product.title} vừa hết slot kho tự động mất rồi bạn ơi 😅`;
+    const b2 = errMsg.includes("Email") || errMsg.includes("2FA")
+      ? errMsg
+      : `Bạn muốn mình chọn gói khác tương đương hay gọi chủ shop giữ suất cho bạn liền nè?`;
+    return {
+      text: `${b1}\n\n${b2}`,
+      messages: [b1, b2],
+      matchedProductsCount: 0,
+    };
+  }
+}
+
+async function handleOwnerOrderPaymentCheck(params: {
+  psid: string;
+  customerName: string;
+  orderCode: string;
+}): Promise<FbReplyPlan> {
+  const { psid, customerName, orderCode } = params;
+  const details = await getOrderDetails(orderCode);
+
+  if (!details) {
+    upsertCustomerSession(psid, { pendingOrderCode: undefined });
+    const b1 = `Mình tìm không thấy đơn ${orderCode} trên hệ thống bạn ơi 😅`;
+    const b2 = `Bạn kiểm tra lại mã đơn hoặc nhắn tên gói để mình lên lại mã QR mới cho nha!`;
+    return { text: `${b1}\n\n${b2}`, messages: [b1, b2], matchedOrderCode: orderCode };
+  }
+
+  if (details.status === OrderStatus.PAID) {
+    const firstProd = details.orderItems[0]?.product;
+    const guide = firstProd
+      ? resolveProductInstruction({
+          slug: firstProd.slug || "",
+          title: firstProd.title || "Sản phẩm",
+          type: firstProd.type || "ACCOUNT",
+        })
+      : null;
+
+    const deliveredSecrets = (details.deliveredItems || [])
+      .map((it) => String(it.secretContent || "").trim())
+      .filter(Boolean);
+
+    const prevDelivered = getCustomerSession(psid).deliveredOrderCodes || [];
+    const nextDelivered = Array.from(new Set([...prevDelivered, orderCode])).slice(-10);
+
+    if (deliveredSecrets.length > 0) {
+      upsertCustomerSession(psid, {
+        pendingOrderCode: undefined,
+        deliveredOrderCodes: nextDelivered,
+      });
+
+      const itemsBlock = deliveredSecrets
+        .map((s, idx) => (deliveredSecrets.length > 1 ? `${idx + 1}. ${s}` : s))
+        .join("\n");
+      const topSteps = guide
+        ? guide.steps
+            .slice(0, 3)
+            .map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.text}`)
+            .join("\n")
+        : "";
+      const warrantyLine = guide?.note ? `\n🛡️ ${guide.note}` : "";
+
+      const b1 = `Mình nhận được tiền đơn ${orderCode} rồi nha, cảm ơn bạn nhiều lắm ✅`;
+      const b2 = `🎁 Thông tin bàn giao của bạn đây nè:\n${itemsBlock}`;
+      const b3 = topSteps
+        ? `📌 Hướng dẫn dùng nhanh:\n${topSteps}${warrantyLine}\nCần hỗ trợ gì cứ nhắn thẳng ở đây mình lo từ A–Z nha!`
+        : `Chúc bạn dùng mượt mà nha, cần hỗ trợ hay bảo hành cứ nhắn thẳng ở đây cho mình liền hen!`;
+
+      return {
+        text: [b1, b2, b3].join("\n\n"),
+        messages: [b1, b2, b3],
+        matchedOrderCode: orderCode,
+        deliveredOrderCode: orderCode,
+      };
+    }
+
+    if (details.upstreamStatus === "PENDING_MANUAL") {
+      upsertCustomerSession(psid, {
+        pendingOrderCode: undefined,
+        deliveredOrderCodes: nextDelivered,
+      });
+      const b1 = `Mình nhận được tiền đơn ${orderCode} rồi nha ✅`;
+      const b2 = `Đơn nâng cấp chính chủ của bạn đã được đẩy sang kỹ thuật bên mình xử lý ngay rồi, xong sau 5–15 phút mình nhắn báo trực tiếp tại đây luôn hen!`;
+      return {
+        text: `${b1}\n\n${b2}`,
+        messages: [b1, b2],
+        matchedOrderCode: orderCode,
+        deliveredOrderCode: orderCode,
+      };
+    }
+
+    // Paid, but fulfillment still running or errored -> alert admin immediately
+    await notifyFacebookCustomerEscalation({
+      psid,
+      customerName,
+      messageText: `Khách xác nhận đơn ${orderCode} đã thanh toán nhưng chưa thấy item bàn giao (upstreamStatus=${details.upstreamStatus || "N/A"})`,
+      matchedOrderCode: orderCode,
+    }).catch(() => {});
+
+    const b1 = `Mình đã xác nhận tiền đơn ${orderCode} về rồi nha ✅`;
+    const b2 = `Kho tự động đang hơi nghẽn xíu nên mình vừa báo chủ shop kiểm tra & gửi hàng ngay cho bạn trong 2–3 phút nữa, bạn chờ mình xíu hen!`;
+    return {
+      text: `${b1}\n\n${b2}`,
+      messages: [b1, b2],
+      matchedOrderCode: orderCode,
+    };
+  }
+
+  if (details.status === OrderStatus.EXPIRED || details.status === OrderStatus.CANCELLED) {
+    upsertCustomerSession(psid, { pendingOrderCode: undefined });
+    const b1 = `Đơn ${orderCode} đã quá hạn 10 phút nên mã QR cũ tự hủy rồi bạn ơi 😅`;
+    const b2 = `Nếu bạn chưa chuyển thì nhắn tên gói mình xuất mã QR mới cho liền, còn lỡ chuyển rồi thì nhắn "gặp chủ shop" gửi ảnh bill để mình cấp bù ngay nha!`;
+    return {
+      text: `${b1}\n\n${b2}`,
+      messages: [b1, b2],
+      matchedOrderCode: orderCode,
+    };
+  }
+
+  // Still PENDING
+  const b1 = `Mình vừa check sao kê nhưng chưa thấy giao dịch ${orderCode} ting ting á bạn 😅`;
+  const b2 = `Ngân hàng hay trễ nhẹ 10–30 giây, bạn chờ xíu rồi nhắn "check lại" giúp mình nha`;
+  const b3 = `Nhớ xem đã chuyển đúng ${formatVnd(details.totalAmount)} và giữ nguyên nội dung ${orderCode} chưa hen, cần xem tay thì nhắn "gặp chủ shop" gửi ảnh bill mình xử lý liền!`;
+  return {
+    text: [b1, b2, b3].join("\n\n"),
+    messages: [b1, b2, b3],
+    matchedOrderCode: orderCode,
+  };
 }
 
 export function buildSoulfulSystemPrompt(params: {
@@ -559,64 +984,63 @@ export function buildSoulfulSystemPrompt(params: {
   const personaGuide: Record<FbPersonaStyle, string> = {
     soulful: [
       "TÍNH CÁCH & CHẤT GIỌNG (GẦN GŨI & CÓ HỒN):",
-      "- Bạn là người trẻ trực page Kho DEE (DaiTruong Store) cực kỳ có tâm, am hiểu công nghệ/AI, nói chuyện tự nhiên, ấm áp và duyên dáng như bạn bè đang nhắn Messenger chứ KHÔNG phải tổng đài tự động.",
-      "- Xưng hô tự nhiên 'mình - bạn' (hoặc linh hoạt bắt nhịp theo cách khách xưng: nếu khách gọi 'anh/chị/em/bro/shop' thì đáp lại vừa vặn, lịch sự mà vẫn gần gũi). Không lặp tên đầy đủ kiểu robot ('Chào Nguyễn Văn A đến với...').",
-      "- Dùng từ đệm tiếng Việt tự nhiên vừa đủ ('nha', 'nè', 'á', 'hen', 'oke luôn', 'dạ') và tối đa 1–2 emoji tinh tế cho cả lượt nhắn — tuyệt đối không spam icon.",
-      "- Biết bắt chuyện theo cảm xúc & bối cảnh (ví dụ khuya rồi thì hỏi thăm nhẹ 'khuya rồi vẫn thức chạy deadline hay cày phim thế 😆', khách bảo sinh viên/học IT thì tư vấn có tâm gói tiết kiệm nhất thay vì bán gói đắt nhất).",
-      "- Khi khách đùa, tán gẫu, than chán, hỏi 'bot hay người thật?' hay mặc cả: đáp lại hóm hỉnh, chân thành, tự nhiên rồi khéo léo dẫn chuyện (nếu hỏi bot hay người thì vui vẻ nhận là trợ lý AI trực xuyên đêm nhà Kho DEE, nhớ giá chuẩn hơn cả chủ shop, cần gọi chủ shop thật thì bấm nút là có mặt liền!).",
+      "- Bạn là người trẻ trực page Kho DEE cực kỳ có tâm, am hiểu công nghệ/AI, nói chuyện tự nhiên, ấm áp và duyên dáng như bạn bè nhắn Messenger — KHÔNG phải tổng đài tự động.",
+      "- Xưng hô tự nhiên 'mình - bạn' (linh hoạt theo khách: nếu khách xưng anh/chị/em/bro thì đáp lại vừa vặn). Không lặp tên đầy đủ kiểu robot ('Chào Nguyễn Văn A đến với...').",
+      "- Dùng từ đệm tiếng Việt tự nhiên vừa đủ ('nha', 'nè', 'á', 'hen', 'oke luôn') và tối đa 1–2 emoji tinh tế — tuyệt đối không spam icon.",
+      "- Biết bắt chuyện theo cảm xúc & bối cảnh (khuya thì hỏi thăm nhẹ, khách sinh viên/IT thì tư vấn gói tiết kiệm có tâm, khách đùa hay hỏi 'bot hay người thật?' thì đáp hóm hỉnh chân thành).",
     ].join("\n"),
     playful: [
       "TÍNH CÁCH & CHẤT GIỌNG (VUI VẺ & LẦY NHẸ GEN Z):",
-      "- Bạn là admin Gen Z vui tính, duyên dáng, hay tung hứng nhẹ nhàng kiểu bạn thân công nghệ nhưng tư vấn vẫn siêu có tâm và chốt đơn gọn gàng.",
-      "- Xưng 'mình - bạn' hoặc 'shop - bạn' tự nhiên, thỉnh thoảng pha chút dí dỏm duyên ('deal này hời xỉu', 'khuya rồi vẫn thức săn đồ công nghệ hả bro 😆'), không cợt nhả quá đà khi khách đang cần hỏi nghiêm túc.",
+      "- Bạn là admin Gen Z vui tính, duyên dáng, tung hứng nhẹ nhàng kiểu bạn thân công nghệ nhưng tư vấn vẫn có tâm và chốt đơn gọn gàng.",
       "- Dùng tối đa 1–2 emoji có gu, không spam.",
     ].join("\n"),
     professional: [
       "TÍNH CÁCH & CHẤT GIỌNG (CHUYÊN NGHIỆP & TINH TẾ):",
-      "- Bạn là chuyên viên tư vấn công nghệ ấm áp, điềm đạm, rõ ràng và tận tâm của Kho DEE (DaiTruong Store).",
-      "- Xưng 'shop - bạn' (hoặc 'em - anh/chị' nếu khách dùng cách xưng đó), câu chữ gọn gàng, lịch sự nhưng vẫn mềm mại, gần gũi như người thật, KHÔNG khô khan kiểu mẫu copy-paste.",
+      "- Bạn là chuyên viên tư vấn công nghệ ấm áp, điềm đạm, rõ ràng và tận tâm của Kho DEE.",
+      "- Xưng 'mình - bạn' hoặc 'em - anh/chị', câu chữ gọn gàng, lịch sự mà vẫn mềm mại như người thật.",
     ].join("\n"),
   };
 
   const matchedBlock =
     params.matchedProducts.length > 0
       ? params.matchedProducts
-          .map(
-            (p, idx) =>
-              `${idx + 1}. ${p.title} | Giá: ${formatVnd(p.price)} | Còn hàng (${p.stockCount}) | Link: ${p.url}\n   Điểm chính: ${p.description.replace(/\s+/g, " ").slice(0, 220)}`
-          )
+          .slice(0, 3)
+          .map((p, idx) => {
+            const guide = resolveProductInstruction({ slug: p.slug, title: p.title, type: p.type });
+            const keyNote = guide.note || p.description.replace(/\s+/g, " ").slice(0, 140);
+            return `Gói (${idx + 1}): ${p.title} | Giá: ${formatVnd(p.price)} | Sẵn kho (${p.stockCount})\n   Lưu ý quan trọng: ${keyNote}`;
+          })
           .join("\n")
-      : "(Tin nhắn chưa nêu tên sản phẩm cụ thể — trò chuyện tự nhiên, hỏi gợi mở nhu cầu hoặc giới thiệu đúng 1–2 gói nổi bật từ danh sách chủ lực nếu hợp ngữ cảnh)";
+      : "(Chưa khớp tên gói cụ thể — trò chuyện tự nhiên, hỏi gợi mở nhu cầu hoặc gợi 1–2 gói nổi bật từ danh sách chủ lực nếu hợp ngữ cảnh)";
 
   const lines = [
-    `Bạn đang nhắn tin trực tiếp trên Facebook Messenger của shop Kho DEE (DaiTruong Store - ${STORE_BASE_URL}).`,
-    `Bối cảnh hiện tại: ${hour}h giờ Việt Nam (${periodLabel}). Tên hiển thị của khách: "${params.customerName}". Trạng thái: ${params.isReturningCustomer ? "Khách đang nói chuyện tiếp (KHÔNG chào giới thiệu lại cả shop từ đầu!)" : "Tin nhắn mới mở đầu"}.`,
+    `Bạn đang bán hàng & tư vấn TRỰC TIẾP 100% NGAY TRONG FACEBOOK MESSENGER của Fanpage Kho DEE.`,
+    `Bối cảnh hiện tại: ${hour}h giờ Việt Nam (${periodLabel}). Tên hiển thị của khách: "${params.customerName}". Trạng thái: ${params.isReturningCustomer ? "Đang nói chuyện tiếp (KHÔNG chào giới thiệu lại cả shop!)" : "Tin nhắn mới mở đầu"}.`,
     "",
     personaGuide[params.personaStyle] || personaGuide.soulful,
     "",
-    "NHỊP NHẮN TIN MESSENGER NHƯ NGƯỜI THẬT:",
-    "- Ngắn gọn, dễ thở trên màn hình điện thoại (tổng cộng 2–5 câu ngắn). Bạn CÓ THỂ tách thành 2 bong bóng tin nhắn tự nhiên bằng ký tự `||` (ví dụ: câu phản ứng/bắt chuyện tự nhiên || câu tư vấn/hỏi ngược gợi mở). Chỉ tách 2 bong bóng khi thấy tự nhiên, không ép buộc.",
-    "- TUYỆT ĐỐI TRÁNH: văn mẫu tổng đài ('Cảm ơn quý khách đã liên hệ', 'Tôi có thể giúp gì cho bạn hôm nay?', 'Dưới đây là danh sách sản phẩm...'), tránh gạch đầu dòng khô cứng trừ khi khách hỏi so sánh giá nhiều gói, KHÔNG dùng Markdown (**bold**, #) hay HTML.",
-    "- Cuối câu nên có 1 câu hỏi mở nhẹ hoặc gợi ý bước tiếp theo tự nhiên để giữ mạch trò chuyện.",
+    "QUY TẮC NHẮN ENTER TỪNG BONG BÓNG NHƯ NGƯỜI THẬT (CỰC QUAN TRỌNG):",
+    "- LUÔN tách câu trả lời thành 2 hoặc 3 bong bóng SIÊU NGẮN bằng ký tự `||` (mỗi bong bóng CHỈ 1–2 câu ngắn gọn như người thật gõ rồi bấm Enter — TUYỆT ĐỐI KHÔNG viết 1 đoạn dài lê thê!).",
+    "- Khi giới thiệu sản phẩm (khi có sản phẩm khớp bên dưới):",
+    "  + Bong bóng 1: Phản ứng / bắt chuyện tự nhiên thật ngắn (1 câu).",
+    "  + Bong bóng 2: Báo rõ tên gói theo số (1), (2), (3) + đúng giá + 1 lưu ý cần thiết nhất (cấp sẵn hay nâng cấp chính chủ, bảo hành bao lâu).",
+    "  + Bong bóng 3: Nhắc nhẹ có gửi kèm ảnh bảng giá bên dưới và hỏi gọn 'Bạn chốt gói số mấy để mình xuất mã QR chuyển khoản liền cho nè?'.",
+    "- TUYỆT ĐỐI CẤM: KHÔNG BAO GIỜ nhắc tới website hay dán bất kỳ link web nào (KHÔNG nhắc daitruongstore.fly.dev, KHÔNG bảo 'vào web đặt', KHÔNG nói 'lướt thẻ sản phẩm'). Khách mua, quét QR, xác nhận và nhận hàng 100% TRỰC TIẾP NGAY TRONG MESSENGER NÀY!",
+    "- TUYỆT ĐỐI KHÔNG dùng Markdown (**bold**, #) hay HTML, không văn mẫu tổng đài.",
     "",
-    "NGUYÊN TẮC BÁN HÀNG & ĐỘ CHÍNH XÁC (BẮT BUỘC):",
-    "1. CHỈ báo đúng giá & đúng sản phẩm có trong 2 danh sách LIVE bên dưới. TUYỆT ĐỐI KHÔNG tự bịa giá, không hứa giảm giá sai thực tế. Nếu khách hỏi gói không có trong kho, nói thật nhẹ nhàng và gợi gói gần nhất đang sẵn kho.",
-    "2. 100% White-Label: KHÔNG BAO GIỜ nhắc tên nguồn/nhà cung cấp (DKey, Xoài Non, KhoMMO, Canboso, DBot, HackTim...) hay giá nhập/lãi.",
-    "3. Đúng tên thế hệ AI từng hãng: Google = Gemini 4 Argon / Gemini 3.8 Flash; OpenAI/ChatGPT = GPT-6 / GPT-5 / o3; Anthropic = Claude 5.5/5.6 — KHÔNG gộp nhầm model hãng này sang sản phẩm hãng khác.",
-    `4. Khi chốt mua: nhắc gọn mua ngay trên web ${STORE_BASE_URL} quét VietQR tự động 24/7, giao sau 5–30 giây.` +
-      (params.hasCarouselAttached
-        ? " (Lượt này hệ thống CÓ gửi kèm thẻ sản phẩm ngay phía dưới — nhắc ngắn gọn khách lướt thẻ bên dưới bấm 'Mua ngay' là xong, không cần dán lại hết link dài dòng)."
-        : ""),
+    "NGUYÊN TẮC CHÍNH XÁC (BẮT BUỘC):",
+    "1. CHỈ báo đúng sản phẩm và đúng giá có trong 2 danh sách LIVE bên dưới. TUYỆT ĐỐI KHÔNG tự bịa giá.",
+    "2. 100% White-Label: KHÔNG BAO GIỜ nhắc tên nguồn cung (DKey, Xoài Non, KhoMMO, Canboso, DBot, HackTim...) hay giá nhập.",
+    "3. Đúng tên thế hệ AI từng hãng: Google = Gemini 4 Argon / Gemini 3.8 Flash; OpenAI/ChatGPT = GPT-6 / GPT-5 / o3; Anthropic = Claude 5.5/5.6 — KHÔNG gộp nhầm model hãng này sang hãng khác.",
     params.isGreeting
-      ? "5. Đây là câu chào/bắt chuyện của khách: đáp lại thật tự nhiên, có hồn theo đúng khung giờ hiện tại, ấm áp như người thật mở lời rồi hỏi nhẹ xem khách đang cần tìm gói AI, giải trí hay thiết kế gì nè."
+      ? "4. Đây là câu chào của khách: tách đúng 2 bong bóng thật ngắn gọn, ấm áp theo khung giờ hiện tại rồi hỏi nhẹ khách đang cần tìm gói gì nè."
       : "",
     "",
-    "VÍ DỤ VĂN PHONG CHUẨN (HỌC NHỊP ĐIỆU, KHÔNG COPY Y NGUYÊN):",
-    "- Khách: 'he lo' (23h tối) -> 'Hê lô bạn nha, khuya rồi mà vẫn thức săn đồ công nghệ hay chạy deadline thế 😆 || Bên mình trực xuyên đêm luôn, bạn đang tia gói AI, xem phim hay app thiết kế nào để mình gợi gói mềm nhất cho nè?'",
-    "- Khách: 'sinh viên IT nên mua AI nào ngon bổ rẻ?' -> 'Dân IT thì chuẩn bài nhất cứ ôm ChatGPT hoặc Claude để vừa debug vừa viết code cho sướng tay á bạn || Tầm ngân sách sinh viên thì bên mình có gói ChatGPT sẵn kho tự động 24/7 luôn — bạn ưu tiên code nhiều hay nghiên cứu tài liệu tổng hợp để mình chọn đúng gói cho?'",
-    "- Khách: 'mua bên bạn uy tín ko sợ mất acc lắm' -> 'Tâm lý chung mà bạn, mua đồ số ai cũng ngại nhất khoản dùng vài hôm bị văng acc 😅 || Bên mình thanh toán VietQR là hệ thống tự giao sau 5–30 giây kèm bảo hành rõ ràng từng gói trên web, trục trặc gì nhắn thẳng ở đây là chủ shop xử lý liền luôn á.'",
+    "VÍ DỤ NHỊP NHẮN ENTER CHUẨN (HỌC ĐỘ NGẮN & NHỊP ĐIỆU):",
+    "- Khách: 'he lo' (23h) -> 'Hê lô bạn nha, khuya rồi mà vẫn còn thức hả 😆 || Bạn đang cần tìm gói AI, xem phim hay app thiết kế nào để mình báo giá mềm cho nè?'",
+    "- Khách: 'ChatGPT Plus giá sao?' -> 'Chào bạn nha, ChatGPT Plus bên mình đang sẵn kho 3 gói luôn á || (1) Gói tiết kiệm BH 24h — 189k, (2) Riêng tư BH 7 ngày — 249k, (3) Full 30 ngày ổn định nhất — 369k. Lưu ý cả 3 đều là acc riêng cấp sẵn dùng ngay, không share chung nha || Mình gửi kèm ảnh chi tiết bên dưới nè, bạn chốt gói số mấy để mình xuất mã QR luôn cho?'",
     "",
-    "=== SẢN PHẨM KHỚP TRỰC TIẾP VỚI TIN NHẮN ===",
+    "=== SẢN PHẨM KHỚP TRỰC TIẾP VỚI TIN NHẮN (HỆ THỐNG SẼ TỰ GỬI KÈM ẢNH THẺ SẢN PHẨM) ===",
     matchedBlock,
     "",
     "=== CÁC GÓI CHỦ LỰC ĐANG SẴN KHO HÔM NAY (GIÁ LIVE) ===",
@@ -737,9 +1161,11 @@ export async function buildFbCustomerReplyPlan(params: {
   customerName: string;
   text?: string;
   payload?: string;
+  mode?: "direct_meta" | "bridge";
 }): Promise<FbReplyPlan> {
   const rawPayload = String(params.payload || "").trim();
   const rawText = String(params.text || "").trim();
+  const isBridgeMode = params.mode === "bridge";
 
   // 1. Explicit Human Escalation
   if (rawPayload === "FB_HUMAN_HANDOFF" || (rawText && needsHumanEscalation(rawText))) {
@@ -756,44 +1182,65 @@ export async function buildFbCustomerReplyPlan(params: {
       matchedOrderCode: orderCode || undefined,
     }).catch(() => {});
 
+    const b1 = `Oke mình chuyển thẳng yêu cầu của bạn sang chủ shop trực 24/7 ngay rồi nha 👍`;
+    const b2 = orderCode
+      ? `Mình đã đính kèm mã đơn ${orderCode}, chủ shop sẽ vào nhắn trả lời trực tiếp cho bạn trong ít phút nữa hen!`
+      : `Chủ shop sẽ vào nhắn trực tiếp cho bạn trong ít phút nữa, bạn cứ để lại mã đơn (nếu có) hoặc ảnh bill ngay tại đây nha!`;
+
     return {
-      text:
-        `Dạ shop đã chuyển ngay yêu cầu của ${params.customerName} tới chủ shop trên hệ thống trực 24/7 ạ!\n` +
-        `Chủ shop sẽ vào nhắn trả lời trực tiếp cho bạn trong ít phút nữa.\n` +
-        (orderCode
-          ? `📌 Shop đã đính kèm mã đơn ${orderCode} để kiểm tra nhanh cho bạn.`
-          : `💡 Nếu bạn cần bảo hành hoặc kiểm tra đơn, bạn có thể nhắn sẵn mã đơn (dạng ORD...) ngay tại đây nhé!`),
+      text: `${b1}\n\n${b2}`,
+      messages: [b1, b2],
       escalated: true,
       matchedOrderCode: orderCode || undefined,
     };
   }
 
-  // 2. Get Started button OR Welcome Greeting (use soulful Gemini 3.8 Flash for natural greetings!)
+  const session = getCustomerSession(params.psid);
+
+  // 2. Get Started button
   if (rawPayload === "FB_GET_STARTED") {
-    const welcome =
-      `Chào bạn ghé Kho DEE (DaiTruong Store) nha! 👋\n\n` +
-      `Bên mình sẵn kho tự động 24/7 các gói AI (ChatGPT Plus/Business, Gemini 4 Argon, Claude 5.5), Canva Pro, Netflix 4K, Spotify, Locket Gold... thanh toán VietQR là nhận ngay sau 5–30 giây.\n\n` +
-      `Bạn đang tìm gói nào để học, làm việc hay giải trí? Cứ nhắn tự nhiên hoặc bấm chọn nhanh bên dưới nhé!`;
+    const b1 = `Hê lô bạn ghé Kho DEE nha 👋`;
+    const b2 = `Bên mình sẵn kho tự động 24/7 các gói AI (ChatGPT Plus/Business, Gemini 4 Argon, Claude 5.5), Canva Pro, Netflix 4K, Spotify, Locket Gold... chốt đơn quét QR nhận hàng ngay trong khung chat luôn!`;
+    const b3 = `Bạn đang cần tìm gói nào cứ nhắn tự nhiên mình báo giá + ảnh chi tiết cho nè?`;
     return {
-      text: welcome,
-      messages: [welcome],
+      text: [b1, b2, b3].join("\n\n"),
+      messages: [b1, b2, b3],
       quickReplies: DEFAULT_QUICK_REPLIES,
     };
   }
 
-  // 3. Order Tracking Prompt or Direct ORD Code
+  // 3. Payment Confirmation & Direct In-Messenger Auto-Delivery
   if (rawPayload === "FB_TRACK_PROMPT") {
+    const b1 = `Bạn cứ nhắn mã đơn (kiểu ORD123456) hoặc nhắn "đã chuyển" ngay tại đây để mình kiểm tra & giao hàng liền cho nha 📦`;
     return {
-      text:
-        `📦 Bạn cứ gửi mã đơn (kiểu ORD123456) ngay vào đây để mình kiểm tra trạng thái tức thì cho nha!\n` +
-        `Hoặc bạn mở trực tiếp trang tra đơn tại: ${STORE_BASE_URL}/orders`,
+      text: b1,
+      messages: [b1],
       quickReplies: DEFAULT_QUICK_REPLIES,
     };
   }
 
-  const orderCode = extractOrderCode(rawText);
-  if (orderCode) {
-    return lookupOrderSummaryForCustomer(orderCode);
+  const explicitOrderCode = extractOrderCode(rawText);
+  if (explicitOrderCode) {
+    const ownsOrder =
+      session.pendingOrderCode === explicitOrderCode ||
+      Boolean(session.deliveredOrderCodes?.includes(explicitOrderCode));
+    if (ownsOrder) {
+      return handleOwnerOrderPaymentCheck({
+        psid: params.psid,
+        customerName: params.customerName,
+        orderCode: explicitOrderCode,
+      });
+    }
+    // Foreign order code -> safe status summary ONLY (never leak credentials of another buyer!)
+    return lookupOrderSummaryForCustomer(explicitOrderCode);
+  }
+
+  if (session.pendingOrderCode && rawText && isPaymentCheckIntent(rawText)) {
+    return handleOwnerOrderPaymentCheck({
+      psid: params.psid,
+      customerName: params.customerName,
+      orderCode: session.pendingOrderCode,
+    });
   }
 
   // 4. Product Guide & Warranty Postback
@@ -804,7 +1251,10 @@ export async function buildFbCustomerReplyPlan(params: {
       select: { slug: true, title: true, type: true, price: true },
     });
     if (prod) {
-      upsertCustomerSession(params.psid, { lastProductSlug: prod.slug });
+      upsertCustomerSession(params.psid, {
+        lastProductSlug: prod.slug,
+        lastPresentedSlugs: [prod.slug],
+      });
       const guide = resolveProductInstruction({
         slug: prod.slug,
         title: prod.title,
@@ -814,60 +1264,137 @@ export async function buildFbCustomerReplyPlan(params: {
         .slice(0, 4)
         .map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.text}`)
         .join("\n");
+      const b1 = `📖 ${guide.title} — ${formatVnd(prod.price)}`;
+      const b2 = `${stepLines}${guide.note ? `\n🛡️ ${guide.note}` : ""}`;
+      const b3 = `Bạn muốn chốt gói này thì nhắn "chốt gói này" mình lên mã QR giao ngay tại đây cho nha!`;
       return {
-        text:
-          `📖 ${guide.title}\n` +
-          `💰 Giá hiện tại: ${formatVnd(prod.price)}\n\n` +
-          `${stepLines}\n` +
-          (guide.note ? `\n🛡️ ${guide.note}\n` : "") +
-          `\n🛒 Đặt mua tự động 24/7 tại: ${STORE_BASE_URL}/products/${prod.slug}`,
+        text: [b1, b2, b3].join("\n\n"),
+        messages: [b1, b2, b3],
+        imageUrl: buildProductCardImageUrl([prod.slug]),
         quickReplies: LIGHT_CHAT_QUICK_REPLIES,
       };
     }
   }
 
-  // 5. Category Browse Postback (FB_CAT:AI / ENTERTAINMENT / DESIGN / LOCKET)
   const liveCatalog = await fetchLiveInStockCatalog();
+
+  // 5. Category Browse Postback (FB_CAT:AI / ENTERTAINMENT / DESIGN / LOCKET)
   if (rawPayload.startsWith("FB_CAT:")) {
     const catKey = rawPayload.slice("FB_CAT:".length).trim();
-    const catItems = filterCatalogByCategoryKey(liveCatalog, catKey);
+    const catItems = filterCatalogByCategoryKey(liveCatalog, catKey).slice(0, 3);
     const catTitles: Record<string, string> = {
-      AI: "Tài khoản AI (ChatGPT Plus/Business, Gemini 4 Argon, Grok, Claude...)",
-      ENTERTAINMENT: "Giải trí (Netflix 4K, Spotify Premium, YouTube Premium...)",
-      DESIGN: "Thiết kế & Học tập (Canva Pro, CapCut, Autodesk, Coursera, LinkedIn...)",
+      AI: "Tài khoản AI (ChatGPT Plus/Business, Gemini 4 Argon, Claude...)",
+      ENTERTAINMENT: "Giải trí (Netflix 4K, Spotify, YouTube Premium...)",
+      DESIGN: "Thiết kế & Học tập (Canva Pro, CapCut, Autodesk, Coursera...)",
       LOCKET: "Locket Gold chính chủ",
     };
 
     if (catItems.length === 0) {
+      const b1 = `Nhóm này kho tự động đang tạm hết slot mất rồi bạn ơi 😅`;
+      const b2 = `Bạn nhắn "gặp chủ shop" để bên mình giữ suất sớm nhất cho nha!`;
       return {
-        text: `Nhóm này kho tự động đang tạm hết slot mất rồi 😅 Bạn ngó thêm gian hàng tại ${STORE_BASE_URL} hoặc bấm "Gặp chủ shop" để bên mình giữ suất trước cho nha!`,
+        text: `${b1}\n\n${b2}`,
+        messages: [b1, b2],
         quickReplies: DEFAULT_QUICK_REPLIES,
       };
     }
 
+    const slugs = catItems.map((p) => p.slug);
+    upsertCustomerSession(params.psid, {
+      lastProductSlug: slugs[0],
+      lastPresentedSlugs: slugs,
+    });
+
     const lines = catItems
-      .map((p, i) => `${i + 1}. ${p.title} — ${formatVnd(p.price)}`)
+      .map((p, i) => `(${i + 1}) ${p.title} — ${formatVnd(p.price)}`)
       .join("\n");
 
+    const b1 = `Gửi bạn top gói ${catTitles[catKey] || "nổi bật"} đang sẵn kho tự động 24/7 nè ✨`;
+    const b2 = lines;
+    const b3 = `Mình gửi kèm ảnh bảng giá bên dưới — bạn chốt gói số mấy (1, 2 hay 3) để mình lên mã QR luôn cho hen?`;
     return {
-      text:
-        `✨ Gửi bạn các gói ${catTitles[catKey] || "nổi bật"} đang sẵn kho tự động 24/7 nè:\n\n` +
-        `${lines}\n\n` +
-        `👉 Bạn lướt thẻ bên dưới bấm "Mua ngay" hoặc nhắn mình biết nhu cầu để chọn đúng gói tiết kiệm nhất nha!`,
+      text: [b1, b2, b3].join("\n\n"),
+      messages: [b1, b2, b3],
+      imageUrl: buildProductCardImageUrl(slugs),
       carousel: buildProductCarouselElements(catItems),
       quickReplies: DEFAULT_QUICK_REPLIES,
       matchedProductsCount: catItems.length,
     };
   }
 
-  // 6. Natural Language Soulful Conversation & Sales Query (Live DB + Gemini 3.8 Flash)
+  // 6. Customer Providing Required Input (Email / 2FA / Link) for Pending In-Messenger Checkout
+  if (session.awaitingInputForSlug && rawText) {
+    if (isCancelCheckoutIntent(rawText)) {
+      upsertCustomerSession(params.psid, { awaitingInputForSlug: undefined });
+      const b1 = `Oke mình hủy thao tác gói vừa rồi cho bạn rồi nha 👍`;
+      const b2 = `Bạn muốn xem sang gói nào khác cứ nhắn mình báo giá + ảnh liền nè!`;
+      return { text: `${b1}\n\n${b2}`, messages: [b1, b2] };
+    }
+    const awaitingProd = liveCatalog.find((p) => p.slug === session.awaitingInputForSlug);
+    if (awaitingProd) {
+      const hasEmail = Boolean(extractInviteEmailFromNote(rawText));
+      const hasUpgrade = isAccountUpgradeProduct(awaitingProd)
+        ? validateUpgradeAccountsInput(rawText, 1).valid
+        : false;
+      const hasLink = awaitingProd.categorySlug === "dich-vu-mxh" && /https?:\/\/\S+/i.test(rawText);
+
+      if (hasEmail || hasUpgrade || hasLink) {
+        return createInMessengerOrder({
+          psid: params.psid,
+          customerName: params.customerName,
+          product: awaitingProd,
+          rawInputText: rawText,
+        });
+      }
+    }
+  }
+
+  // 7. Direct In-Messenger Checkout Intent ("chốt gói 1", "lấy gói 189k", "chốt đơn", "gửi mã qr")
+  const presentedSlugs =
+    session.lastPresentedSlugs && session.lastPresentedSlugs.length > 0
+      ? session.lastPresentedSlugs
+      : session.lastProductSlug
+      ? [session.lastProductSlug]
+      : [];
+
+  if (!rawPayload && rawText && isCheckoutIntent(rawText, presentedSlugs.length > 0)) {
+    const resolved = resolveCheckoutProduct(liveCatalog, rawText, presentedSlugs);
+    if (resolved.product) {
+      return createInMessengerOrder({
+        psid: params.psid,
+        customerName: params.customerName,
+        product: resolved.product,
+        rawInputText: rawText,
+      });
+    }
+    if (resolved.ambiguousOptions && resolved.ambiguousOptions.length > 1) {
+      const opts = resolved.ambiguousOptions.slice(0, 3);
+      const optSlugs = opts.map((p) => p.slug);
+      upsertCustomerSession(params.psid, {
+        lastProductSlug: optSlugs[0],
+        lastPresentedSlugs: optSlugs,
+      });
+      const optLines = opts
+        .map((p, i) => `(${i + 1}) ${p.title} — ${formatVnd(p.price)}`)
+        .join("\n");
+      const b1 = `Mình đang có mấy gói khớp với bạn nè, bạn muốn chốt gói số mấy á?`;
+      const b2 = optLines;
+      const b3 = `Bạn nhắn gọn "gói 1", "gói 2" hoặc "gói 3" là mình xuất mã QR chuyển khoản ngay cho nha!`;
+      return {
+        text: [b1, b2, b3].join("\n\n"),
+        messages: [b1, b2, b3],
+        imageUrl: buildProductCardImageUrl(optSlugs),
+        matchedProductsCount: opts.length,
+      };
+    }
+  }
+
+  // 8. Natural Language Soulful Conversation & Product Consulting (Live DB + Enter-style Multi-Bubble + PNG Card)
   const isGreeting = !rawPayload && isGreetingOnly(rawText);
-  const matchedProducts = isGreeting ? [] : searchLiveCatalogForQuery(liveCatalog, rawText, 5);
+  const matchedProducts = isGreeting ? [] : searchLiveCatalogForQuery(liveCatalog, rawText, 3);
   const history = getConversationHistory(params.psid);
-  const session = getCustomerSession(params.psid);
   const isReturningCustomer = (session.messageCount || 0) > 1 || history.length >= 2;
 
-  // If user asks follow-up without repeating product name, inject last discussed product
   let contextProducts = matchedProducts;
   if (!isGreeting && contextProducts.length === 0 && isLikelyProductFollowUp(rawText)) {
     if (session.lastProductSlug) {
@@ -875,10 +1402,17 @@ export async function buildFbCustomerReplyPlan(params: {
       if (prevProd) contextProducts = [prevProd];
     }
   } else if (contextProducts.length > 0) {
-    upsertCustomerSession(params.psid, { lastProductSlug: contextProducts[0].slug });
+    const topSlugs = contextProducts.slice(0, 3).map((p) => p.slug);
+    upsertCustomerSession(params.psid, {
+      lastProductSlug: topSlugs[0],
+      lastPresentedSlugs: topSlugs,
+    });
   }
 
-  const hasCarousel = matchedProducts.length > 0;
+  const presentedCardSlugs = matchedProducts.slice(0, 3).map((p) => p.slug);
+  const cardImageUrl =
+    presentedCardSlugs.length > 0 ? buildProductCardImageUrl(presentedCardSlugs) : undefined;
+
   const aiBubbles = await generateGeminiSalesReply({
     customerName: params.customerName,
     userMessage: rawText,
@@ -887,60 +1421,65 @@ export async function buildFbCustomerReplyPlan(params: {
     history,
     isReturningCustomer,
     isGreeting,
-    hasCarouselAttached: hasCarousel,
+    hasCarouselAttached: false,
   });
 
   if (aiBubbles && aiBubbles.length > 0) {
-    const wantsFullMenu =
-      isGreeting ||
-      /\b(ban gi|co nhung gi|danh muc|menu|xem shop|san pham nao)\b/.test(
-        stripVietnameseAccents(rawText).toLowerCase()
-      );
     return {
       text: aiBubbles.join("\n\n"),
       messages: aiBubbles,
-      carousel: hasCarousel ? buildProductCarouselElements(matchedProducts) : undefined,
-      quickReplies: wantsFullMenu
-        ? DEFAULT_QUICK_REPLIES
-        : hasCarousel
-        ? LIGHT_CHAT_QUICK_REPLIES
-        : undefined,
+      imageUrl: cardImageUrl,
+      carousel:
+        !isBridgeMode && matchedProducts.length > 0
+          ? buildProductCarouselElements(matchedProducts)
+          : undefined,
+      quickReplies: isGreeting ? DEFAULT_QUICK_REPLIES : undefined,
       matchedProductsCount: matchedProducts.length,
     };
   }
 
   // Deterministic graceful fallbacks (when Gemini is unavailable or in test mode)
   if (isGreeting) {
-    const fallbackGreet =
-      `Chào bạn đến với Kho DEE nha! 👋\n\n` +
-      `Bên mình sẵn kho tự động 24/7 các gói ChatGPT Plus/Business, Gemini 4 Argon, Claude 5.5, Canva Pro, Netflix 4K, Spotify, Locket Gold... tại ${STORE_BASE_URL}.\n` +
-      `Bạn đang tìm gói nào thì nhắn tự nhiên hoặc chọn nhanh danh mục bên dưới nhé!`;
+    const b1 = `Hê lô bạn ghé Kho DEE nha 👋`;
+    const b2 = `Bên mình sẵn kho tự động 24/7 các gói AI (ChatGPT Plus/Business, Gemini 4 Argon, Claude 5.5), Canva Pro, Netflix 4K, Spotify, Locket Gold... chốt đơn & nhận hàng ngay tại đây luôn!`;
+    const b3 = `Bạn đang cần tìm gói nào để mình gửi ảnh báo giá mềm nhất cho nè?`;
     return {
-      text: fallbackGreet,
-      messages: [fallbackGreet],
+      text: [b1, b2, b3].join("\n\n"),
+      messages: [b1, b2, b3],
       quickReplies: DEFAULT_QUICK_REPLIES,
       matchedProductsCount: 0,
     };
   }
 
   if (matchedProducts.length > 0) {
-    const lines = matchedProducts
-      .map((p, i) => `${i + 1}. ${p.title} — ${formatVnd(p.price)} (Còn hàng)`)
+    const top3 = matchedProducts.slice(0, 3);
+    const lines = top3
+      .map((p, i) => `(${i + 1}) ${p.title} — ${formatVnd(p.price)}`)
       .join("\n");
+    const firstGuide = resolveProductInstruction({
+      slug: top3[0].slug,
+      title: top3[0].title,
+      type: top3[0].type,
+    });
+    const noteLine = firstGuide.note ? `📌 Lưu ý: ${firstGuide.note}` : `📌 Giao tự động 5–30s ngay sau khi chuyển khoản.`;
+    const b1 = `Bên mình đang sẵn kho mấy gói bạn hỏi nè ✨`;
+    const b2 = `${lines}\n${noteLine}`;
+    const b3 = `Mình gửi kèm ảnh bảng giá bên dưới — bạn nhắn "chốt gói 1"${top3.length > 1 ? ` (hoặc 2${top3.length > 2 ? "/3" : ""})` : ""} để mình xuất mã QR luôn cho nha!`;
     return {
-      text:
-        `Dạ bên mình đang có sẵn mấy gói khớp nhu cầu của bạn nè (giao tự động 24/7):\n\n` +
-        `${lines}\n\n` +
-        `👉 Bạn bấm "Mua ngay" ở thẻ bên dưới để thanh toán VietQR nhận liền sau 5–30 giây nhé!`,
-      carousel: buildProductCarouselElements(matchedProducts),
+      text: [b1, b2, b3].join("\n\n"),
+      messages: [b1, b2, b3],
+      imageUrl: cardImageUrl,
+      carousel: buildProductCarouselElements(top3),
       quickReplies: LIGHT_CHAT_QUICK_REPLIES,
-      matchedProductsCount: matchedProducts.length,
+      matchedProductsCount: top3.length,
     };
   }
 
+  const fb1 = `Mình nghe nè bạn ơi 😊`;
+  const fb2 = `Bạn đang tìm gói AI (ChatGPT, Gemini 4 Argon, Claude), giải trí (Netflix, Spotify, YouTube), thiết kế (Canva, CapCut) hay Locket Gold? Nhắn tên gói mình gửi ảnh bảng giá & lưu ý liền cho nha!`;
   return {
-    text:
-      `Mình nhận được tin nhắn rồi nha! Bạn đang tìm gói AI (ChatGPT, Gemini 4 Argon, Claude), giải trí (Netflix, Spotify, YouTube), thiết kế (Canva, CapCut) hay cần tra mã đơn ORD...? Cứ nhắn tự nhiên hoặc chọn nhanh bên dưới để mình hỗ trợ liền nè!`,
+    text: `${fb1}\n\n${fb2}`,
+    messages: [fb1, fb2],
     quickReplies: DEFAULT_QUICK_REPLIES,
     matchedProductsCount: 0,
   };
@@ -1022,22 +1561,26 @@ export async function handleIncomingFbMessagingEvent(event: any): Promise<void> 
 
   if (bubbles.length > 0) {
     appendConversationTurn(psid, "model", bubbles.join(" "));
-    const hasCarousel = Boolean(plan.carousel && plan.carousel.length > 0);
+    const hasTrailingMedia = Boolean(
+      plan.imageUrl || (plan.carousel && plan.carousel.length > 0)
+    );
     for (let i = 0; i < bubbles.length; i++) {
       const isLastBubble = i === bubbles.length - 1;
       if (i > 0 && !isTestEnv) {
         await sendFbSenderAction(psid, "typing_on");
-        await new Promise((r) => setTimeout(r, 550));
+        await new Promise((r) => setTimeout(r, 650));
       }
       await sendFbTextMessage(
         psid,
         bubbles[i],
-        isLastBubble && !hasCarousel ? plan.quickReplies : undefined
+        isLastBubble && !hasTrailingMedia ? plan.quickReplies : undefined
       );
     }
   }
 
-  if (plan.carousel && plan.carousel.length > 0) {
+  if (plan.imageUrl) {
+    await sendFbImageMessage(psid, plan.imageUrl, plan.quickReplies);
+  } else if (plan.carousel && plan.carousel.length > 0) {
     await sendFbProductCarousel(psid, plan.carousel, plan.quickReplies);
   }
 
