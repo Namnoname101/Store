@@ -352,4 +352,49 @@ describe("Telegram Assistant 100% Full Admin Parity", () => {
     const afterToggle = await prisma.product.findUnique({ where: { id: productId } });
     expect(afterToggle?.isActive).toBe(false);
   });
+
+  it("discovers and auto-publishes genuine new retail API products while filtering junk & raw mail", async () => {
+    const altCode = `ALT_${TAG}`.toUpperCase();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        products: [
+          { productId: "junk_1", name: "test api", price: { amount: 100 }, availability: { available: 10 } },
+          { productId: "raw_mail_1", name: "Hotmail Trusted OAuth2 Live 12M", price: { amount: 250 }, availability: { available: 500 } },
+          { productId: `spot_${TAG}`, name: "🔥 [CDK] Link kích hoạt Spotify Premium 3 Tháng NCC DKey BHF", price: { amount: 19000 }, availability: { available: 25 } },
+        ],
+      }),
+    } as Response);
+
+    const previewScan: any = await executeAssistantHubAction("discover_new_products", {
+      supplier_query: altCode,
+      auto_publish: false,
+    });
+    expect(previewScan.success).toBe(true);
+    expect(previewScan.totalCandidates).toBe(1);
+    expect(previewScan.candidates[0].cleanTitle).toContain("Spotify Premium 3 Tháng");
+    expect(previewScan.candidates[0].cleanTitle).not.toMatch(/DKey|\[CDK\]|🔥/i);
+
+    const autoPub: any = await executeAssistantHubAction("discover_new_products", {
+      supplier_query: altCode,
+      auto_publish: true,
+    });
+    expect(autoPub.success).toBe(true);
+    expect(autoPub.publishedCount).toBe(1);
+    const createdId = autoPub.publishedProducts[0].id;
+    const dbProd = await prisma.product.findUnique({
+      where: { id: createdId },
+      include: { supplierMapping: true },
+    });
+    expect(dbProd?.isActive).toBe(true);
+    expect((dbProd?.price || 0) % 1000).toBe(0);
+    expect(dbProd?.price).toBeGreaterThanOrEqual(39000);
+    const cfg = JSON.parse(dbProd?.supplierMapping?.customConfig || "{}");
+    expect(cfg.priceLock).toBe(true);
+    expect(dbProd?.supplierMapping?.isAutoSync).toBe(true);
+
+    await prisma.supplierProductMapping.deleteMany({ where: { productId: createdId } });
+    await prisma.product.delete({ where: { id: createdId } });
+  });
 });

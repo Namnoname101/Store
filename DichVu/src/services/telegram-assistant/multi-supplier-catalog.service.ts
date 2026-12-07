@@ -129,11 +129,13 @@ const SUPPLIER_BRAND_REGEXES: Array<[RegExp, string]> = [
 ];
 
 export function sanitizeWhiteLabelText(raw: string): string {
-  let out = String(raw || "");
+  // Normalize mathematical bold/italic Unicode fonts (e.g. 𝐂𝐡𝐚𝐭 𝐆𝐩𝐭 -> Chat Gpt)
+  let out = String(raw || "").normalize("NFKC");
   for (const [pattern, replacement] of SUPPLIER_BRAND_REGEXES) {
     out = out.replace(pattern, replacement);
   }
   return out
+    .replace(/\[CDK\]\s*/gi, "")
     .replace(/[🔥⛔⚡🚨💥🌎🕵🌍🇻🇳🛡️💎🐃💸🔔👍❤️🤗😂😮😢😡]+/gu, " ")
     .replace(/\s*\|\s*/g, " · ")
     .replace(/cập\s*nhật\s*\d{1,2}\/\d{1,2}/gi, "")
@@ -381,6 +383,22 @@ function pickAuthenticThumbnail(title: string, slug: string, categorySlug: strin
   if (lower.includes("duolingo")) return "/images/products/duolingo-super.svg";
   if (lower.includes("netflix")) return "/images/products/netflix-4k.svg";
   if (lower.includes("suno")) return "/images/products/suno-ai.svg";
+  if (lower.includes("spotify")) return "/images/brands/spotify.svg";
+  if (lower.includes("elevenlabs")) return "/images/products/elevenlabs.svg";
+  if (lower.includes("adobe") && lower.includes("express")) return "/images/products/adobe-express.svg";
+  if (lower.includes("adobe")) return "/images/products/adobe-all-apps.svg";
+  if (lower.includes("windows")) return "/images/products/windows-pro.svg";
+  if (lower.includes("office") || lower.includes("microsoft")) return "/images/brands/microsoft.svg";
+  if (lower.includes("meitu")) return "/images/brands/meitu.svg";
+  if (lower.includes("nordvpn") || lower.includes("nord vpn")) return "/images/brands/nordvpn.svg";
+  if (lower.includes("veo")) return "/images/products/gemini-pro.svg";
+  if (lower.includes("quizlet")) return "/images/products/quizlet-plus.svg";
+  if (lower.includes("zoom")) return "/images/products/zoom-pro.svg";
+  if (lower.includes("deepseek")) return "/images/products/deepseek-api.svg";
+  if (lower.includes("cursor")) return "/images/brands/cursor.svg";
+  if (lower.includes("codex")) return "/images/brands/codex.svg";
+  if (lower.includes("grammarly")) return "/images/brands/grammarly.svg";
+  if (lower.includes("ilovepdf")) return "/images/brands/ilovepdf.svg";
 
   return normalizeThumbnailUrl(resolveProductThumbnail(title, slug, undefined, categorySlug)) || "/images/brands/default.svg";
 }
@@ -955,10 +973,15 @@ export async function searchMultiSupplierCatalog(params: {
     const bStock = b.inStock > 0 ? 1 : 0;
     if (aStock !== bStock) return bStock - aStock;
 
+    // When browsing without a specific keyword or SMM supplier filter, surface digital products ahead of 1đ SMM services
+    if (tokens.length === 0 && !params.supplierQuery && a.isSmm !== b.isSmm) {
+      return a.isSmm ? 1 : -1;
+    }
+
     return a.costVnd - b.costVnd;
   });
 
-  const limit = Math.min(Math.max(1, params.limit || 12), 25);
+  const limit = Math.min(Math.max(1, params.limit || 12), 100);
   return {
     items: allItems.slice(0, limit),
     matchedSuppliers,
@@ -1358,6 +1381,7 @@ export async function publishProductDraft(draftId: string): Promise<{
         isAutoSync: true,
         lastSyncAt: new Date(),
         customConfig: JSON.stringify({
+          priceLock: true,
           supplierCost: draft.analysis.supplierCost,
           retailPrice: draft.price,
           addedVia: "TELEGRAM_ASSISTANT",
@@ -1374,6 +1398,7 @@ export async function publishProductDraft(draftId: string): Promise<{
         isAutoSync: true,
         lastSyncAt: new Date(),
         customConfig: JSON.stringify({
+          priceLock: true,
           supplierCost: draft.analysis.supplierCost,
           retailPrice: draft.price,
           addedVia: "TELEGRAM_ASSISTANT",
@@ -1402,4 +1427,342 @@ export async function publishProductDraft(draftId: string): Promise<{
   await deleteProductDraft(draft.draftId);
 
   return { product, mapping, isUpdate };
+}
+
+export interface DiscoveredNewProductCandidate {
+  entry: SupplierCatalogEntry;
+  cleanTitle: string;
+  categorySlug: string;
+  categoryName: string;
+  suggestedRetailPrice: number;
+  suggestedOriginalPrice: number;
+  grossMarginPct: number;
+  conceptKey: string;
+  isBrandNewConcept: boolean;
+}
+
+const JUNK_NON_PRODUCT_REGEX =
+  /^(?:test\b|test\s+api\b)|(?:\btip\s*:|\bnạp\s*ví\s*tăng\s*vip|\bthông\s*báo\b|\bhướng\s*dẫn\s*nạp)/i;
+
+const RAW_BULK_MMO_REGEX =
+  /\b(?:hotmail|outlook\.[a-z]{2,3}|outlook\s+trusted|clone\s+facebook|auto\s+spam|thuê\s+mail\s+nhận\s+otp|thuê\s+số\s+otp|sms\s+nhận\s+otp|gmail\s+(?:random|usa)\s+new|reg\s+bằng\s+gmail)\b/i;
+
+function buildProductConceptKey(rawOrCleanTitle: string): string {
+  const norm = stripVietnameseAccents(sanitizeWhiteLabelText(rawOrCleanTitle))
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Extract primary brand
+  const brands = [
+    "chatgpt", "gpt", "gemini", "veo", "claude", "codex", "grok", "cursor",
+    "suno", "kling", "muse", "elevenlabs", "deepseek", "minimax", "higgsfield",
+    "capcut", "canva", "figma", "adobe", "meitu", "wink", "xingtu", "photoroom",
+    "duolingo", "quizlet", "memrise", "scribd", "notion", "grammarly", "ilovepdf",
+    "netflix", "youtube", "spotify", "surfshark", "expressvpn", "express vpn",
+    "nordvpn", "nord vpn", "norton vpn", "pia vpn", "hma", "windows", "office",
+    "locket", "zoom", "proxy",
+  ];
+  let matchedBrand = "other";
+  for (const b of brands) {
+    if (norm.includes(b)) {
+      matchedBrand = b.replace(/\s+/g, "");
+      if (matchedBrand === "gpt") matchedBrand = "chatgpt";
+      break;
+    }
+  }
+
+  // Extract duration token
+  let duration = "std";
+  const durMatch =
+    norm.match(/\b(\d+)\s*(nam|year|yr)\b/) ||
+    norm.match(/\b(\d+)\s*(thang|th|month|m)\b/) ||
+    norm.match(/\b(\d+)\s*(ngay|d|day)\b/) ||
+    norm.match(/\b(tron\s*doi|vinh\s*vien|lifetime)\b/);
+  if (durMatch) {
+    if (durMatch[2]) {
+      const n = Number(durMatch[1]);
+      const u = durMatch[2];
+      if (u.startsWith("n") || u.startsWith("y")) duration = `${n * 12}m`;
+      else if (u.startsWith("t") || u === "m" || u.startsWith("mo")) duration = `${n}m`;
+      else duration = `${n}d`;
+    } else {
+      duration = "lifetime";
+    }
+  }
+
+  // Extract tier / quota differentiators so genuine new tiers aren't collapsed
+  const tiers: string[] = [];
+  if (/\b(team|business|bussiness|admin)\b/.test(norm)) tiers.push("team");
+  if (/\b(edu|education)\b/.test(norm)) tiers.push("edu");
+  if (/\b(api|token|credit|cre)\b/.test(norm)) tiers.push("api");
+  const quotaMatch = norm.match(/\b(\d+\s*(?:m|b|k|ty|gb|tb|slot|slots))\b/);
+  if (quotaMatch) tiers.push(quotaMatch[1].replace(/\s+/g, ""));
+
+  if (matchedBrand === "other") {
+    return norm.split(" ").slice(0, 5).join("-");
+  }
+  return [matchedBrand, ...tiers, duration].join(":");
+}
+
+export async function discoverNewSupplierProducts(params: {
+  query?: string;
+  supplierQuery?: string;
+  includeSmm?: boolean;
+  includeRawMmo?: boolean;
+  includeVariantsOfExisting?: boolean;
+  page?: number;
+  pageSize?: number;
+  autoPublish?: boolean;
+  batchLimit?: number;
+} = {}): Promise<{
+  candidates: DiscoveredNewProductCandidate[];
+  pageItems: DiscoveredNewProductCandidate[];
+  totalCandidates: number;
+  page: number;
+  totalPages: number;
+  scannedSuppliers: string[];
+  supplierErrors: Array<{ code: string; error: string }>;
+  publishedProducts: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    price: number;
+    costVnd: number;
+    inStock: number;
+    supplierCode: string;
+    supplierProductCode: string;
+  }>;
+}> {
+  const activeSuppliers = await prisma.supplier.findMany({
+    where: { isActive: true, type: { not: "TELEGRAM_BOT" } },
+    orderBy: { code: "asc" },
+  });
+
+  const qLower = stripVietnameseAccents(
+    `${params.query || ""} ${params.supplierQuery || ""}`
+  ).toLowerCase();
+  const explicitSmm =
+    Boolean(params.includeSmm) ||
+    /\b(hacktim|hacklike|smm|buff|follow|tim|like|view|member)\b/.test(qLower);
+  const explicitRawMmo =
+    Boolean(params.includeRawMmo) ||
+    /\b(khommo|kho\s*mmo|hotmail|outlook|mail|proxy|clone|otp|spam)\b/.test(qLower);
+
+  const targetSuppliers = activeSuppliers.filter((s) => {
+    if (!matchSupplierFilter(s, params.supplierQuery)) return false;
+    const isSmmSup =
+      s.type === "HACKTIM" || s.type === "HACKLIKE17" || s.type === "HACKLIKE17_API";
+    if (isSmmSup && !explicitSmm) return false;
+    return true;
+  });
+
+  // Load all existing web products & mappings (including alternativeSuppliers) so we only discover unmapped items
+  const existingProducts = await prisma.product.findMany({
+    include: { supplierMapping: true },
+  });
+
+  const mappedPairSet = new Set<string>();
+  const activeWebConceptSet = new Set<string>();
+
+  for (const p of existingProducts) {
+    if (p.isActive) {
+      activeWebConceptSet.add(buildProductConceptKey(p.title));
+    }
+    const m = p.supplierMapping;
+    if (m) {
+      mappedPairSet.add(`${m.supplierId}::${m.supplierProductCode.toLowerCase()}`);
+      if (m.customConfig) {
+        try {
+          const cfg = JSON.parse(m.customConfig);
+          if (Array.isArray(cfg?.alternativeSuppliers)) {
+            for (const alt of cfg.alternativeSuppliers) {
+              if (alt?.supplierCode && alt?.supplierProductCode) {
+                mappedPairSet.add(
+                  `CODE:${String(alt.supplierCode).toUpperCase()}::${String(alt.supplierProductCode).toLowerCase()}`
+                );
+              }
+            }
+          }
+        } catch {
+          // ignore invalid JSON
+        }
+      }
+    }
+  }
+
+  const settled = await Promise.allSettled(
+    targetSuppliers.map(async (sup) => {
+      const items = await fetchSupplierCatalogItems(sup);
+      return { sup, items };
+    })
+  );
+
+  const scannedSuppliers: string[] = [];
+  const supplierErrors: Array<{ code: string; error: string }> = [];
+  const rawPool: SupplierCatalogEntry[] = [];
+
+  for (let i = 0; i < settled.length; i++) {
+    const r = settled[i];
+    const sup = targetSuppliers[i];
+    if (r.status === "rejected") {
+      supplierErrors.push({ code: sup.code, error: r.reason?.message || "Lỗi kết nối" });
+      continue;
+    }
+    scannedSuppliers.push(sup.code);
+    for (const item of r.value.items) {
+      if (item.inStock <= 0 || item.costVnd <= 0) continue;
+      if (item.isSmm && !explicitSmm) continue;
+      if (JUNK_NON_PRODUCT_REGEX.test(item.rawName)) continue;
+      if (!explicitRawMmo) {
+        if (RAW_BULK_MMO_REGEX.test(item.rawName)) continue;
+        if (!item.isSmm && item.costVnd < 1000) continue;
+      }
+      const key1 = `${sup.id}::${item.supplierProductCode.toLowerCase()}`;
+      const key2 = `CODE:${sup.code.toUpperCase()}::${item.supplierProductCode.toLowerCase()}`;
+      if (mappedPairSet.has(key1) || mappedPairSet.has(key2)) continue;
+
+      rawPool.push(item);
+    }
+  }
+
+  // Optional keyword filter if admin asked e.g. "quét hàng mới vpn" or "quét hàng mới spotify"
+  const { tokens } = parseCatalogSearchTokens(params.query || "");
+  const filteredPool =
+    tokens.length > 0
+      ? rawPool.filter((item) => {
+          const hay = stripVietnameseAccents(
+            `${item.rawName} ${item.supplierCode} ${item.supplierProductCode}`
+          ).toLowerCase();
+          return tokens.every((tok) => hay.includes(tok));
+        })
+      : rawPool;
+
+  // Build clean candidates and deduplicate same concept across suppliers (picking lowest costVnd!)
+  const bestByConcept = new Map<string, DiscoveredNewProductCandidate>();
+
+  for (const entry of filteredPool) {
+    const cleanTitle = entry.isSmm
+      ? normalizeSmmTitle(entry.rawName, entry)
+      : sanitizeWhiteLabelText(entry.rawName);
+    if (!cleanTitle || cleanTitle.length < 3) continue;
+
+    const baseSlug = slugifyVietnamese(cleanTitle) || `sp-${entry.supplierProductCode}`;
+    const inferred = inferCategoryAndType(cleanTitle, baseSlug, entry.isSmm, entry.categoryName);
+    const analysis = computeProfitSafeguardAnalysis({
+      supplierCost: entry.costVnd,
+      isSmm: entry.isSmm,
+      categoryName: inferred.categoryName,
+      slug: baseSlug,
+    });
+
+    const conceptKey = buildProductConceptKey(cleanTitle);
+    const isBrandNewConcept = !activeWebConceptSet.has(conceptKey);
+
+    if (!isBrandNewConcept && !params.includeVariantsOfExisting) {
+      continue;
+    }
+
+    const candidate: DiscoveredNewProductCandidate = {
+      entry,
+      cleanTitle,
+      categorySlug: inferred.categorySlug,
+      categoryName: inferred.categoryName,
+      suggestedRetailPrice: analysis.retailPrice,
+      suggestedOriginalPrice: analysis.originalPrice,
+      grossMarginPct: analysis.grossMarginPct,
+      conceptKey,
+      isBrandNewConcept,
+    };
+
+    const existingBest = bestByConcept.get(conceptKey);
+    if (!existingBest || candidate.entry.costVnd < existingBest.entry.costVnd) {
+      bestByConcept.set(conceptKey, candidate);
+    }
+  }
+
+  // Group by supplier and interleave round-robin so every active API supplier's best new products surface fairly
+  const bySup = new Map<string, DiscoveredNewProductCandidate[]>();
+  for (const cand of bestByConcept.values()) {
+    const list = bySup.get(cand.entry.supplierCode) || [];
+    list.push(cand);
+    bySup.set(cand.entry.supplierCode, list);
+  }
+  for (const list of bySup.values()) {
+    list.sort((a, b) => {
+      if (a.isBrandNewConcept !== b.isBrandNewConcept) {
+        return a.isBrandNewConcept ? -1 : 1;
+      }
+      return a.entry.costVnd - b.entry.costVnd;
+    });
+  }
+
+  const diversified: DiscoveredNewProductCandidate[] = [];
+  const queues = Array.from(bySup.values());
+  let added = true;
+  while (added) {
+    added = false;
+    for (const q of queues) {
+      if (q.length > 0) {
+        diversified.push(q.shift()!);
+        added = true;
+      }
+    }
+  }
+
+  const pageSize = Math.min(Math.max(1, params.pageSize || 8), 20);
+  const totalCandidates = diversified.length;
+  const totalPages = Math.max(1, Math.ceil(totalCandidates / pageSize));
+  const safePage = Math.min(Math.max(1, params.page || 1), totalPages);
+  const pageItems = diversified.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const publishedProducts: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    price: number;
+    costVnd: number;
+    inStock: number;
+    supplierCode: string;
+    supplierProductCode: string;
+  }> = [];
+
+  if (params.autoPublish && diversified.length > 0) {
+    const limitToPublish = Math.min(
+      Math.max(1, params.batchLimit || pageSize),
+      20,
+      pageItems.length > 0 && params.page ? pageItems.length : diversified.length
+    );
+    const targets = params.page ? pageItems.slice(0, limitToPublish) : diversified.slice(0, limitToPublish);
+
+    for (const cand of targets) {
+      const draft = await createProductDraft({
+        supplierQuery: cand.entry.supplierCode,
+        supplierProductCode: cand.entry.supplierProductCode,
+      });
+      const pub = await publishProductDraft(draft.draftId);
+      publishedProducts.push({
+        id: pub.product.id,
+        slug: pub.product.slug,
+        title: pub.product.title,
+        price: pub.product.price,
+        costVnd: cand.entry.costVnd,
+        inStock: cand.entry.inStock,
+        supplierCode: cand.entry.supplierCode,
+        supplierProductCode: cand.entry.supplierProductCode,
+      });
+    }
+  }
+
+  return {
+    candidates: diversified,
+    pageItems,
+    totalCandidates,
+    page: safePage,
+    totalPages,
+    scannedSuppliers,
+    supplierErrors,
+    publishedProducts,
+  };
 }

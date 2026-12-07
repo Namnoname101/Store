@@ -7,6 +7,7 @@ import { getProductCommissionRate } from "@/services/affiliate.service";
 import {
   createProductDraft,
   deleteProductDraft,
+  discoverNewSupplierProducts,
   getProductDraft,
   inspectSupplierItem,
   ProductDraftPayload,
@@ -221,6 +222,163 @@ export async function searchCatalogAction(params: {
       lines.join("\n\n") +
       `${errNote}\n\n👉 <i>Bấm nút bên dưới để xem Preview &amp; Đăng lên Web!</i>`,
     keyboard: { inline_keyboard: actionButtons },
+  };
+}
+
+export async function discoverNewProductsAction(params: {
+  query?: string;
+  supplier_query?: string;
+  include_smm?: boolean;
+  include_raw_mmo?: boolean;
+  include_variants?: boolean;
+  page?: number;
+  page_size?: number;
+  auto_publish?: boolean;
+  batch_limit?: number;
+}) {
+  const res = await discoverNewSupplierProducts({
+    query: params.query,
+    supplierQuery: params.supplier_query,
+    includeSmm: Boolean(params.include_smm),
+    includeRawMmo: Boolean(params.include_raw_mmo),
+    includeVariantsOfExisting: Boolean(params.include_variants),
+    page: params.page || 1,
+    pageSize: params.page_size || 6,
+    autoPublish: Boolean(params.auto_publish),
+    batchLimit: params.batch_limit || 6,
+  });
+
+  const supTag = (params.supplier_query || "ALL").trim().slice(0, 16) || "ALL";
+
+  if (params.auto_publish) {
+    if (res.publishedProducts.length === 0) {
+      return {
+        success: true,
+        publishedCount: 0,
+        text:
+          `ℹ️ <b>KHÔNG CÒN SẢN PHẨM MỚI NÀO CHƯA CÓ TRÊN WEB</b>` +
+          (params.supplier_query ? ` (nguồn <b>${escapeHtml(params.supplier_query)}</b>)` : "") +
+          `.\nĐã quét qua: <code>${escapeHtml(res.scannedSuppliers.join(", ") || "Không có")}</code>.`,
+        keyboard: {
+          inline_keyboard: [[{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]],
+        },
+      };
+    }
+
+    const remainingCount = Math.max(0, res.totalCandidates - res.publishedProducts.length);
+    const pubLines = res.publishedProducts.map((p, idx) => {
+      const profit = p.price - p.costVnd;
+      return (
+        `<b>${idx + 1}. ${escapeHtml(p.title)}</b>\n` +
+        `   ↳ Nguồn: <code>${escapeHtml(p.supplierCode)}</code> #<code>${escapeHtml(p.supplierProductCode)}</code> | Kho: <b>${p.inStock}</b>\n` +
+        `   ↳ Vốn: <b>${formatVnd(p.costVnd)}</b> ➜ Bán: <b>${formatVnd(p.price)}</b> (Lãi +${formatVnd(profit)})`
+      );
+    });
+
+    const kb: Array<Array<{ text: string; callback_data: string }>> = [];
+    if (remainingCount > 0) {
+      kb.push([
+        {
+          text: `⚡ Tự thêm tiếp đợt sau (còn ${remainingCount} món)`,
+          callback_data: `bulk_new:1:${supTag}`,
+        },
+      ]);
+      kb.push([
+        {
+          text: `🔍 Xem danh sách ${remainingCount} món còn lại`,
+          callback_data: `new_p:1:${supTag}`,
+        },
+      ]);
+    }
+    kb.push([{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]);
+
+    return {
+      success: true,
+      publishedCount: res.publishedProducts.length,
+      publishedProducts: res.publishedProducts,
+      remainingCount,
+      text:
+        `🎉 <b>ĐÃ QUÉT API &amp; TỰ ĐỘNG THÊM ${res.publishedProducts.length} SẢN PHẨM MỚI LÊN WEB!</b>\n` +
+        `<i>(Đã tự chuẩn hóa tên White-Label, khóa giá Charm Pricing chuẩn CTV &amp; bật Auto-Sync tồn kho)</i>\n\n` +
+        pubLines.join("\n\n") +
+        (remainingCount > 0
+          ? `\n\n📌 <i>Vẫn còn <b>${remainingCount}</b> mặt hàng mới khác từ các NCC. Bấm nút bên dưới để thêm tiếp hoặc xem chọn lẻ!</i>`
+          : `\n\n✅ <i>Đã lên kệ toàn bộ hàng mới khả dụng từ các NCC!</i>`),
+      keyboard: { inline_keyboard: kb },
+    };
+  }
+
+  if (res.totalCandidates === 0) {
+    return {
+      success: true,
+      totalCandidates: 0,
+      text:
+        `✅ <b>ĐÃ QUÉT ${res.scannedSuppliers.length} NGUỒN API (${escapeHtml(res.scannedSuppliers.join(", "))}):</b>\n\n` +
+        `Hiện chưa phát hiện mặt hàng bán lẻ mới nào còn kho mà chưa có trên web.` +
+        `\n<i>(Mẹo: Nếu muốn quét cả mail/proxy/clone nguyên liệu trên KhoMMO, hãy nhắn "quét hàng mới mail proxy").</i>`,
+      keyboard: {
+        inline_keyboard: [[{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]],
+      },
+    };
+  }
+
+  const lines = res.pageItems.map((cand, idx) => {
+    const rank = (res.page - 1) * (params.page_size || 6) + idx + 1;
+    const profit = cand.suggestedRetailPrice - cand.entry.costVnd;
+    return (
+      `<b>${rank}. [${escapeHtml(cand.entry.supplierCode)} #<code>${escapeHtml(cand.entry.supplierProductCode)}</code>]</b>\n` +
+      `   🆕 <b>${escapeHtml(cand.cleanTitle.slice(0, 75))}</b>\n` +
+      `   ↳ Vốn: <b>${formatVnd(cand.entry.costVnd)}</b> ➜ Đề xuất: <b>${formatVnd(cand.suggestedRetailPrice)}</b> (+${formatVnd(profit)}) | Kho: <b>${cand.entry.inStock}</b>`
+    );
+  });
+
+  const kbRows: Array<Array<{ text: string; callback_data: string }>> = [];
+  kbRows.push([
+    {
+      text: `⚡ Tự thêm ngay cả ${res.pageItems.length} món trang này`,
+      callback_data: `bulk_new:${res.page}:${supTag}`,
+    },
+  ]);
+
+  for (let i = 0; i < res.pageItems.length; i++) {
+    const cand = res.pageItems[i];
+    const cbData = `quick_add:${cand.entry.supplierCode}:${cand.entry.supplierProductCode}`;
+    if (Buffer.byteLength(cbData, "utf8") <= 64) {
+      const shortName = cand.cleanTitle.slice(0, 24);
+      kbRows.push([
+        {
+          text: `➕ Preview & Đăng: ${shortName} (${formatVnd(cand.suggestedRetailPrice)})`,
+          callback_data: cbData,
+        },
+      ]);
+    }
+  }
+
+  if (res.totalPages > 1) {
+    const navRow: Array<{ text: string; callback_data: string }> = [];
+    if (res.page > 1) {
+      navRow.push({ text: "⬅️ Trước", callback_data: `new_p:${res.page - 1}:${supTag}` });
+    }
+    navRow.push({ text: `📄 ${res.page}/${res.totalPages}`, callback_data: `new_p:${res.page}:${supTag}` });
+    if (res.page < res.totalPages) {
+      navRow.push({ text: "Sau ➡️", callback_data: `new_p:${res.page + 1}:${supTag}` });
+    }
+    kbRows.push(navRow);
+  }
+  kbRows.push([{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]);
+
+  return {
+    success: true,
+    totalCandidates: res.totalCandidates,
+    page: res.page,
+    totalPages: res.totalPages,
+    candidates: res.pageItems,
+    text:
+      `🆕 <b>PHÁT HIỆN ${res.totalCandidates} SẢN PHẨM MỚI TỪ CÁC NGUỒN API</b> (Trang ${res.page}/${res.totalPages})\n` +
+      `<i>Đã quét: ${escapeHtml(res.scannedSuppliers.join(", "))} · Tự lọc trùng &amp; chọn nguồn vốn rẻ nhất</i>\n\n` +
+      lines.join("\n\n") +
+      `\n\n👉 <i>Bấm <b>"⚡ Tự thêm ngay..."</b> để đăng hàng loạt lên web, hoặc chọn lẻ từng món bên dưới!</i>`,
+    keyboard: { inline_keyboard: kbRows },
   };
 }
 
@@ -815,6 +973,8 @@ export async function executeAssistantHubAction(action: string, payload: Record<
   switch (action) {
     case "search_supplier_catalog":
       return searchCatalogAction(payload as any);
+    case "discover_new_products":
+      return discoverNewProductsAction(payload as any);
     case "preview_add_product":
       return previewAddProductAction(payload as any);
     case "edit_draft":

@@ -163,8 +163,12 @@ function getMainKeyboard() {
   return {
     inline_keyboard: [
       [
+        { text: "🆕 Quét hàng mới NCC", callback_data: "cmd:discover_new" },
         { text: "🔍 Tìm nguồn NCC", callback_data: "cmd:prompt_search" },
+      ],
+      [
         { text: "➕ Thêm SP / Kênh", callback_data: "cmd:prompt_add" },
+        { text: "⚡ Sync toàn bộ NCC", callback_data: "cmd:sync" },
       ],
       [
         { text: "📋 Đơn lỗi / Chờ", callback_data: "cmd:orders_attention" },
@@ -194,7 +198,6 @@ function getMainKeyboard() {
         { text: "🏢 Số dư NCC", callback_data: "cmd:supplier_balances" },
         { text: "💳 Nạp tiền NCC", callback_data: "cmd:topup_menu" },
       ],
-      [{ text: "⚡ Sync toàn bộ NCC", callback_data: "cmd:sync" }],
     ],
   };
 }
@@ -1144,6 +1147,22 @@ const TOOLS_DECLARATION = [
   {
     function_declarations: [
       {
+        name: "discover_new_products",
+        description:
+          "ƯU TIÊN SỐ 1 KHI CHỦ SHOP NÓI 'quét các nguồn NCC xem có hàng mới không' hoặc 'quét các nguồn NCC qua API rồi thêm sản phẩm mới': Quét toàn bộ NCC API đang bật (XOAINON_API, DKEY_API, SHOPHXN_API, CHODAUMOI_API, KHOMMO_API, LOCKET_VN...) để phát hiện các SẢN PHẨM MỚI đang còn kho mà CHƯA BÁN trên web (tự động loại bỏ 3.500 dịch vụ SMM 1đ và dòng rác/test). Nếu chủ shop có ý bảo 'quét rồi thêm/đăng sản phẩm mới luôn', ĐẶT auto_publish=true để hệ thống tự động đăng hàng loạt lên web chuẩn White-Label & giá CTV!",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            query: { type: "STRING", description: "Từ khóa ngách nếu chủ shop chỉ định (vd 'vpn', 'spotify', 'claude', 'mail'). Để trống để quét mọi hàng mới." },
+            supplier_query: { type: "STRING", description: "Mã/tên 1 NCC cụ thể nếu chủ shop chỉ định (tùy chọn)" },
+            auto_publish: { type: "BOOLEAN", description: "true nếu chủ shop yêu cầu quét VÀ THÊM / ĐĂNG sản phẩm mới lên web luôn; false nếu chỉ bảo quét liệt kê xem trước" },
+            batch_limit: { type: "NUMBER", description: "Số lượng sản phẩm mới tự thêm hoặc hiển thị mỗi đợt (mặc định 6, tối đa 20)" },
+            include_smm: { type: "BOOLEAN", description: "true chỉ khi chủ shop yêu cầu tìm kênh buff MXH/SMM mới" },
+            include_raw_mmo: { type: "BOOLEAN", description: "true khi chủ shop muốn quét cả mail/hotmail/proxy/clone nguyên liệu" },
+          },
+        },
+      },
+      {
         name: "search_supplier_catalog",
         description:
           "Tìm kiếm hoặc so sánh sản phẩm/kênh trên TẤT CẢ nhà cung cấp đang bật (HACKTIM, HACKLIKE17, DKEY_API, SHOPHXN_API, KHOMMO_API, XOAINON_API, LOCKET_VN, CAIDAT_LOCKET, CHODAUMOI_API) hoặc lọc theo 1 NCC.",
@@ -1581,7 +1600,8 @@ const TOOLS_DECLARATION = [
 const SYSTEM_PROMPT = `
 Bạn là Trợ lý Quản trị Cửa hàng Toàn diện 100% (AI Store Manager) của KhoDee MMO Hub (daitruongstore.fly.dev).
 Bạn trao đổi trực tiếp với Chủ Shop qua Telegram và có đầy đủ 100% quyền quản trị tương đương Web Admin:
-- Nguồn & Sản phẩm: search_supplier_catalog, preview_add_product, edit_product_draft, publish_product_draft, bind_product_supplier, update_product_info, configure_product_advanced (chia nhỏ đơn SMM splitOrder, khóa giá priceLock, thêm/xóa nguồn dự phòng failover), delete_product, update_product_price, toggle_product_status, add_stock_keys, list_products, handle_stock_summary.
+- Quét & Tự thêm hàng mới từ NCC: discover_new_products (LUÔN gọi công cụ này thay vì search_supplier_catalog khi chủ shop bảo "quét các nguồn NCC", "xem NCC có hàng gì mới", "quét rồi thêm sản phẩm mới"; nếu chủ shop muốn thêm luôn thì truyền auto_publish=true!).
+- Nguồn & Sản phẩm: search_supplier_catalog (khi tìm 1 từ khóa/mã cụ thể), preview_add_product, edit_product_draft, publish_product_draft, bind_product_supplier, update_product_info, configure_product_advanced (chia nhỏ đơn SMM splitOrder, khóa giá priceLock, thêm/xóa nguồn dự phòng failover), delete_product, update_product_price, toggle_product_status, add_stock_keys, list_products, handle_stock_summary.
 - Đơn hàng & Đối soát: list_orders, lookup_order, retry_order, manual_fulfill_order, manual_confirm_order (duyệt TT tay), refund_order_to_wallet (hoàn tiền về ví khách), set_order_pending_manual, list_reconciliations, resolve_reconciliation.
 - CTV, Thành viên & Coupon: list_withdrawals, resolve_withdrawal (APPROVE/REJECT lệnh rút WTH...), list_affiliates, search_users, adjust_user_balance (cộng/trừ ví khách), list_coupons, create_coupon, manage_coupon.
 - NCC & Hệ thống: get_revenue_report, trigger_supplier_sync, get_supplier_balances, list_suppliers, manage_supplier, codex_status, retry_codex_order, locket_auto_status, locket_auto_control.
@@ -1630,6 +1650,7 @@ async function executeDaemonToolCall(fnName, args) {
   }
 
   const hubActionMap = {
+    discover_new_products: "discover_new_products",
     search_supplier_catalog: "search_supplier_catalog",
     preview_add_product: "preview_add_product",
     edit_product_draft: "edit_draft",
@@ -1838,6 +1859,11 @@ async function tryFastRegex(text) {
       `• <i>"codex"</i> / <i>"kích locket ngay"</i> / <i>"bật locket auto"</i>\n` +
       `• Có thể ghép nhiều lệnh trong 1 câu: <i>"đổi giá A 29k, tắt B và xem lệnh rút CTV"</i>`
     );
+  }
+
+  // Quick discover new products across API suppliers
+  if (/^(?:quét\s*hàng\s*mới|quet\s*hang\s*moi|hàng\s*mới\s*ncc|hang\s*moi\s*ncc)$/i.test(t)) {
+    return await callAssistantHubApi("discover_new_products", { auto_publish: false });
   }
 
   // Quick orders list: "đơn lỗi", "đơn chờ", "đơn cần xử lý"
@@ -2150,6 +2176,49 @@ async function pollUpdates() {
                   `<i>Bot sẽ hiện Preview + Tính biên lãi/CTV trước khi bạn bấm xác nhận!</i>`,
                 getMainKeyboard()
               );
+              continue;
+            }
+
+            if (dataStr === "cmd:discover_new" || dataStr.startsWith("new_p:")) {
+              let page = 1;
+              let supQuery = "";
+              if (dataStr.startsWith("new_p:")) {
+                const parts = dataStr.split(":");
+                page = parseInt(parts[1], 10) || 1;
+                supQuery = parts[2] && parts[2] !== "ALL" ? parts[2] : "";
+              }
+              try {
+                const dRes = await callAssistantHubApi("discover_new_products", {
+                  page,
+                  supplier_query: supQuery || undefined,
+                  auto_publish: false,
+                });
+                if (dataStr.startsWith("new_p:")) {
+                  await editMessageText(cb.message.chat.id, cb.message.message_id, dRes.text, dRes.keyboard || getMainKeyboard());
+                } else {
+                  await sendMessage(cb.message.chat.id, dRes.text, dRes.keyboard || getMainKeyboard());
+                }
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${escapeHtml(err.message)}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("bulk_new:")) {
+              const parts = dataStr.split(":");
+              const page = parseInt(parts[1], 10) || 1;
+              const supQuery = parts[2] && parts[2] !== "ALL" ? parts[2] : "";
+              await sendMessage(cb.message.chat.id, "⏳ Đang tự động chuẩn hóa White-Label &amp; đăng loạt sản phẩm mới lên web...");
+              try {
+                const bRes = await callAssistantHubApi("discover_new_products", {
+                  page,
+                  supplier_query: supQuery || undefined,
+                  auto_publish: true,
+                });
+                await sendMessage(cb.message.chat.id, bRes.text, bRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `❌ ${escapeHtml(err.message)}`, getMainKeyboard());
+              }
               continue;
             }
 

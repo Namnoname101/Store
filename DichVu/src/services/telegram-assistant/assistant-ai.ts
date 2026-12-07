@@ -16,6 +16,22 @@ export const ASSISTANT_TOOLS_DECLARATION = [
   {
     function_declarations: [
       {
+        name: "discover_new_products",
+        description:
+          "Quét TẤT CẢ các nguồn nhà cung cấp API đang bật (XOAINON_API, DKEY_API, SHOPHXN_API, CHODAUMOI_API, KHOMMO_API, LOCKET_VN...) để tìm các SẢN PHẨM MỚI đang còn hàng mà CHƯA CÓ trên web (tự động loại bỏ 3.500 dịch vụ buff SMM 1đ và hàng rác/trùng). Nếu chủ shop bảo 'quét rồi thêm sản phẩm mới luôn' / 'tự thêm hàng mới', đặt auto_publish=true để tự động đăng hàng loạt lên web chuẩn White-Label & giá CTV!",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            query: { type: "STRING", description: "Từ khóa lọc nếu chủ shop chỉ định ngách (vd: 'vpn', 'spotify', 'claude', 'mail'). Để trống để quét mọi hàng mới." },
+            supplier_query: { type: "STRING", description: "Mã/tên 1 NCC cụ thể nếu chủ shop chỉ định (tùy chọn)" },
+            auto_publish: { type: "BOOLEAN", description: "Đặt true nếu chủ shop yêu cầu quét VÀ THÊM / ĐĂNG sản phẩm mới lên web luôn; false nếu chỉ bảo quét xem thử" },
+            batch_limit: { type: "NUMBER", description: "Số lượng sản phẩm mới muốn tự thêm hoặc hiển thị mỗi đợt (mặc định 6, tối đa 20)" },
+            include_smm: { type: "BOOLEAN", description: "true chỉ khi chủ shop yêu cầu tìm kênh buff MXH/SMM mới" },
+            include_raw_mmo: { type: "BOOLEAN", description: "true khi chủ shop muốn quét cả mail/hotmail/proxy/clone nguyên liệu" },
+          },
+        },
+      },
+      {
         name: "search_supplier_catalog",
         description:
           "Tìm kiếm & so sánh dịch vụ/sản phẩm trực tiếp từ một hoặc TẤT CẢ nhà cung cấp đang bật (HACKTIM, HACKLIKE17, DKEY_API, SHOPHXN_API, KHOMMO_API, XOAINON_API, LOCKET_VN, CAIDAT_LOCKET, CHODAUMOI_API...).",
@@ -474,6 +490,7 @@ async function dispatchSingleToolCall(fnName: string, args: Record<string, any>)
   }
 
   const hubActionMap: Record<string, string> = {
+    discover_new_products: "discover_new_products",
     search_supplier_catalog: "search_supplier_catalog",
     preview_add_product: "preview_add_product",
     bind_product_supplier: "bind_product_supplier",
