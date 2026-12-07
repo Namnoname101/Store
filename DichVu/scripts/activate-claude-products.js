@@ -116,17 +116,15 @@ async function activateInDb(dbUrl) {
           data: {
             slug: pkg.slug,
             title: pkg.title,
-            price: pkg.price,
-            originalPrice: pkg.originalPrice,
+            // Preserve admin's live price & isActive toggle if already configured
             description: pkg.description,
             categoryId: cat.id,
-            isActive: true,
             fulfillmentType: "LOCAL_STOCK",
             type: "LICENSE_KEY",
             thumbnailUrl: "/images/products/claude-api.svg",
           },
         });
-        console.log(`✓ Updated & Migrated to clean slug: ${product.title} (${product.slug})`);
+        console.log(`✓ Verified clean slug & content: ${product.title} (${product.slug})`);
       } else {
         product = await prisma.product.create({
           data: {

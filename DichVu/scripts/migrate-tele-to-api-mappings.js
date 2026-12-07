@@ -185,7 +185,8 @@ function safeParseJson(raw) {
 }
 
 async function main() {
-  console.log("=== MIGRATE TELE MAPPINGS TO LIVE HTTP APIS ===");
+  const healOnly = process.argv.includes("--heal-only");
+  console.log(`=== MIGRATE TELE MAPPINGS TO LIVE HTTP APIS (healOnly=${healOnly}) ===`);
 
   const neededCodes = Array.from(new Set(MIGRATIONS.map((m) => m.supplierCode)));
   const suppliers = await prisma.supplier.findMany({
@@ -196,15 +197,26 @@ async function main() {
   for (const cfg of MIGRATIONS) {
     const supplier = supplierByCode.get(cfg.supplierCode);
     if (!supplier) {
+      if (healOnly) continue;
       throw new Error(`Supplier ${cfg.supplierCode} not found in DB`);
     }
 
     const product = await prisma.product.findUnique({
       where: { slug: cfg.slug },
-      include: { supplierMapping: true },
+      include: { supplierMapping: { include: { supplier: true } } },
     });
     if (!product) {
       console.log(`- SKIP ${cfg.slug}: product not found`);
+      continue;
+    }
+
+    // In --heal-only mode (boot / bot self-heal), preserve any already-valid active HTTP API mapping & admin prices!
+    if (
+      healOnly &&
+      product.supplierMapping &&
+      product.supplierMapping.supplier?.isActive &&
+      product.supplierMapping.supplier?.type !== "TELEGRAM_BOT"
+    ) {
       continue;
     }
 

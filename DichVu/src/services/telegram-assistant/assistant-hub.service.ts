@@ -719,6 +719,98 @@ export async function listSuppliersAction() {
   };
 }
 
+const CANONICAL_TELE_TO_API_MAP: Array<{
+  slug: string;
+  supplierCode: string;
+  supplierProductCode: string;
+  defaultCost: number;
+}> = [
+  { slug: "gemini-ai-plus-400gb-6-thang-chinh-chu", supplierCode: "DKEY_API", supplierProductCode: "6afab09bcf8ca0be16b0a70a", defaultCost: 29000 },
+  { slug: "chatgpt-plus-1-thang", supplierCode: "XOAINON_API", supplierProductCode: "local_37", defaultCost: 150000 },
+  { slug: "chatgpt-plus-1-thang-bhf", supplierCode: "XOAINON_API", supplierProductCode: "local_1", defaultCost: 148000 },
+  { slug: "muse-ai-2-ty-token", supplierCode: "XOAINON_API", supplierProductCode: "local_88", defaultCost: 2900 },
+  { slug: "canva-pro-admin-100-slots-1-thang", supplierCode: "DKEY_API", supplierProductCode: "6aa91a5d910baa7b963c4f68", defaultCost: 49000 },
+  { slug: "chatgpt-free-verify-phone", supplierCode: "KHOMMO_API", supplierProductCode: "2636", defaultCost: 5700 },
+  { slug: "netflix-premium-4k-1-thang", supplierCode: "CHODAUMOI_API", supplierProductCode: "ds_axn0un", defaultCost: 75000 },
+  { slug: "slot-chatgpt-business-1-thang", supplierCode: "DKEY_API", supplierProductCode: "6aa4079751155c938b655d88", defaultCost: 119000 },
+  { slug: "youtube-premium-3-thang", supplierCode: "DKEY_API", supplierProductCode: "6ad0f16102296012a312bc0e", defaultCost: 100000 },
+  { slug: "youtube-premium-6-thang", supplierCode: "DKEY_API", supplierProductCode: "6ac8e568fac0129822284756", defaultCost: 220000 },
+  { slug: "wink-vip-90-ngay-bhf", supplierCode: "DKEY_API", supplierProductCode: "6a8e9a355bc0bcbeecc9aadb", defaultCost: 220000 },
+];
+
+async function autoHealBrokenTeleMappings(): Promise<string[]> {
+  const broken = await prisma.product.findMany({
+    where: {
+      isActive: true,
+      fulfillmentType: FulfillmentType.API_DROPSHIP,
+      OR: [
+        { supplierMapping: { is: null } },
+        { supplierMapping: { supplier: { isActive: false } } },
+        { supplierMapping: { supplier: { type: "TELEGRAM_BOT" } } },
+      ],
+    },
+    include: { supplierMapping: { include: { supplier: true } } },
+  });
+
+  if (broken.length === 0) return [];
+
+  const healedSlugs: string[] = [];
+  for (const prod of broken) {
+    const rule = CANONICAL_TELE_TO_API_MAP.find((r) => r.slug === prod.slug);
+    if (!rule) continue;
+    const apiSup = await prisma.supplier.findFirst({
+      where: { code: rule.supplierCode, isActive: true },
+    });
+    if (!apiSup) continue;
+
+    let parsedCfg: Record<string, any> = {};
+    if (prod.supplierMapping?.customConfig) {
+      try {
+        parsedCfg = JSON.parse(prod.supplierMapping.customConfig) || {};
+      } catch {
+        parsedCfg = {};
+      }
+    }
+    const nextCfg = {
+      ...parsedCfg,
+      priceLock: true,
+      retailPrice: prod.price,
+      alternativeSuppliers: Array.isArray(parsedCfg.alternativeSuppliers)
+        ? parsedCfg.alternativeSuppliers.filter(
+            (a: any) => !String(a?.supplierCode || "").endsWith("_TELE")
+          )
+        : [],
+    };
+
+    await prisma.supplierProductMapping.upsert({
+      where: { productId: prod.id },
+      update: {
+        supplierId: apiSup.id,
+        supplierProductCode: rule.supplierProductCode,
+        supplierPrice: rule.defaultCost,
+        markupType: MarkupType.FIXED_AMOUNT,
+        markupValue: Math.max(0, prod.price - rule.defaultCost),
+        isAutoSync: true,
+        customConfig: JSON.stringify(nextCfg),
+      },
+      create: {
+        productId: prod.id,
+        supplierId: apiSup.id,
+        supplierProductCode: rule.supplierProductCode,
+        supplierPrice: rule.defaultCost,
+        supplierStock: 0,
+        markupType: MarkupType.FIXED_AMOUNT,
+        markupValue: Math.max(0, prod.price - rule.defaultCost),
+        isAutoSync: true,
+        customConfig: JSON.stringify(nextCfg),
+      },
+    });
+    healedSlugs.push(`${prod.slug} → ${rule.supplierCode}`);
+  }
+
+  return healedSlugs;
+}
+
 export async function executeAssistantHubAction(action: string, payload: Record<string, any> = {}) {
   switch (action) {
     case "search_supplier_catalog":
@@ -801,18 +893,67 @@ export async function executeAssistantHubAction(action: string, payload: Record<
       return retryCodexOrderAction(payload as any);
     case "locket_auto_status":
       return locketAutoStatusAction();
+    case " locket_auto_control":
     case "locket_auto_control":
       return locketAutoControlAction(payload as any);
     case "sync_suppliers": {
+      const startMs = Date.now();
+      const healed = await autoHealBrokenTeleMappings();
       const sync = await syncAllActiveSuppliers();
+      const elapsedSec = ((Date.now() - startMs) / 1000).toFixed(1);
+
+      const attentionOrders = await prisma.order.findMany({
+        where: {
+          status: OrderStatus.PAID,
+          upstreamStatus: {
+            in: [
+              UpstreamStatus.FAILED,
+              UpstreamStatus.PENDING_MANUAL,
+              UpstreamStatus.AWAITING_SUPPLIER_PAYMENT,
+            ],
+          },
+        },
+        include: { orderItems: { include: { product: { select: { title: true } } } } },
+        orderBy: { updatedAt: "desc" },
+        take: 4,
+      });
+
+      const kbRows: Array<Array<{ text: string; callback_data: string }>> = [];
+      let pendingBlock = "";
+      if (attentionOrders.length > 0) {
+        pendingBlock =
+          `\n\n📌 <b>Đơn đang chờ / lỗi cấp phát (${attentionOrders.length}):</b>\n` +
+          attentionOrders
+            .map(
+              (o) =>
+                `• <code>${escapeHtml(o.orderCode)}</code> (${escapeHtml(o.upstreamStatus)}) — ${escapeHtml(
+                  (o.orderItems[0]?.product?.title || "Sản phẩm").slice(0, 36)
+                )}`
+            )
+            .join("\n");
+        for (const o of attentionOrders) {
+          kbRows.push([
+            { text: `🔄 Đẩy API ${o.orderCode}`, callback_data: `retry_order:${o.orderCode}` },
+            { text: `🔍 Xem ${o.orderCode}`, callback_data: `view_order:${o.orderCode}` },
+          ]);
+        }
+      }
+      kbRows.push([{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }]);
+
       return {
         success: true,
         result: sync,
+        healed,
         text:
-          `✅ <b>ĐỒNG BỘ TOÀN BỘ NCC HOÀN TẤT:</b>\n` +
-          `• Thành công: <b>${sync.syncedCount}/${sync.totalMappings}</b> mapping\n` +
-          `• Tạm ẩn hết hàng: <b>${sync.pausedCount}</b>\n` +
-          (sync.errors.length > 0 ? `• Lỗi nguồn khác: ${sync.errors.length}` : "• 0 lỗi"),
+          `✅ <b>ĐỒNG BỘ TỰ ĐỘNG QUA API HOÀN TẤT (${elapsedSec}s):</b>\n` +
+          (healed.length > 0
+            ? `• Tự sửa sang HTTP API: <b>${healed.length} SP</b> (${escapeHtml(healed.join(", "))})\n`
+            : "") +
+          `• Đã đồng bộ kho & giá vốn: <b>${sync.syncedCount}/${sync.totalMappings}</b> mapping\n` +
+          `• Tạm hết hàng tại nguồn: <b>${sync.pausedCount}</b>\n` +
+          (sync.errors.length > 0 ? `• Nguồn chậm/lỗi tạm: ${sync.errors.length}` : "• 0 lỗi kết nối") +
+          pendingBlock,
+        keyboard: { inline_keyboard: kbRows },
       };
     }
     default:

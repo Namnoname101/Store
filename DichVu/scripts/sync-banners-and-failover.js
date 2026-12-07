@@ -9,55 +9,14 @@ async function main() {
   const prisma = new PrismaClient();
 
   try {
-    // 1. Ensure Suppliers exist
-    const suppliers = [
-      {
-        code: "XOAINON_TELE",
-        name: "Shop Xoài Non (Telegram Bot)",
-        type: "TELEGRAM_BOT",
-        baseUrl: "tg://resolve?domain=shopxoainon_bot",
-        apiKey: "XOAINON_SESSION",
-        currentBalance: 0,
+    // 1. Prefer active HTTP API supplier (never re-create or activate legacy *_TELE bots on boot)
+    const xoaiNon = await prisma.supplier.findFirst({
+      where: {
         isActive: true,
+        type: { not: "TELEGRAM_BOT" },
+        OR: [{ code: "XOAINON_API" }, { code: "DKEY_API" }],
       },
-      {
-        code: "KHOMMO_TELE",
-        name: "Kho MMO Market (Telegram Bot)",
-        type: "TELEGRAM_BOT",
-        baseUrl: "tg://resolve?domain=KhoMMO_Market_bot",
-        apiKey: "KHOMMO_SESSION",
-        currentBalance: 0,
-        isActive: true,
-      },
-      {
-        code: "DSHOP_TELE",
-        name: "MMO DShop (Telegram Bot)",
-        type: "TELEGRAM_BOT",
-        baseUrl: "tg://resolve?domain=mmo_dshop_bot",
-        apiKey: "DSHOP_SESSION",
-        currentBalance: 0,
-        isActive: true,
-      },
-      {
-        code: "NGHIENTRICK_TELE",
-        name: "Nghiện Trick Shop (Telegram Bot)",
-        type: "TELEGRAM_BOT",
-        baseUrl: "tg://resolve?domain=nghientrickshop_bot",
-        apiKey: "NGHIENTRICK_SESSION",
-        currentBalance: 0,
-        isActive: true,
-      },
-    ];
-
-    for (const s of suppliers) {
-      const existing = await prisma.supplier.findUnique({ where: { code: s.code } });
-      if (!existing) {
-        await prisma.supplier.create({ data: s });
-        console.log(`[SyncBanners] Created supplier: ${s.name} (${s.code})`);
-      }
-    }
-
-    const xoaiNon = await prisma.supplier.findUnique({ where: { code: "XOAINON_TELE" } });
+    });
 
     // 2. Ensure Category
     let aiCat = await prisma.category.findFirst({

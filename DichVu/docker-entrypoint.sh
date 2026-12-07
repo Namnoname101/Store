@@ -69,6 +69,12 @@ if [ -f scripts/sanitize-db-white-label.js ]; then
   node scripts/sanitize-db-white-label.js || true
 fi
 
+# Self-heal any legacy *_TELE mappings to active HTTP API suppliers (preserves live admin prices)
+if [ -f scripts/migrate-tele-to-api-mappings.js ]; then
+  echo "[Entrypoint] Ensuring all product supplier mappings use active HTTP APIs..."
+  node scripts/migrate-tele-to-api-mappings.js --heal-only || true
+fi
+
 # 2. Process Management & Signal Trap
 SWEEP_PID=""
 ASSISTANT_PID=""

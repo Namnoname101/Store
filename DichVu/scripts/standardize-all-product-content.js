@@ -530,84 +530,81 @@ async function run(label) {
     }
   }
 
-  // Upsert 8 new/reactivated high-margin products & their supplier mappings
+  // Upsert standardized descriptions/thumbnails ONLY without clobbering live HTTP API mappings, admin prices, or active toggles!
   const categories = await prisma.category.findMany();
-  const suppliers = await prisma.supplier.findMany();
+  const activeApiSuppliers = await prisma.supplier.findMany({
+    where: { isActive: true, type: { not: 'TELEGRAM_BOT' } },
+  });
 
   for (const np of NEW_ITEMS) {
     const cat = categories.find(c => np.categoryMatch.some(m => c.slug.toLowerCase().includes(m))) || categories[0];
     if (!cat) continue;
 
-    const prod = await prisma.product.upsert({
+    const existingProd = await prisma.product.findUnique({
       where: { slug: np.slug },
-      update: {
-        title: np.title,
-        price: np.price,
-        originalPrice: np.originalPrice,
-        description: np.description,
-        thumbnailUrl: np.thumbnailUrl,
-        type: np.type,
-        fulfillmentType: np.fulfillmentType,
-        categoryId: cat.id,
-        isActive: true,
-      },
-      create: {
-        slug: np.slug,
-        title: np.title,
-        price: np.price,
-        originalPrice: np.originalPrice,
-        description: np.description,
-        thumbnailUrl: np.thumbnailUrl,
-        type: np.type,
-        fulfillmentType: np.fulfillmentType,
-        categoryId: cat.id,
-        isActive: true,
-      },
+      include: { supplierMapping: { include: { supplier: true } } },
     });
 
-    const sup = suppliers.find(s => np.supplierMatch.some(m => s.code.toUpperCase().includes(m) || s.name.toUpperCase().includes(m)));
-    if (sup) {
-      const existingMap = await prisma.supplierProductMapping.findFirst({ where: { productId: prod.id } });
-      const mapData = {
-        productId: prod.id,
-        supplierId: sup.id,
-        supplierProductCode: np.supplierProductCode,
-        supplierPrice: np.supplierPrice,
-        supplierStock: np.stockCount,
-        markupType: 'FIXED_AMOUNT',
-        markupValue: np.price - np.supplierPrice,
-        isAutoSync: true,
-      };
-      if (existingMap) {
-        await prisma.supplierProductMapping.update({ where: { id: existingMap.id }, data: mapData });
-      } else {
-        await prisma.supplierProductMapping.create({ data: mapData });
+    let prod;
+    if (existingProd) {
+      prod = await prisma.product.update({
+        where: { id: existingProd.id },
+        data: {
+          description: np.description,
+          thumbnailUrl: np.thumbnailUrl,
+          // Preserve admin's live retail price & isActive toggle! Only ensure originalPrice >= price
+          ...(existingProd.originalPrice && existingProd.originalPrice > existingProd.price
+            ? {}
+            : { originalPrice: Math.max(np.originalPrice, Math.round((existingProd.price * 1.5) / 1000) * 1000) }),
+        },
+      });
+    } else {
+      prod = await prisma.product.create({
+        data: {
+          slug: np.slug,
+          title: np.title,
+          price: np.price,
+          originalPrice: np.originalPrice,
+          description: np.description,
+          thumbnailUrl: np.thumbnailUrl,
+          type: np.type,
+          fulfillmentType: np.fulfillmentType,
+          categoryId: cat.id,
+          isActive: np.slug !== 'grok-premium-cursor-ai',
+        },
+      });
+    }
+
+    // Only create a mapping if missing — NEVER overwrite an active HTTP API mapping back to legacy *_TELE!
+    const hasValidApiMapping =
+      existingProd?.supplierMapping &&
+      existingProd.supplierMapping.supplier?.isActive &&
+      existingProd.supplierMapping.supplier?.type !== 'TELEGRAM_BOT';
+
+    if (!hasValidApiMapping && !existingProd?.supplierMapping) {
+      const sup = activeApiSuppliers.find(s =>
+        np.supplierMatch.some(m => s.code.toUpperCase().includes(m) || s.name.toUpperCase().includes(m))
+      );
+      if (sup) {
+        await prisma.supplierProductMapping.create({
+          data: {
+            productId: prod.id,
+            supplierId: sup.id,
+            supplierProductCode: np.supplierProductCode,
+            supplierPrice: np.supplierPrice,
+            supplierStock: np.stockCount,
+            markupType: 'FIXED_AMOUNT',
+            markupValue: Math.max(0, prod.price - np.supplierPrice),
+            isAutoSync: true,
+            customConfig: JSON.stringify({ priceLock: true, retailPrice: prod.price, alternativeSuppliers: [] }),
+          },
+        });
       }
     }
-    console.log('[' + label + ' NEW/ACTIVE] ' + np.slug + ' -> ' + np.price + 'd (cost ' + np.supplierPrice + 'd)');
+    console.log('[' + label + ' CONTENT-OK] ' + np.slug);
   }
 
-  // Also optimize ChatGPT Plus 24H cost to Xoai Non #67 (89k cost, 199k retail -> +110k profit)
-  const gpt24h = await prisma.product.findUnique({ where: { slug: 'chatgpt-plus-1-thang' } });
-  const xoaiSup = suppliers.find(s => s.code.includes('XOAINON'));
-  if (gpt24h && xoaiSup) {
-    const gptMap = await prisma.supplierProductMapping.findFirst({ where: { productId: gpt24h.id } });
-    if (gptMap) {
-      await prisma.supplierProductMapping.update({
-        where: { id: gptMap.id },
-        data: {
-          supplierId: xoaiSup.id,
-          supplierProductCode: '67',
-          supplierPrice: 89000,
-          markupType: 'FIXED_AMOUNT',
-          markupValue: gpt24h.price - 89000,
-        }
-      });
-      console.log('[' + label + ' COST-OPT] chatgpt-plus-1-thang -> XoaiNon #67 (89,000d)');
-    }
-  }
-
-  console.log('=== [' + label + '] UPDATED ' + count + ' EXISTING + ' + NEW_ITEMS.length + ' NEW PRODUCTS ===');
+  console.log('=== [' + label + '] UPDATED ' + count + ' EXISTING + ' + NEW_ITEMS.length + ' CONTENT ITEMS ===');
   await prisma.$disconnect();
 }
 

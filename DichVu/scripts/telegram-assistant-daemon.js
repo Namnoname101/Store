@@ -1118,15 +1118,16 @@ function pushChatHistory(chatId, role, text) {
   chatHistoryMap.set(key, entry);
 }
 
-async function callAssistantHubApi(action, payload = {}) {
+async function callAssistantHubApi(action, payload = {}, timeoutMs = 90000) {
   const headers = { "Content-Type": "application/json" };
   if (CRON_SECRET) headers["x-internal-secret"] = CRON_SECRET;
 
+  const effectiveTimeout = action === "sync_suppliers" ? Math.max(timeoutMs, 120000) : timeoutMs;
   const res = await fetch(`${APP_INTERNAL_URL}/api/admin/assistant`, {
     method: "POST",
     headers,
     body: JSON.stringify({ action, payload }),
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(effectiveTimeout),
   });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data || data.success === false) {
@@ -1674,6 +1675,51 @@ async function executeDaemonToolCall(fnName, args) {
   return { text: `⚠️ Công cụ chưa hỗ trợ: ${escapeHtml(fnName)}` };
 }
 
+async function buildLiveAttentionContext() {
+  try {
+    const recentAttention = await prisma.order.findMany({
+      where: {
+        status: "PAID",
+        upstreamStatus: {
+          in: ["FAILED", "PENDING_MANUAL", "AWAITING_SUPPLIER_PAYMENT"],
+        },
+      },
+      include: {
+        orderItems: {
+          include: {
+            product: {
+              select: {
+                title: true,
+                slug: true,
+                supplierMapping: {
+                  select: {
+                    supplierProductCode: true,
+                    supplier: { select: { code: true, isActive: true, type: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 4,
+    });
+    if (recentAttention.length === 0) return "";
+    const lines = recentAttention.map((o) => {
+      const it = o.orderItems[0];
+      const sup = it?.product?.supplierMapping?.supplier;
+      const supInfo = sup
+        ? `${sup.code} (${sup.type}, active=${sup.isActive})`
+        : "chưa gắn NCC";
+      return `- ${o.orderCode}: "${it?.product?.title || "SP"}" (${it?.product?.slug || ""}) | upstreamStatus=${o.upstreamStatus} | nguồn=${supInfo}${o.upstreamError ? ` | lỗi="${o.upstreamError}"` : ""}`;
+    });
+    return `\n\n[NGỮ CẢNH THỜI GIAN THỰC - CÁC ĐƠN HÀNG ĐANG LỖI / CHỜ XỬ LÝ VỪA BÁO TRÊN CHAT]:\n${lines.join("\n")}\n(Nếu chủ shop nói "xử lý đơn trên", "đẩy lại đơn này", "chuyển qua API đi", bạn biết ngay đó là các đơn này để gọi trigger_supplier_sync, retry_order hoặc bind_product_supplier tương ứng).`;
+  } catch {
+    return "";
+  }
+}
+
 async function callGeminiAI(userText, chatId) {
   if (!GEMINI_API_KEY) {
     return "Dạ tôi đã nhận được tin nhắn. (Cần cấu hình GEMINI_API_KEY để bật tính năng hiểu tiếng Việt tự nhiên).";
@@ -1684,6 +1730,7 @@ async function callGeminiAI(userText, chatId) {
     role: t.role,
     parts: [{ text: t.text }],
   }));
+  const liveContext = await buildLiveAttentionContext();
 
   try {
     const res = await fetch(endpoint, {
@@ -1691,7 +1738,7 @@ async function callGeminiAI(userText, chatId) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [...history, { role: "user", parts: [{ text: userText }] }],
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT + liveContext }] },
         tools: TOOLS_DECLARATION,
       }),
     });
@@ -2028,6 +2075,9 @@ async function pollUpdates() {
               pendingPromptMap.delete(chatKey);
             }
 
+            // Show immediate typing indicator so admin knows bot is actively working
+            callTelegram("sendChatAction", { chat_id: msg.chat.id, action: "typing" }).catch(() => {});
+
             // Check fast regex first for zero latency
             try {
               const fastReply = await tryFastRegex(text);
@@ -2043,6 +2093,7 @@ async function pollUpdates() {
             }
 
             // Fallback to Gemini Flash Multi-Tool Function Calling AI
+            callTelegram("sendChatAction", { chat_id: msg.chat.id, action: "typing" }).catch(() => {});
             const aiReply = await callGeminiAI(text, msg.chat.id);
             const aiText = typeof aiReply === "object" ? aiReply.text : aiReply;
             const aiKb = typeof aiReply === "object" && aiReply.keyboard ? aiReply.keyboard : getMainKeyboard();
@@ -2529,23 +2580,16 @@ async function pollUpdates() {
             }
 
             if (dataStr === "cmd:sync") {
-              await sendMessage(cb.message.chat.id, "⏳ Đang kết nối các nhà cung cấp để đồng bộ kho...");
+              await sendMessage(cb.message.chat.id, "⏳ Đang tự sửa ánh xạ API (nếu có) và đồng bộ kho đa luồng...");
               try {
-                const APP_PORT = process.env.PORT || "3000";
-                const syncUrl = `http://127.0.0.1:${APP_PORT}/api/cron/sync-suppliers`;
-                const sres = await fetch(syncUrl, {
-                  method: "POST",
-                  headers: { "x-cron-secret": CRON_SECRET || "internal_sync_secret_token" },
-                });
-                const sdata = await sres.json();
+                const sRes = await callAssistantHubApi("sync_suppliers", {}, 120000);
                 await sendMessage(
                   cb.message.chat.id,
-                  `✅ <b>ĐỒNG BỘ THÀNH CÔNG!</b>\n• Đã đồng bộ: <b>${sdata.syncedCount || 0}/${
-                    sdata.totalMappings || 0
-                  }</b> sản phẩm\n• Hết hàng tạm ẩn: <b>${sdata.pausedCount || 0}</b>`
+                  sRes.text,
+                  sRes.keyboard || getMainKeyboard()
                 );
               } catch (e) {
-                await sendMessage(cb.message.chat.id, `⚠️ Đồng bộ chạy trong nền: ${e.message}`);
+                await sendMessage(cb.message.chat.id, `⚠️ Lỗi đồng bộ: ${escapeHtml(e.message)}`, getMainKeyboard());
               }
               continue;
             }

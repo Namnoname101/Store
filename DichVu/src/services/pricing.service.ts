@@ -207,9 +207,28 @@ export async function syncProductFromSupplier(
   };
 }
 
+function withSyncTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`Timeout (${timeoutMs}ms) syncing ${label}`));
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 /**
  * Iterates through all active mappings where auto-sync is enabled and synchronizes
- * pricing and inventory from suppliers. Handles individual errors gracefully.
+ * pricing and inventory from suppliers. Runs distinct suppliers in parallel so 100+
+ * mappings complete in seconds instead of timing out, while throttling per-supplier.
  */
 export async function syncAllActiveSuppliers(): Promise<BulkSyncResult> {
   const mappings = await prisma.supplierProductMapping.findMany({
@@ -234,7 +253,7 @@ export async function syncAllActiveSuppliers(): Promise<BulkSyncResult> {
     },
   });
 
-  // Refresh cached wallet balance once per unique active HTTP API supplier
+  // 1. Refresh cached wallet balance concurrently once per unique active HTTP API supplier
   const strictThrowingBalanceTypes = new Set([
     "CANBOSO_BUYER",
     "DKEY",
@@ -244,41 +263,54 @@ export async function syncAllActiveSuppliers(): Promise<BulkSyncResult> {
     "HACKLIKE17_API",
     "GENZSHOP",
   ]);
-  const seenSupplierIds = new Set<string>();
+  const uniqueSuppliersMap = new Map<string, NonNullable<(typeof mappings)[number]["supplier"]>>();
   for (const m of mappings) {
     const sup = m.supplier;
-    if (
-      !sup ||
-      sup.type === "TELEGRAM_BOT" ||
-      sup.type === "DBOT_API" ||
-      seenSupplierIds.has(sup.id)
-    ) {
-      continue;
+    if (!sup || sup.type === "TELEGRAM_BOT" || sup.type === "DBOT_API") continue;
+    if (!uniqueSuppliersMap.has(sup.id)) {
+      uniqueSuppliersMap.set(sup.id, sup);
     }
-    seenSupplierIds.add(sup.id);
-    try {
-      const adapter = getSupplierAdapter(sup.type);
-      if (typeof adapter.checkBalance === "function") {
-        const balance = await adapter.checkBalance({
-          baseUrl: sup.baseUrl,
-          apiKey: sup.apiKey,
-          apiSecret: sup.apiSecret,
-        });
-        const rounded = typeof balance === "number" ? Math.round(balance) : NaN;
-        if (
-          Number.isFinite(rounded) &&
-          rounded >= 0 &&
-          (rounded > 0 || sup.currentBalance === 0 || strictThrowingBalanceTypes.has(sup.type))
-        ) {
-          await prisma.supplier.update({
-            where: { id: sup.id },
-            data: { currentBalance: rounded },
-          });
+  }
+
+  await Promise.allSettled(
+    Array.from(uniqueSuppliersMap.values()).map(async (sup) => {
+      try {
+        const adapter = getSupplierAdapter(sup.type);
+        if (typeof adapter.checkBalance === "function") {
+          const balance = await withSyncTimeout(
+            adapter.checkBalance({
+              baseUrl: sup.baseUrl,
+              apiKey: sup.apiKey,
+              apiSecret: sup.apiSecret,
+            }),
+            8000,
+            `balance:${sup.id}`
+          );
+          const rounded = typeof balance === "number" ? Math.round(balance) : NaN;
+          if (
+            Number.isFinite(rounded) &&
+            rounded >= 0 &&
+            (rounded > 0 || sup.currentBalance === 0 || strictThrowingBalanceTypes.has(sup.type))
+          ) {
+            await prisma.supplier.update({
+              where: { id: sup.id },
+              data: { currentBalance: rounded },
+            });
+          }
         }
+      } catch {
+        // Preserve existing currentBalance when balance endpoint transiently fails
       }
-    } catch {
-      // Preserve existing currentBalance when balance endpoint transiently fails
-    }
+    })
+  );
+
+  // 2. Group mappings by supplier so distinct suppliers sync concurrently while each supplier stays rate-limit safe
+  const mappingsBySupplier = new Map<string, typeof mappings>();
+  for (const m of mappings) {
+    const key = m.supplier?.id || "unknown";
+    const bucket = mappingsBySupplier.get(key) || [];
+    bucket.push(m);
+    mappingsBySupplier.set(key, bucket);
   }
 
   const totalMappings = mappings.length;
@@ -286,23 +318,33 @@ export async function syncAllActiveSuppliers(): Promise<BulkSyncResult> {
   let pausedCount = 0;
   const errors: BulkSyncError[] = [];
 
-  for (const mapping of mappings) {
-    try {
-      const result = await syncProductFromSupplier(mapping.id);
-      syncedCount++;
-      if (result.isPaused) {
-        pausedCount++;
-      }
-    } catch (err: any) {
-      errors.push({
-        mappingId: mapping.id,
-        error: err?.message || String(err),
-      });
-    }
+  await Promise.allSettled(
+    Array.from(mappingsBySupplier.values()).map(async (supplierMappings) => {
+      for (let i = 0; i < supplierMappings.length; i++) {
+        const mapping = supplierMappings[i];
+        try {
+          const result = await withSyncTimeout(
+            syncProductFromSupplier(mapping.id),
+            12000,
+            `mapping:${mapping.id}`
+          );
+          syncedCount++;
+          if (result.isPaused) {
+            pausedCount++;
+          }
+        } catch (err: any) {
+          errors.push({
+            mappingId: mapping.id,
+            error: err?.message || String(err),
+          });
+        }
 
-    // Throttle supplier API requests to prevent supplier IP rate limiting
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
+        if (i < supplierMappings.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        }
+      }
+    })
+  );
 
   return {
     totalMappings,
