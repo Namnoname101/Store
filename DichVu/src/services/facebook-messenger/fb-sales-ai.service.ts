@@ -870,9 +870,6 @@ async function createInMessengerOrder(params: {
       ],
     });
 
-    const bankId = process.env.BANK_ID || "TPB";
-    const bankAccountNo = process.env.BANK_ACCOUNT_NO || "93320022006";
-    const bankAccountName = process.env.BANK_ACCOUNT_NAME || "TRUONG CONG QUANG DAI";
     // Genuine PNG VietQR proxy (Facebook Messenger & Smax.ai require real PNG, not img.vietqr.io SVG)
     const qrPngUrl = `${STORE_BASE_URL}/api/webhooks/facebook/vietqr?order=${encodeURIComponent(created.orderCode)}`;
 
@@ -885,8 +882,8 @@ async function createInMessengerOrder(params: {
     });
 
     const b1 = `Oke mình lên đơn ${created.orderCode} gói ${product.title} — ${formatVnd(created.totalAmount)} cho bạn rồi nè ✅`;
-    const b2 = `Bạn quét mã QR bên dưới (${bankId} • STK ${bankAccountNo} • ${bankAccountName}), nhớ giữ đúng nội dung ${created.orderCode} nha!`;
-    const b3 = `Chuyển xong khoảng 10–30 giây bạn nhắn "đã chuyển" là mình tự xác nhận rồi giao hàng ngay tại đây luôn hen 🙌`;
+    const b2 = `Bạn quét mã VietQR bên dưới nha (thông tin ngân hàng có sẵn trong ảnh), nhớ giữ đúng nội dung ${created.orderCode} để hệ thống tự duyệt hen!`;
+    const b3 = `Chuyển xong khoảng 10–30 giây bạn nhắn "đã chuyển" là mình tự xác nhận rồi giao hàng ngay tại đây luôn nè 🙌`;
 
     return {
       text: [b1, b2, b3].join("\n\n"),
@@ -1170,11 +1167,13 @@ async function generateGeminiSalesReply(params: {
     },
   ];
 
-  // Hard 7s total budget so Smax.ai's 10s JsonAPI timeout is NEVER breached
-  const deadline = Date.now() + 7000;
-  for (const modelName of FALLBACK_GEMINI_MODELS) {
+  // Hard 8s total budget (7.2s for fast primary gemini-3.5-flash-lite) so soulful AI completes cleanly within Smax.ai's 10s JsonAPI timeout
+  const deadline = Date.now() + 8000;
+  for (let i = 0; i < FALLBACK_GEMINI_MODELS.length; i++) {
+    const modelName = FALLBACK_GEMINI_MODELS[i];
     const remaining = deadline - Date.now();
-    if (remaining < 1200) break;
+    if (remaining < 1500) break;
+    const perCallTimeout = i === 0 ? Math.min(7200, remaining) : remaining;
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
       const res = await fetch(endpoint, {
@@ -1189,7 +1188,7 @@ async function generateGeminiSalesReply(params: {
             maxOutputTokens: 900,
           },
         }),
-        signal: AbortSignal.timeout(Math.min(4500, remaining)),
+        signal: AbortSignal.timeout(perCallTimeout),
       });
 
       if (!res.ok) continue;
