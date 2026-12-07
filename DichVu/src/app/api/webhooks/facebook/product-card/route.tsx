@@ -31,19 +31,28 @@ function formatVnd(amount: number): string {
   return `${Math.round(amount || 0).toLocaleString("vi-VN")}đ`;
 }
 
+function truncateAtWord(input: string, maxLen: number): string {
+  const clean = String(input || "").replace(/\s+/g, " ").trim();
+  if (clean.length <= maxLen) return clean;
+  const sliced = clean.slice(0, maxLen - 1);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const cut = lastSpace > maxLen * 0.55 ? sliced.slice(0, lastSpace) : sliced;
+  return `${cut.replace(/[\s,.;:(\-–]+$/, "")}…`;
+}
+
 function extractKeyHighlights(description: string, fallbackNote?: string): string[] {
   const lines = String(description || "")
     .split(/\r?\n/)
     .map((l) => l.replace(/^[•\-*✅📌🔹👉]+\s*/, "").trim())
-    .filter((l) => l.length >= 8 && l.length <= 140);
+    .filter((l) => l.length >= 8 && l.length <= 180);
 
   const unique: string[] = [];
   for (const line of lines) {
     if (unique.length >= 3) break;
-    unique.push(line.slice(0, 92));
+    unique.push(truncateAtWord(line, 84));
   }
   if (unique.length === 0 && fallbackNote) {
-    unique.push(fallbackNote.slice(0, 92));
+    unique.push(truncateAtWord(fallbackNote, 84));
   }
   if (unique.length === 0) {
     unique.push("Giao hàng tự động sau 5–30 giây ngay trong Messenger.");
@@ -156,9 +165,10 @@ export async function GET(req: NextRequest) {
       type: prod.type,
     });
     const highlights = extractKeyHighlights(prod.description, guide.note);
-    const warrantyNote = guide.note
-      ? guide.note.slice(0, 110)
-      : "Thanh toán VietQR tự động xác nhận & bàn giao ngay trong Messenger.";
+    const warrantyNote = truncateAtWord(
+      guide.note || "Thanh toán VietQR tự động xác nhận & bàn giao ngay trong Messenger.",
+      98
+    );
 
     return new ImageResponse(
       (
@@ -221,7 +231,7 @@ export async function GET(req: NextRequest) {
           {/* Center Product Title + Price */}
           <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "8px" }}>
             <div style={{ fontSize: 40, fontWeight: 700, lineHeight: 1.22, color: "#ffffff" }}>
-              {prod.title.slice(0, 88)}
+              {truncateAtWord(prod.title, 82)}
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: "18px" }}>
               <span style={{ fontSize: 54, fontWeight: 700, color: "#34d399" }}>
@@ -287,15 +297,8 @@ export async function GET(req: NextRequest) {
   }
 
   // Multi-Tier Comparison Card (2–3 packages in 1 crisp PNG)
-  const firstGuide = resolveProductInstruction({
-    slug: ordered[0].slug,
-    title: ordered[0].title,
-    type: ordered[0].type,
-  });
-  const sharedNote = (
-    firstGuide.note ||
-    "Giao tự động sau 5–30 giây ngay trong Messenger sau khi quét mã VietQR."
-  ).slice(0, 105);
+  const sharedNote =
+    "Quét mã VietQR xác nhận tự động 5–30 giây & giao hàng + hướng dẫn ngay trong Messenger.";
 
   return new ImageResponse(
     (
@@ -395,11 +398,11 @@ export async function GET(req: NextRequest) {
                     {idx + 1}
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                    <span style={{ fontSize: 23, fontWeight: 700, color: "#ffffff" }}>
-                      {p.title.slice(0, 62)}
+                    <span style={{ fontSize: 22, fontWeight: 700, color: "#ffffff" }}>
+                      {truncateAtWord(p.title, 66)}
                     </span>
                     <span style={{ fontSize: 16, color: "#cbd5e1" }}>
-                      {shortBullet.slice(0, 74)}
+                      {truncateAtWord(shortBullet, 70)}
                     </span>
                   </div>
                 </div>

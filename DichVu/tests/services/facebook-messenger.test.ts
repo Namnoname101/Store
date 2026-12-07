@@ -309,8 +309,27 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       },
     ];
 
-    // "he lo" must NEVER falsely match locket-gold via substring "lo"
+    // "he lo" and casual small talk must NEVER falsely match products via accidental description words ("ngủ" -> "ngôn ngữ")
     expect(searchLiveCatalogForQuery(mockCatalog, "he lo")).toHaveLength(0);
+    expect(
+      searchLiveCatalogForQuery(
+        [
+          ...mockCatalog,
+          {
+            id: "6",
+            slug: "quizlet-plus",
+            title: "Tài Khoản Quizlet Plus",
+            price: 59000,
+            categorySlug: "hoc-tap",
+            categoryName: "Học tập",
+            description: "Học ngoại ngữ chưa bao giờ dễ đến thế",
+            stockCount: 10,
+            url: "https://daitruongstore.fly.dev/products/quizlet-plus",
+          },
+        ],
+        "he lo shop, khuya rồi chưa ngủ à"
+      )
+    ).toHaveLength(0);
     // "ai" must NEVER falsely match "tai-khoan-netflix" via substring "t[ai]"
     const aiMatches = searchLiveCatalogForQuery(mockCatalog, "ai");
     expect(aiMatches.some((p) => p.slug === "tai-khoan-netflix-4k")).toBe(false);
@@ -496,7 +515,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       const lockJson = await lockRes.json();
       expect(lockJson.pending_order).toMatch(/^ORD\d{6}$/);
       expect(lockJson.has_image).toBe("yes");
-      expect(lockJson.image_url).toContain("img.vietqr.io");
+      expect(lockJson.image_url).toContain("/api/webhooks/facebook/vietqr?order=");
       expect(lockJson.image_url).toContain(lockJson.pending_order);
       expect(lockJson.reply_1).toContain(lockJson.pending_order);
       expect(lockJson.reply).not.toContain("daitruongstore.fly.dev");

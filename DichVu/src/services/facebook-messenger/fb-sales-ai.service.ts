@@ -45,9 +45,7 @@ const FALLBACK_GEMINI_MODELS = Array.from(
   new Set(
     [
       FB_PRIMARY_GEMINI_MODEL,
-      "gemini-3.8-flash",
       "gemini-3.1-flash-lite",
-      "gemini-flash-lite-latest",
     ].filter(Boolean)
   )
 );
@@ -297,6 +295,52 @@ export function searchLiveCatalogForQuery(
           "helo",
           "alo",
           "hey",
+          "khuya",
+          "roi",
+          "chua",
+          "ngu",
+          "thuc",
+          "sao",
+          "the",
+          "nay",
+          "hom",
+          "toi",
+          "sang",
+          "trua",
+          "chieu",
+          "dem",
+          "ngay",
+          "qua",
+          "nua",
+          "vui",
+          "chan",
+          "buon",
+          "het",
+          "biet",
+          "hen",
+          "bro",
+          "may",
+          "tao",
+          "nhe",
+          "dang",
+          "lam",
+          "nhu",
+          "vay",
+          "khac",
+          "ngon",
+          "re",
+          "tot",
+          "nhat",
+          "dung",
+          "xai",
+          "tim",
+          "can",
+          "muon",
+          "nen",
+          "sinh",
+          "vien",
+          "nhung",
+          "cai",
         ].includes(t)
     );
 
@@ -313,15 +357,28 @@ export function searchLiveCatalogForQuery(
     .map((item) => {
       const normSlug = item.slug.toLowerCase();
       const normTitle = stripVietnameseAccents(item.title).toLowerCase();
+      const normCat = stripVietnameseAccents(item.categoryName).toLowerCase();
       const hay = stripVietnameseAccents(
         `${item.title} ${item.slug} ${item.categoryName} ${item.description.slice(0, 160)}`
       ).toLowerCase();
       let score = 0;
+      let hasPrimaryHit = false;
       for (const tok of expandedTokens) {
-        if (hasTokenMatch(normSlug, tok)) score += 6;
-        else if (hasTokenMatch(normTitle, tok)) score += 5;
-        else if (hasTokenMatch(hay, tok)) score += 2;
+        if (hasTokenMatch(normSlug, tok)) {
+          score += 6;
+          hasPrimaryHit = true;
+        } else if (hasTokenMatch(normTitle, tok)) {
+          score += 5;
+          hasPrimaryHit = true;
+        } else if (hasTokenMatch(normCat, tok)) {
+          score += 4;
+          hasPrimaryHit = true;
+        } else if (hasTokenMatch(hay, tok)) {
+          score += 1;
+        }
       }
+      // Require at least one match in slug, title, or categoryName so random Vietnamese words in descriptions never cause false product suggestions
+      if (!hasPrimaryHit) score = 0;
       // Deprioritize micro SMM items unless buyer explicitly asked for buff/like/follow
       const wantsSmm = /\b(buff|tang|follow|like|tim|view|sub|member|tiktok|facebook|shopee)\b/.test(norm);
       if (item.categorySlug === "dich-vu-mxh" && !wantsSmm) {
@@ -816,7 +873,8 @@ async function createInMessengerOrder(params: {
     const bankId = process.env.BANK_ID || "TPB";
     const bankAccountNo = process.env.BANK_ACCOUNT_NO || "93320022006";
     const bankAccountName = process.env.BANK_ACCOUNT_NAME || "TRUONG CONG QUANG DAI";
-    const qrWithAccountName = `${created.vietQrUrl}&accountName=${encodeURIComponent(bankAccountName)}`;
+    // Genuine PNG VietQR proxy (Facebook Messenger & Smax.ai require real PNG, not img.vietqr.io SVG)
+    const qrPngUrl = `${STORE_BASE_URL}/api/webhooks/facebook/vietqr?order=${encodeURIComponent(created.orderCode)}`;
 
     upsertCustomerSession(psid, {
       name: customerName,
@@ -833,7 +891,7 @@ async function createInMessengerOrder(params: {
     return {
       text: [b1, b2, b3].join("\n\n"),
       messages: [b1, b2, b3],
-      imageUrl: qrWithAccountName,
+      imageUrl: qrPngUrl,
       createdOrderCode: created.orderCode,
       matchedOrderCode: created.orderCode,
       matchedProductsCount: 1,
@@ -1112,7 +1170,11 @@ async function generateGeminiSalesReply(params: {
     },
   ];
 
+  // Hard 7s total budget so Smax.ai's 10s JsonAPI timeout is NEVER breached
+  const deadline = Date.now() + 7000;
   for (const modelName of FALLBACK_GEMINI_MODELS) {
+    const remaining = deadline - Date.now();
+    if (remaining < 1200) break;
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
       const res = await fetch(endpoint, {
@@ -1127,7 +1189,7 @@ async function generateGeminiSalesReply(params: {
             maxOutputTokens: 900,
           },
         }),
-        signal: AbortSignal.timeout(5500),
+        signal: AbortSignal.timeout(Math.min(4500, remaining)),
       });
 
       if (!res.ok) continue;
