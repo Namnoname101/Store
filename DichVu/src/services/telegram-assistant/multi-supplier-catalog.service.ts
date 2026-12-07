@@ -287,12 +287,14 @@ function inferCategoryAndType(
     lower.includes("duolingo") ||
     lower.includes("quizlet") ||
     lower.includes("grammarly") ||
-    lower.includes("ilovepdf")
+    lower.includes("ilovepdf") ||
+    lower.includes("coursera") ||
+    lower.includes("linkedin")
   ) {
     return {
       categorySlug: "hoc-tap-phan-mem",
       categoryName: "Học tập & Thiết kế",
-      productType: lower.includes("nâng") ? ProductType.COURSE_LINK : ProductType.ACCOUNT,
+      productType: lower.includes("nâng") || lower.includes("link") ? ProductType.COURSE_LINK : ProductType.ACCOUNT,
     };
   }
 
@@ -399,6 +401,9 @@ function pickAuthenticThumbnail(title: string, slug: string, categorySlug: strin
   if (lower.includes("codex")) return "/images/brands/codex.svg";
   if (lower.includes("grammarly")) return "/images/brands/grammarly.svg";
   if (lower.includes("ilovepdf")) return "/images/brands/ilovepdf.svg";
+  if (lower.includes("coursera")) return "/images/brands/coursera.svg";
+  if (lower.includes("linkedin")) return "/images/brands/linkedin.svg";
+  if (lower.includes("autodesk") || lower.includes("autocad")) return "/images/brands/autodesk.svg";
 
   return normalizeThumbnailUrl(resolveProductThumbnail(title, slug, undefined, categorySlug)) || "/images/brands/default.svg";
 }
@@ -1125,12 +1130,35 @@ export async function createProductDraft(params: {
 
   const supplierCost = entry ? entry.costVnd : Math.max(0, Math.round(params.costVnd || 0));
 
+  // Logical Sibling-Tier Price Guard: if no explicit customPrice was specified and a shorter-duration
+  // sibling of the same brand is already active on the storefront, keep longer tiers priced strictly
+  // above the shorter sibling (so cheap upstream cost never creates an illogical price inversion).
+  let effectiveCustomPrice = params.customPrice;
+  if (!effectiveCustomPrice && !isSmm) {
+    const activeSiblings = await prisma.product.findMany({
+      where: { isActive: true, category: { slug: { not: "dich-vu-mxh" } } },
+      select: { title: true, slug: true, price: true },
+    });
+    const logicalFloor = computeLogicalSiblingPriceFloor(cleanTitle, activeSiblings);
+    if (logicalFloor > 0) {
+      const baseAnalysis = computeProfitSafeguardAnalysis({
+        supplierCost,
+        isSmm,
+        categoryName,
+        slug: baseSlug,
+      });
+      if (baseAnalysis.retailPrice < logicalFloor) {
+        effectiveCustomPrice = pickCharmDigitalPrice(logicalFloor);
+      }
+    }
+  }
+
   const analysis = computeProfitSafeguardAnalysis({
     supplierCost,
     isSmm,
     categoryName,
     slug: baseSlug,
-    customPrice: params.customPrice,
+    customPrice: effectiveCustomPrice,
     customOriginalPrice: params.customOriginalPrice,
   });
 
@@ -1506,6 +1534,59 @@ function buildProductConceptKey(rawOrCleanTitle: string): string {
   return [matchedBrand, ...tiers, duration].join(":");
 }
 
+function extractBrandAndDurationDays(title: string): { brand: string; days: number; isApi: boolean } {
+  const norm = stripVietnameseAccents(sanitizeWhiteLabelText(title))
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const isApi = /\b(api|token|credit|cre)\b/.test(norm);
+  const brands = [
+    "chatgpt", "gemini", "claude", "codex", "grok", "suno", "kling", "muse",
+    "elevenlabs", "capcut", "canva", "figma", "adobe", "meitu", "wink", "xingtu",
+    "photoroom", "duolingo", "quizlet", "coursera", "linkedin", "autodesk",
+    "notion", "netflix", "youtube", "spotify", "surfshark", "expressvpn",
+    "nordvpn", "hma", "windows", "office", "locket", "zoom",
+  ];
+  let brand = "";
+  for (const b of brands) {
+    if (norm.includes(b)) {
+      brand = b;
+      break;
+    }
+  }
+  let days = 0;
+  const yr = norm.match(/\b(\d+)\s*(?:nam|year|yr)\b/);
+  const mo = norm.match(/\b(\d+)\s*(?:thang|th|month|m)\b/);
+  const dy = norm.match(/\b(\d+)\s*(?:ngay|day|d)\b/);
+  if (/\b(tron\s*doi|vinh\s*vien|lifetime)\b/.test(norm)) days = 3650;
+  else if (yr) days = Number(yr[1]) * 365;
+  else if (mo) days = Number(mo[1]) * 30;
+  else if (dy) days = Number(dy[1]);
+  return { brand, days, isApi };
+}
+
+export function computeLogicalSiblingPriceFloor(
+  candidateTitle: string,
+  activeStoreProducts: Array<{ title: string; slug?: string; price: number }>
+): number {
+  const cand = extractBrandAndDurationDays(candidateTitle);
+  if (!cand.brand || cand.days <= 0) return 0;
+
+  let maxShorterPrice = 0;
+  for (const p of activeStoreProducts) {
+    const sib = extractBrandAndDurationDays(`${p.title} ${p.slug || ""}`);
+    if (sib.brand !== cand.brand || sib.isApi !== cand.isApi) continue;
+    if (sib.days > 0 && sib.days < cand.days && p.price > maxShorterPrice) {
+      maxShorterPrice = p.price;
+    }
+  }
+  if (maxShorterPrice <= 0) return 0;
+  // Longer-duration tier must be logically priced above shorter sibling (+15k to +20k step)
+  const step = maxShorterPrice >= 100000 ? 20000 : 15000;
+  return maxShorterPrice + step;
+}
+
 export async function discoverNewSupplierProducts(params: {
   query?: string;
   supplierQuery?: string;
@@ -1641,6 +1722,9 @@ export async function discoverNewSupplierProducts(params: {
 
   // Build clean candidates and deduplicate same concept across suppliers (picking lowest costVnd!)
   const bestByConcept = new Map<string, DiscoveredNewProductCandidate>();
+  const activeStorePriceRefs = existingProducts
+    .filter((p) => p.isActive)
+    .map((p) => ({ title: p.title, slug: p.slug, price: p.price }));
 
   for (const entry of filteredPool) {
     const cleanTitle = entry.isSmm
@@ -1650,12 +1734,25 @@ export async function discoverNewSupplierProducts(params: {
 
     const baseSlug = slugifyVietnamese(cleanTitle) || `sp-${entry.supplierProductCode}`;
     const inferred = inferCategoryAndType(cleanTitle, baseSlug, entry.isSmm, entry.categoryName);
-    const analysis = computeProfitSafeguardAnalysis({
+    const baseAnalysis = computeProfitSafeguardAnalysis({
       supplierCost: entry.costVnd,
       isSmm: entry.isSmm,
       categoryName: inferred.categoryName,
       slug: baseSlug,
     });
+    const logicalFloor = !entry.isSmm
+      ? computeLogicalSiblingPriceFloor(cleanTitle, activeStorePriceRefs)
+      : 0;
+    const analysis =
+      logicalFloor > baseAnalysis.retailPrice
+        ? computeProfitSafeguardAnalysis({
+            supplierCost: entry.costVnd,
+            isSmm: entry.isSmm,
+            categoryName: inferred.categoryName,
+            slug: baseSlug,
+            customPrice: pickCharmDigitalPrice(logicalFloor),
+          })
+        : baseAnalysis;
 
     const conceptKey = buildProductConceptKey(cleanTitle);
     const isBrandNewConcept = !activeWebConceptSet.has(conceptKey);

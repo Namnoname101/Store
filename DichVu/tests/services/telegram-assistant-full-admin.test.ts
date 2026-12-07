@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { prisma, OrderStatus, WalletTransactionType, WithdrawalStatus } from "@/lib/prisma";
 import { executeAssistantHubAction } from "@/services/telegram-assistant/assistant-hub.service";
+import { computeLogicalSiblingPriceFloor } from "@/services/telegram-assistant/multi-supplier-catalog.service";
 import { updateProductPrice } from "@/services/telegram-assistant/assistant-actions";
 import { processAdminMessageWithAI } from "@/services/telegram-assistant/assistant-ai";
 
@@ -396,5 +397,16 @@ describe("Telegram Assistant 100% Full Admin Parity", () => {
 
     await prisma.supplierProductMapping.deleteMany({ where: { productId: createdId } });
     await prisma.product.delete({ where: { id: createdId } });
+  });
+
+  it("enforces logical sibling price floor so cheap longer tiers never undercut shorter tiers", () => {
+    const floor = computeLogicalSiblingPriceFloor(
+      "Link Kích Hoạt Spotify Premium 3 Tháng Chính Chủ",
+      [
+        { title: "Tài Khoản Spotify Premium 1 Tháng (Bảo Hành Full)", slug: "spotify-premium-1-thang-bhf", price: 79000 },
+        { title: "Slot Canva Pro 12 Tháng Chính Chủ", slug: "canva-pro-12-thang-slot", price: 149000 },
+      ]
+    );
+    expect(floor).toBeGreaterThanOrEqual(94000);
   });
 });

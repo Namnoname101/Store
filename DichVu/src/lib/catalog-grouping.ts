@@ -65,6 +65,9 @@ export const BRAND_FALLBACK_IMAGES: Record<string, string> = {
   telegram: "/images/brands/telegram.svg",
   shopee: "/images/brands/shopee.svg",
   duolingo: "/images/brands/duolingo.svg",
+  coursera: "/images/brands/coursera.svg",
+  linkedin: "/images/brands/linkedin.svg",
+  autodesk: "/images/brands/autodesk.svg",
   nordvpn: "/images/brands/nordvpn.svg",
   suno: "/images/brands/suno.svg",
   quizlet: "/images/brands/quizlet.svg",
@@ -134,6 +137,9 @@ export function resolveProductThumbnail(
   if (combined.includes("facebook") || /\bfb\b/.test(combined)) return "/images/brands/facebook.svg";
   if (combined.includes("instagram") || /\big\b/.test(combined)) return "/images/brands/default.svg";
   if (combined.includes("duolingo")) return "/images/brands/duolingo.svg";
+  if (combined.includes("coursera")) return "/images/brands/coursera.svg";
+  if (combined.includes("linkedin")) return "/images/brands/linkedin.svg";
+  if (combined.includes("autodesk") || combined.includes("autocad")) return "/images/brands/autodesk.svg";
   if (combined.includes("nordvpn") || combined.includes("vpn")) return "/images/brands/nordvpn.svg";
   if (combined.includes("telegram")) return "/images/brands/default.svg";
 
@@ -250,6 +256,10 @@ export function isDisallowedShortTermApiPackage(product: {
     text.includes("higgsfield") ||
     text.includes("ilovepdf") ||
     text.includes("grammarly") ||
+    text.includes("coursera") ||
+    text.includes("linkedin") ||
+    text.includes("autodesk") ||
+    text.includes("autocad") ||
     text.includes("deepseek")
   ) {
     return false;
