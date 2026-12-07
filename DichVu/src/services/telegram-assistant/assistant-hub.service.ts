@@ -7,6 +7,18 @@ import { getProductCommissionRate } from "@/services/affiliate.service";
 import { sendAdminNotification } from "./notification-dispatcher";
 import { sendSupplierTopupQR } from "./vietqr-helper";
 import {
+  configureFbMessengerProfile,
+  sendFbTextMessage,
+  verifyFbPageAccessToken,
+} from "@/services/facebook-messenger/fb-messenger-client";
+import {
+  getEffectiveFbConfig,
+  getFbMessengerStats,
+  pauseAiForCustomer,
+  resumeAiForCustomer,
+  saveStoredFbConfig,
+} from "@/services/facebook-messenger/fb-messenger-state.service";
+import {
   dismissSupplierSkus,
   getVietnamDateKey,
   getVietnamHour,
@@ -1172,6 +1184,167 @@ export async function executeAssistantHubAction(action: string, payload: Record<
         text: ok
           ? `✅ Đã gửi mã nạp ${formatVnd(amount)} cho ${supplier.name}.`
           : `⚠️ Đã gửi hướng dẫn mở bot/cổng nạp cho ${supplier.name}.`,
+      };
+    }
+    case "fb_status": {
+      const cfg = getEffectiveFbConfig();
+      const stats = getFbMessengerStats();
+      const webhookUrl = `${STORE_BASE_URL}/api/webhooks/facebook`;
+      let pageLine = "🔴 <b>Chưa gắn Page Access Token</b>";
+      let isConnected = false;
+
+      if (cfg.pageAccessToken) {
+        const check = await verifyFbPageAccessToken(cfg.pageAccessToken);
+        if (check.ok) {
+          isConnected = true;
+          saveStoredFbConfig({ pageId: check.pageId, pageName: check.pageName });
+          pageLine = `🟢 <b>Đã kết nối Fanpage:</b> ${escapeHtml(check.pageName)} (ID: <code>${escapeHtml(check.pageId)}</code>)`;
+        } else {
+          pageLine = `🟡 <b>Token lỗi / hết hạn:</b> <i>${escapeHtml(check.error)}</i>`;
+        }
+      }
+
+      const maskedToken = cfg.pageAccessToken
+        ? `${cfg.pageAccessToken.slice(0, 8)}...${cfg.pageAccessToken.slice(-6)}`
+        : "Chưa có";
+
+      const kbRows: Array<Array<{ text: string; callback_data: string }>> = [];
+      if (isConnected) {
+        kbRows.push([{ text: "⚙️ Bật nút Bắt đầu & Gợi ý Messenger", callback_data: "fb_setup_profile" }]);
+      }
+      kbRows.push([
+        { text: "🔄 Kiểm tra kết nối FB", callback_data: "cmd:fb_status" },
+        { text: "🔙 Về Menu", callback_data: "cmd:main_menu" },
+      ]);
+
+      return {
+        success: true,
+        connected: isConnected,
+        webhookUrl,
+        verifyToken: cfg.verifyToken,
+        text:
+          `📘 <b>BOT AI FACEBOOK MESSENGER (CSKH &amp; BÁN HÀNG 24/7)</b>\n\n` +
+          `${pageLine}\n` +
+          `• Page Token: <code>${escapeHtml(maskedToken)}</code>\n` +
+          `• App Secret (HMAC): <b>${cfg.appSecret ? "🟢 Đã bật xác thực chữ ký" : "🟡 Chưa gắn (tùy chọn)"}</b>\n` +
+          `• Webhook URL: <code>${escapeHtml(webhookUrl)}</code>\n` +
+          `• Verify Token: <code>${escapeHtml(cfg.verifyToken)}</code>\n` +
+          `• Khách đã nhắn: <b>${stats.totalSessions}</b> (đang chờ chủ shop: <b>${stats.activeHandoverCount}</b>)\n\n` +
+          `<b>🔧 Cài đặt nhanh ngay từ Telegram:</b>\n` +
+          `• Dán Token Fanpage: <code>/set_fb_token EAA...</code>\n` +
+          `• Gắn App Secret: <code>/set_fb_secret ...</code>\n` +
+          `• Đổi Verify Token: <code>/set_fb_verify ...</code>\n` +
+          `• Trả lời khách FB: <code>/fb_reply &lt;PSID&gt; &lt;nội dung&gt;</code>`,
+        keyboard: { inline_keyboard: kbRows },
+      };
+    }
+    case "fb_configure": {
+      const token = payload.page_access_token !== undefined ? String(payload.page_access_token).trim() : undefined;
+      const secret = payload.app_secret !== undefined ? String(payload.app_secret).trim() : undefined;
+      const verify = payload.verify_token !== undefined ? String(payload.verify_token).trim() : undefined;
+
+      if (token) {
+        const check = await verifyFbPageAccessToken(token);
+        if (!check.ok) {
+          return {
+            success: false,
+            text: `❌ <b>Page Access Token không hợp lệ:</b> ${escapeHtml(check.error)}\nVui lòng copy lại đúng Page Access Token từ Meta Developers.`,
+          };
+        }
+        saveStoredFbConfig({
+          pageAccessToken: token,
+          pageId: check.pageId,
+          pageName: check.pageName,
+        });
+        await configureFbMessengerProfile().catch(() => {});
+        return {
+          success: true,
+          text:
+            `✅ <b>ĐÃ KẾT NỐI FANPAGE THÀNH CÔNG!</b>\n\n` +
+            `• Fanpage: <b>${escapeHtml(check.pageName)}</b> (ID: <code>${escapeHtml(check.pageId)}</code>)\n` +
+            `• Đã tự động bật nút <b>Bắt đầu (Get Started)</b> &amp; 4 câu hỏi gợi ý sản phẩm trên Messenger!\n` +
+            `• Webhook URL để dán trên Meta: <code>${escapeHtml(STORE_BASE_URL)}/api/webhooks/facebook</code>\n` +
+            `• Verify Token: <code>${escapeHtml(getEffectiveFbConfig().verifyToken)}</code>`,
+          keyboard: {
+            inline_keyboard: [
+              [{ text: "📘 Xem trạng thái Bot FB", callback_data: "cmd:fb_status" }],
+              [{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }],
+            ],
+          },
+        };
+      }
+
+      if (secret !== undefined || verify !== undefined) {
+        const updated = saveStoredFbConfig({
+          ...(secret !== undefined ? { appSecret: secret } : {}),
+          ...(verify !== undefined ? { verifyToken: verify } : {}),
+        });
+        return {
+          success: true,
+          text:
+            `✅ <b>ĐÃ CẬP NHẬT CẤU HÌNH FACEBOOK BOT!</b>\n` +
+            `• Verify Token: <code>${escapeHtml(updated.verifyToken)}</code>\n` +
+            `• App Secret: <b>${updated.appSecret ? "Đã bật HMAC-SHA256" : "Chưa bật"}</b>`,
+          keyboard: {
+            inline_keyboard: [[{ text: "📘 Xem trạng thái Bot FB", callback_data: "cmd:fb_status" }]],
+          },
+        };
+      }
+
+      return { success: false, text: "❌ Không có thông số Facebook nào để cập nhật." };
+    }
+    case "fb_setup_profile": {
+      const res = await configureFbMessengerProfile();
+      return {
+        success: res.ok,
+        text: res.ok
+          ? "✅ <b>Đã cập nhật nút Bắt đầu, lời chào &amp; 4 gợi ý sản phẩm lên Fanpage Messenger!</b>"
+          : `❌ Lỗi cấu hình Messenger Profile: ${escapeHtml(res.error)}`,
+        keyboard: {
+          inline_keyboard: [[{ text: "📘 Trạng thái Bot FB", callback_data: "cmd:fb_status" }]],
+        },
+      };
+    }
+    case "fb_reply_customer": {
+      const psid = String(payload.psid || "").trim();
+      const messageText = String(payload.message || "").trim();
+      if (!psid || !messageText) {
+        return { success: false, text: "❌ Thiếu PSID hoặc nội dung trả lời khách Facebook." };
+      }
+      const sendRes = await sendFbTextMessage(psid, messageText);
+      if (!sendRes.ok) {
+        return {
+          success: false,
+          text: `❌ <b>Gửi tin nhắn sang Facebook thất bại:</b> ${escapeHtml(sendRes.error)}`,
+        };
+      }
+      pauseAiForCustomer(psid, 30);
+      return {
+        success: true,
+        text:
+          `✅ <b>Đã gửi tin nhắn tới khách Facebook (<code>${escapeHtml(psid)}</code>)</b>\n` +
+          `<blockquote>${escapeHtml(messageText.slice(0, 400))}</blockquote>\n` +
+          `⏸️ <i>AI tạm dừng 30 phút cho khách này để bạn trực tiếp trò chuyện.</i>`,
+        keyboard: {
+          inline_keyboard: [
+            [
+              { text: "💬 Nhắn tiếp cho khách này", callback_data: `fb_reply_prompt:${psid}` },
+              { text: "🤖 Bật lại AI", callback_data: `fb_resume_ai:${psid}` },
+            ],
+          ],
+        },
+      };
+    }
+    case "fb_resume_ai": {
+      const psid = String(payload.psid || "").trim();
+      if (!psid) return { success: false, text: "❌ Thiếu PSID khách hàng." };
+      resumeAiForCustomer(psid);
+      return {
+        success: true,
+        text: `🤖 <b>Đã bật lại AI tự động trả lời</b> cho khách Facebook <code>${escapeHtml(psid)}</code>!`,
+        keyboard: {
+          inline_keyboard: [[{ text: "📘 Trạng thái Bot FB", callback_data: "cmd:fb_status" }]],
+        },
       };
     }
     case "preview_add_product":

@@ -198,6 +198,9 @@ function getMainKeyboard() {
         { text: "🏢 Số dư NCC", callback_data: "cmd:supplier_balances" },
         { text: "💳 Nạp tiền NCC", callback_data: "cmd:topup_menu" },
       ],
+      [
+        { text: "📘 Bot FB Messenger", callback_data: "cmd:fb_status" },
+      ],
     ],
   };
 }
@@ -1874,6 +1877,33 @@ async function tryFastRegex(text) {
     return await handleSetDeposit(t);
   }
 
+  // Facebook Messenger Bot configuration & 2-way customer reply commands
+  if (/^\/set_fb_token\s+/i.test(t)) {
+    const token = t.replace(/^\/set_fb_token\s+/i, "").trim();
+    return await callAssistantHubApi("fb_configure", { page_access_token: token });
+  }
+  if (/^\/set_fb_secret\s+/i.test(t)) {
+    const secret = t.replace(/^\/set_fb_secret\s+/i, "").trim();
+    return await callAssistantHubApi("fb_configure", { app_secret: secret });
+  }
+  if (/^\/set_fb_verify\s+/i.test(t)) {
+    const verify = t.replace(/^\/set_fb_verify\s+/i, "").trim();
+    return await callAssistantHubApi("fb_configure", { verify_token: verify });
+  }
+  if (/^\/fb_reply\s+/i.test(t)) {
+    const rest = t.replace(/^\/fb_reply\s+/i, "").trim();
+    const spaceIdx = rest.indexOf(" ");
+    if (spaceIdx === -1) {
+      return "❌ Cú pháp đúng: <code>/fb_reply &lt;PSID&gt; &lt;nội dung trả lời&gt;</code>";
+    }
+    const psid = rest.slice(0, spaceIdx).trim();
+    const message = rest.slice(spaceIdx + 1).trim();
+    return await callAssistantHubApi("fb_reply_customer", { psid, message });
+  }
+  if (t === "/fb" || /^bot\s*fb$/i.test(t)) {
+    return await callAssistantHubApi("fb_status", {});
+  }
+
   if (t === "/help" || /^hướng\s*dẫn$/i.test(t)) {
     return (
       `🤖 <b>TRỢ LÝ QUẢN TRỊ 100% (@Quanlykhodeebot)</b>\n\n` +
@@ -2124,6 +2154,14 @@ async function pollUpdates() {
                     limit: 10,
                   });
                   await sendMessage(msg.chat.id, sRes.text, sRes.keyboard || getMainKeyboard());
+                  continue;
+                }
+                if (pendingState.type === "fb_reply") {
+                  const rRes = await callAssistantHubApi("fb_reply_customer", {
+                    psid: pendingState.psid,
+                    message: text,
+                  });
+                  await sendMessage(msg.chat.id, rRes.text, rRes.keyboard || getMainKeyboard());
                   continue;
                 }
               } catch (promptErr) {
@@ -2571,6 +2609,51 @@ async function pollUpdates() {
             if (dataStr === "cmd:topup_menu") {
               const menu = await handleTopupMenu();
               await sendMessage(cb.message.chat.id, menu.text, menu.keyboard);
+              continue;
+            }
+
+            if (dataStr === "cmd:fb_status") {
+              try {
+                const fbRes = await callAssistantHubApi("fb_status", {});
+                await sendMessage(cb.message.chat.id, fbRes.text, fbRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${escapeHtml(err.message)}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr === "fb_setup_profile") {
+              try {
+                const fbRes = await callAssistantHubApi("fb_setup_profile", {});
+                await sendMessage(cb.message.chat.id, fbRes.text, fbRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${escapeHtml(err.message)}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("fb_reply_prompt:")) {
+              const psid = dataStr.slice("fb_reply_prompt:".length).trim();
+              pendingPromptMap.set(String(cb.message.chat.id), {
+                type: "fb_reply",
+                psid,
+                expiresAt: Date.now() + 5 * 60 * 1000,
+              });
+              await sendMessage(
+                cb.message.chat.id,
+                `💬 <b>Nhập nội dung trả lời khách Facebook (<code>${escapeHtml(psid)}</code>) ngay bây giờ:</b>\n<i>(Tin nhắn kế tiếp bạn gửi sẽ được chuyển thẳng sang Messenger của khách; gửi /cancel để hủy)</i>`
+              );
+              continue;
+            }
+
+            if (dataStr.startsWith("fb_resume_ai:")) {
+              const psid = dataStr.slice("fb_resume_ai:".length).trim();
+              try {
+                const fbRes = await callAssistantHubApi("fb_resume_ai", { psid });
+                await sendMessage(cb.message.chat.id, fbRes.text, fbRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${escapeHtml(err.message)}`, getMainKeyboard());
+              }
               continue;
             }
 

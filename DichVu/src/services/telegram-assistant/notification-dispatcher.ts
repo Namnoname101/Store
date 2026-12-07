@@ -282,4 +282,48 @@ export async function notifyAutoPilotSyncSummary(
   });
 }
 
+/**
+ * 7. Cầu nối 2 chiều Facebook Messenger <-> Telegram Admin:
+ * Báo ngay về @Quanlykhodeebot khi khách Messenger cần gặp chủ shop / bảo hành / nhắn tiếp trong lúc Admin đang trực.
+ */
+export async function notifyFacebookCustomerEscalation(opts: {
+  psid: string;
+  customerName: string;
+  messageText: string;
+  matchedOrderCode?: string;
+  isFollowUp?: boolean;
+}): Promise<boolean> {
+  const header = opts.isFollowUp
+    ? `📘 <b>TIN NHẮN MỚI TỪ KHÁCH FACEBOOK (ĐANG CHỜ CHỦ SHOP)</b>`
+    : `📘 <b>KHÁCH FACEBOOK MESSENGER CẦN GẶP CHỦ SHOP!</b>`;
+
+  const msg =
+    `${header}\n\n` +
+    `• Khách hàng: <b>${escapeHtmlSafe(opts.customerName)}</b>\n` +
+    `• PSID: <code>${escapeHtmlSafe(opts.psid)}</code>` +
+    (opts.matchedOrderCode ? `\n• Mã đơn nhắc tới: <code>${escapeHtmlSafe(opts.matchedOrderCode)}</code>` : "") +
+    `\n• Nội dung:\n<blockquote>${escapeHtmlSafe(opts.messageText.slice(0, 800))}</blockquote>\n` +
+    `⏸️ <i>AI đã tạm dừng 30 phút cho khách này để bạn trực tiếp trả lời (hoặc trả lời ngay từ Telegram bằng nút bên dưới).</i>`;
+
+  const kbRows: Array<Array<{ text: string; callback_data: string }>> = [
+    [
+      {
+        text: "💬 Trả lời khách FB ngay",
+        callback_data: `fb_reply_prompt:${opts.psid}`,
+      },
+      {
+        text: "🤖 Bật lại AI",
+        callback_data: `fb_resume_ai:${opts.psid}`,
+      },
+    ],
+  ];
+  if (opts.matchedOrderCode) {
+    kbRows.push([
+      { text: `🔍 Xem đơn ${opts.matchedOrderCode}`, callback_data: `view_order:${opts.matchedOrderCode}` },
+    ]);
+  }
+
+  return sendAdminNotification(msg, { inline_keyboard: kbRows });
+}
+
 

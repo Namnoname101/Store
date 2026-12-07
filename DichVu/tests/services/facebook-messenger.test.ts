@@ -1,0 +1,230 @@
+import crypto from "crypto";
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { NextRequest } from "next/server";
+import { prisma, FulfillmentType, OrderStatus } from "@/lib/prisma";
+import { GET as fbWebhookGet, POST as fbWebhookPost } from "@/app/api/webhooks/facebook/route";
+import { verifyMetaWebhookSignature } from "@/services/facebook-messenger/fb-messenger-client";
+import {
+  clearFbTestFiles,
+  isAiPausedForCustomer,
+  resumeAiForCustomer,
+  saveStoredFbConfig,
+} from "@/services/facebook-messenger/fb-messenger-state.service";
+import {
+  buildFbCustomerReplyPlan,
+  handleIncomingFbMessagingEvent,
+} from "@/services/facebook-messenger/fb-sales-ai.service";
+
+describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
+  const CAT_SLUG = "test-fb-cat";
+  const PROD_SLUG = "test-fb-chatgpt-plus-1-thang";
+  const ORDER_CODE = "ORDFB998877";
+  const TEST_VERIFY = "test_fb_verify_secret_99";
+  const TEST_APP_SECRET = "test_meta_app_secret_xyz";
+
+  let catId: string;
+  let prodId: string;
+  let orderId: string;
+
+  beforeAll(async () => {
+    clearFbTestFiles();
+    await prisma.orderItem.deleteMany({ where: { order: { orderCode: ORDER_CODE } } }).catch(() => {});
+    await prisma.order.deleteMany({ where: { orderCode: ORDER_CODE } }).catch(() => {});
+    await prisma.productItem.deleteMany({ where: { product: { slug: PROD_SLUG } } }).catch(() => {});
+    await prisma.product.deleteMany({ where: { slug: PROD_SLUG } }).catch(() => {});
+    await prisma.category.deleteMany({ where: { slug: CAT_SLUG } }).catch(() => {});
+
+    const cat = await prisma.category.create({
+      data: { name: "Test FB AI", slug: CAT_SLUG },
+    });
+    catId = cat.id;
+
+    const prod = await prisma.product.create({
+      data: {
+        slug: PROD_SLUG,
+        title: "Tài Khoản ChatGPT Plus 1 Tháng Test FB",
+        description: "• Cấp sẵn tài khoản ChatGPT Plus riêng tư 24/7.\n• Bảo hành 24H.",
+        price: 189000,
+        categoryId: catId,
+        fulfillmentType: FulfillmentType.LOCAL_STOCK,
+        isActive: true,
+      },
+    });
+    prodId = prod.id;
+
+    await prisma.productItem.create({
+      data: {
+        productId: prodId,
+        secretContent: "secret_should_never_leak@test.com|topsecretpass",
+        status: "AVAILABLE",
+      },
+    });
+
+    const ord = await prisma.order.create({
+      data: {
+        orderCode: ORDER_CODE,
+        subtotalAmount: 189000,
+        discountAmount: 0,
+        totalAmount: 189000,
+        status: OrderStatus.PAID,
+        upstreamStatus: "COMPLETED",
+        customerEmail: "buyer@test.com",
+        expiresAt: new Date(Date.now() + 3600000),
+        orderItems: {
+          create: {
+            productId: prodId,
+            quantity: 1,
+            price: 189000,
+          },
+        },
+      },
+    });
+    orderId = ord.id;
+  });
+
+  afterAll(async () => {
+    clearFbTestFiles();
+    await prisma.orderItem.deleteMany({ where: { orderId } }).catch(() => {});
+    await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    await prisma.productItem.deleteMany({ where: { productId: prodId } }).catch(() => {});
+    await prisma.product.deleteMany({ where: { id: prodId } }).catch(() => {});
+    await prisma.category.deleteMany({ where: { id: catId } }).catch(() => {});
+    await prisma.$disconnect();
+  });
+
+  beforeEach(() => {
+    clearFbTestFiles();
+    saveStoredFbConfig({
+      verifyToken: TEST_VERIFY,
+      appSecret: TEST_APP_SECRET,
+      pageAccessToken: "EAA_TEST_MOCK_TOKEN",
+    });
+  });
+
+  it("1. GET /api/webhooks/facebook verifies Meta challenge token and rejects mismatches", async () => {
+    const okReq = new NextRequest(
+      `https://daitruongstore.fly.dev/api/webhooks/facebook?hub.mode=subscribe&hub.verify_token=${TEST_VERIFY}&hub.challenge=CHALLENGE_12345`,
+      { method: "GET" }
+    );
+    const okRes = await fbWebhookGet(okReq);
+    expect(okRes.status).toBe(200);
+    expect(await okRes.text()).toBe("CHALLENGE_12345");
+
+    const badReq = new NextRequest(
+      `https://daitruongstore.fly.dev/api/webhooks/facebook?hub.mode=subscribe&hub.verify_token=WRONG&hub.challenge=CHALLENGE_12345`,
+      { method: "GET" }
+    );
+    const badRes = await fbWebhookGet(badReq);
+    expect(badRes.status).toBe(403);
+  });
+
+  it("2. POST /api/webhooks/facebook strictly validates X-Hub-Signature-256 HMAC", async () => {
+    const payload = JSON.stringify({
+      object: "page",
+      entry: [
+        {
+          id: "PAGE_1",
+          messaging: [
+            {
+              sender: { id: "PSID_SIG_TEST" },
+              recipient: { id: "PAGE_1" },
+              timestamp: Date.now(),
+              message: { mid: "m_sig_1", text: "xin chào shop" },
+            },
+          ],
+        },
+      ],
+    });
+
+    // Invalid signature -> 401
+    const badReq = new NextRequest("https://daitruongstore.fly.dev/api/webhooks/facebook", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-hub-signature-256": "sha256=deadbeef",
+      },
+      body: payload,
+    });
+    const badRes = await fbWebhookPost(badReq);
+    expect(badRes.status).toBe(401);
+
+    // Valid signature -> 200 EVENT_RECEIVED
+    const validSig =
+      "sha256=" +
+      crypto.createHmac("sha256", TEST_APP_SECRET).update(payload, "utf8").digest("hex");
+    expect(verifyMetaWebhookSignature(payload, validSig, TEST_APP_SECRET)).toBe(true);
+
+    const okReq = new NextRequest("https://daitruongstore.fly.dev/api/webhooks/facebook", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-hub-signature-256": validSig,
+      },
+      body: payload,
+    });
+    const okRes = await fbWebhookPost(okReq);
+    expect(okRes.status).toBe(200);
+    expect(await okRes.text()).toBe("EVENT_RECEIVED");
+  });
+
+  it("3. Queries real live DB catalog, returns exact prices & Product Carousel, and resolves product guides", async () => {
+    const salesPlan = await buildFbCustomerReplyPlan({
+      psid: "PSID_BUYER_1",
+      customerName: "Minh",
+      text: "ChatGPT Plus giá bao nhiêu shop?",
+    });
+
+    expect(salesPlan.matchedProductsCount).toBeGreaterThanOrEqual(1);
+    expect(salesPlan.text).toContain("189.000đ");
+    expect(salesPlan.carousel?.length).toBeGreaterThanOrEqual(1);
+    expect(salesPlan.carousel?.[0].buttons[0].url).toContain(`/products/${PROD_SLUG}`);
+
+    // Guide postback resolves accurate Vietnamese instructions
+    const guidePlan = await buildFbCustomerReplyPlan({
+      psid: "PSID_BUYER_1",
+      customerName: "Minh",
+      payload: `FB_GUIDE:${PROD_SLUG}`,
+    });
+    expect(guidePlan.text).toContain("189.000đ");
+    expect(guidePlan.text).toContain("ChatGPT");
+  });
+
+  it("4. Looks up real ORD order safely without leaking raw credentials", async () => {
+    const orderPlan = await buildFbCustomerReplyPlan({
+      psid: "PSID_ORDER_1",
+      customerName: "An",
+      text: `Tra giup minh don ${ORDER_CODE}`,
+    });
+
+    expect(orderPlan.matchedOrderCode).toBe(ORDER_CODE);
+    expect(orderPlan.text).toContain(ORDER_CODE);
+    expect(orderPlan.text).toContain("189.000đ");
+    expect(orderPlan.text).toContain(`/orders/${ORDER_CODE}`);
+    expect(orderPlan.text).not.toContain("topsecretpass");
+  });
+
+  it("5. Escalates warranty/human requests to Telegram, pauses AI on manual Page echo, and resumes cleanly", async () => {
+    const psid = "PSID_HANDOFF_1";
+    expect(isAiPausedForCustomer(psid)).toBe(false);
+
+    const escPlan = await buildFbCustomerReplyPlan({
+      psid,
+      customerName: "Huy",
+      text: `Shop ơi bảo hành giúp mình đơn ${ORDER_CODE} bị mất gói`,
+    });
+    expect(escPlan.escalated).toBe(true);
+    expect(escPlan.matchedOrderCode).toBe(ORDER_CODE);
+    expect(isAiPausedForCustomer(psid)).toBe(true);
+
+    resumeAiForCustomer(psid);
+    expect(isAiPausedForCustomer(psid)).toBe(false);
+
+    // Manual admin reply echo from Meta Business Suite auto-pauses AI for 30 minutes
+    await handleIncomingFbMessagingEvent({
+      sender: { id: "PAGE_1" },
+      recipient: { id: psid },
+      message: { is_echo: true, text: "Chào bạn, chủ shop hỗ trợ đây ạ" },
+    });
+    expect(isAiPausedForCustomer(psid)).toBe(true);
+  });
+});
