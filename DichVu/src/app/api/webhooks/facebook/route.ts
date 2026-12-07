@@ -75,12 +75,12 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Wait up to 8s so replies finish before serverless/request lifecycle ends, without violating Meta's 20s timeout
+  // Wait up to 12s so multi-bubble AI replies + carousel finish cleanly within Meta's 20s timeout
   if (tasks.length > 0) {
     console.log(`[FacebookWebhook] Processing ${tasks.length} Messenger event(s)`);
     await Promise.race([
       Promise.allSettled(tasks),
-      new Promise((resolve) => setTimeout(resolve, 8000)),
+      new Promise((resolve) => setTimeout(resolve, 12000)),
     ]);
   }
 

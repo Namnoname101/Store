@@ -1,12 +1,16 @@
 import fs from "fs";
 import path from "path";
 
+export type FbPersonaStyle = "soulful" | "playful" | "professional";
+
 export interface FbMessengerConfig {
   pageAccessToken: string;
   verifyToken: string;
   appSecret: string;
   pageId?: string;
   pageName?: string;
+  personaStyle: FbPersonaStyle;
+  customPersonaPrompt?: string;
   updatedAt?: string;
 }
 
@@ -20,9 +24,11 @@ export interface FbCustomerSession {
   psid: string;
   name?: string;
   lastMessageAt: number;
+  messageCount?: number;
   humanPausedUntil?: number;
   lastEscalatedAt?: number;
   lastProductSlug?: string;
+  history?: FbChatTurn[];
 }
 
 interface PersistedFbState {
@@ -31,13 +37,12 @@ interface PersistedFbState {
 }
 
 const DEFAULT_VERIFY_TOKEN = "daitruongstore_fb_verify_2026";
-const HISTORY_LIMIT = 6;
-const HISTORY_TTL_MS = 2 * 60 * 60 * 1000;
+const HISTORY_LIMIT = 14;
+const HISTORY_TTL_MS = 24 * 60 * 60 * 1000;
 const SEEN_MID_CAP = 1000;
 
-// In-memory fast caches (dedup + short conversational turns)
+// In-memory fast cache for webhook message dedup
 const seenMessageIds = new Map<string, number>();
-const conversationMemory = new Map<string, FbChatTurn[]>();
 
 function isTestRuntime(): boolean {
   return Boolean(
@@ -75,6 +80,13 @@ export function readStoredFbConfig(): Partial<FbMessengerConfig> {
   }
 }
 
+function normalizePersonaStyle(raw?: string): FbPersonaStyle {
+  if (raw === "playful" || raw === "professional" || raw === "soulful") {
+    return raw;
+  }
+  return "soulful";
+}
+
 export function saveStoredFbConfig(patch: Partial<FbMessengerConfig>): FbMessengerConfig {
   const current = readStoredFbConfig();
   const next: FbMessengerConfig = {
@@ -92,6 +104,13 @@ export function saveStoredFbConfig(patch: Partial<FbMessengerConfig>): FbMesseng
         : (current.appSecret || "").trim(),
     pageId: patch.pageId !== undefined ? patch.pageId : current.pageId,
     pageName: patch.pageName !== undefined ? patch.pageName : current.pageName,
+    personaStyle: normalizePersonaStyle(
+      patch.personaStyle !== undefined ? patch.personaStyle : current.personaStyle
+    ),
+    customPersonaPrompt:
+      patch.customPersonaPrompt !== undefined
+        ? patch.customPersonaPrompt.trim().slice(0, 1200)
+        : (current.customPersonaPrompt || "").trim(),
     updatedAt: new Date().toISOString(),
   };
 
@@ -132,6 +151,8 @@ export function getEffectiveFbConfig(): FbMessengerConfig {
     ).trim(),
     pageId: stored.pageId || process.env.FB_PAGE_ID || undefined,
     pageName: stored.pageName || undefined,
+    personaStyle: normalizePersonaStyle(stored.personaStyle || process.env.FB_PERSONA_STYLE),
+    customPersonaPrompt: (stored.customPersonaPrompt || "").trim() || undefined,
     updatedAt: stored.updatedAt,
   };
 }
@@ -231,14 +252,25 @@ export function appendConversationTurn(
   text: string
 ): void {
   const now = Date.now();
-  const prev = (conversationMemory.get(psid) || []).filter((t) => now - t.ts < HISTORY_TTL_MS);
-  prev.push({ role, text: text.slice(0, 600), ts: now });
-  conversationMemory.set(psid, prev.slice(-HISTORY_LIMIT));
+  const state = readState();
+  const existing = state.sessions[psid] || { psid, lastMessageAt: now };
+  const prev = (existing.history || []).filter((t) => now - t.ts < HISTORY_TTL_MS);
+  prev.push({ role, text: text.slice(0, 500), ts: now });
+  state.sessions[psid] = {
+    ...existing,
+    psid,
+    lastMessageAt: now,
+    messageCount:
+      role === "user" ? (existing.messageCount || 0) + 1 : existing.messageCount || 0,
+    history: prev.slice(-HISTORY_LIMIT),
+  };
+  writeState(state);
 }
 
 export function getConversationHistory(psid: string): FbChatTurn[] {
   const now = Date.now();
-  return (conversationMemory.get(psid) || []).filter((t) => now - t.ts < HISTORY_TTL_MS);
+  const session = getCustomerSession(psid);
+  return (session.history || []).filter((t) => now - t.ts < HISTORY_TTL_MS);
 }
 
 export function getFbMessengerStats(): {
@@ -263,7 +295,6 @@ export function getFbMessengerStats(): {
 
 export function clearFbTestFiles(): void {
   seenMessageIds.clear();
-  conversationMemory.clear();
   for (const p of [getFbConfigFilePath(), getFbStateFilePath()]) {
     if (p.endsWith(".test.json") && fs.existsSync(p)) {
       try {

@@ -1890,6 +1890,16 @@ async function tryFastRegex(text) {
     const verify = t.replace(/^\/set_fb_verify\s+/i, "").trim();
     return await callAssistantHubApi("fb_configure", { verify_token: verify });
   }
+  if (/^\/set_fb_persona\s+/i.test(t)) {
+    const rawPersona = t.replace(/^\/set_fb_persona\s+/i, "").trim();
+    if (/^(clear|reset|xoa|xóa)$/i.test(rawPersona)) {
+      return await callAssistantHubApi("fb_configure", { custom_persona_prompt: "" });
+    }
+    if (/^(soulful|playful|professional)$/i.test(rawPersona)) {
+      return await callAssistantHubApi("fb_configure", { persona_style: rawPersona.toLowerCase() });
+    }
+    return await callAssistantHubApi("fb_configure", { custom_persona_prompt: rawPersona });
+  }
   if (/^\/fb_reply\s+/i.test(t)) {
     const rest = t.replace(/^\/fb_reply\s+/i, "").trim();
     const spaceIdx = rest.indexOf(" ");
@@ -2628,6 +2638,37 @@ async function pollUpdates() {
             if (dataStr === "fb_setup_profile") {
               try {
                 const fbRes = await callAssistantHubApi("fb_setup_profile", {});
+                await sendMessage(cb.message.chat.id, fbRes.text, fbRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${escapeHtml(err.message)}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr === "fb_persona_menu") {
+              try {
+                const fbRes = await callAssistantHubApi("fb_persona_menu", {});
+                await sendMessage(cb.message.chat.id, fbRes.text, fbRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${escapeHtml(err.message)}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr.startsWith("fb_set_persona:")) {
+              const style = dataStr.slice("fb_set_persona:".length).trim();
+              try {
+                const fbRes = await callAssistantHubApi("fb_configure", { persona_style: style });
+                await sendMessage(cb.message.chat.id, fbRes.text, fbRes.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${escapeHtml(err.message)}`, getMainKeyboard());
+              }
+              continue;
+            }
+
+            if (dataStr === "fb_clear_persona_custom") {
+              try {
+                const fbRes = await callAssistantHubApi("fb_configure", { custom_persona_prompt: "" });
                 await sendMessage(cb.message.chat.id, fbRes.text, fbRes.keyboard || getMainKeyboard());
               } catch (err) {
                 await sendMessage(cb.message.chat.id, `⚠️ ${escapeHtml(err.message)}`, getMainKeyboard());

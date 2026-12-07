@@ -13,12 +13,17 @@ import {
   verifyFbPageAccessToken,
 } from "@/services/facebook-messenger/fb-messenger-client";
 import {
+  FbPersonaStyle,
   getEffectiveFbConfig,
   getFbMessengerStats,
   pauseAiForCustomer,
   resumeAiForCustomer,
   saveStoredFbConfig,
 } from "@/services/facebook-messenger/fb-messenger-state.service";
+import {
+  FB_PRIMARY_GEMINI_MODEL,
+  getPersonaDisplayLabel,
+} from "@/services/facebook-messenger/fb-sales-ai.service";
 import {
   dismissSupplierSkus,
   getVietnamDateKey,
@@ -1211,6 +1216,9 @@ export async function executeAssistantHubAction(action: string, payload: Record<
 
       const kbRows: Array<Array<{ text: string; callback_data: string }>> = [];
       if (isConnected) {
+        kbRows.push([
+          { text: "🎭 Đổi tính cách AI (Có hồn)", callback_data: "fb_persona_menu" },
+        ]);
         kbRows.push([{ text: "⚙️ Bật nút Bắt đầu & Gợi ý Messenger", callback_data: "fb_setup_profile" }]);
       }
       kbRows.push([
@@ -1226,23 +1234,88 @@ export async function executeAssistantHubAction(action: string, payload: Record<
         text:
           `📘 <b>BOT AI FACEBOOK MESSENGER (CSKH &amp; BÁN HÀNG 24/7)</b>\n\n` +
           `${pageLine}\n` +
-          `• Page Token: <code>${escapeHtml(maskedToken)}</code>\n` +
+          `• Bộ não AI: <code>${escapeHtml(FB_PRIMARY_GEMINI_MODEL)}</code> (nhớ 14 lượt chat, ngắt bong bóng tự nhiên)\n` +
+          `• Tính cách hiện tại: <b>${escapeHtml(getPersonaDisplayLabel(cfg.personaStyle))}</b>` +
+          (cfg.customPersonaPrompt
+            ? `\n• Chỉ dẫn riêng: <i>${escapeHtml(cfg.customPersonaPrompt.slice(0, 120))}</i>`
+            : "") +
+          `\n• Page Token: <code>${escapeHtml(maskedToken)}</code>\n` +
           `• App Secret (HMAC): <b>${cfg.appSecret ? "🟢 Đã bật xác thực chữ ký" : "🟡 Chưa gắn (tùy chọn)"}</b>\n` +
           `• Webhook URL: <code>${escapeHtml(webhookUrl)}</code>\n` +
           `• Verify Token: <code>${escapeHtml(cfg.verifyToken)}</code>\n` +
           `• Khách đã nhắn: <b>${stats.totalSessions}</b> (đang chờ chủ shop: <b>${stats.activeHandoverCount}</b>)\n\n` +
           `<b>🔧 Cài đặt nhanh ngay từ Telegram:</b>\n` +
+          `• Dạy thêm chất giọng riêng: <code>/set_fb_persona &lt;mô tả tính cách&gt;</code>\n` +
+          `• Xóa chỉ dẫn riêng: <code>/set_fb_persona clear</code>\n` +
           `• Dán Token Fanpage: <code>/set_fb_token EAA...</code>\n` +
           `• Gắn App Secret: <code>/set_fb_secret ...</code>\n` +
-          `• Đổi Verify Token: <code>/set_fb_verify ...</code>\n` +
           `• Trả lời khách FB: <code>/fb_reply &lt;PSID&gt; &lt;nội dung&gt;</code>`,
         keyboard: { inline_keyboard: kbRows },
+      };
+    }
+    case "fb_persona_menu": {
+      const cfg = getEffectiveFbConfig();
+      const mark = (s: FbPersonaStyle) => (cfg.personaStyle === s ? "✅ " : "");
+      return {
+        success: true,
+        text:
+          `🎭 <b>CHỌN TÍNH CÁCH TRÒ CHUYỆN CHO BOT FACEBOOK</b>\n\n` +
+          `• Đang dùng: <b>${escapeHtml(getPersonaDisplayLabel(cfg.personaStyle))}</b>\n` +
+          `• Model AI: <code>${escapeHtml(FB_PRIMARY_GEMINI_MODEL)}</code>\n` +
+          (cfg.customPersonaPrompt
+            ? `• Prompt riêng đang bật:\n<blockquote>${escapeHtml(cfg.customPersonaPrompt)}</blockquote>\n`
+            : `• Prompt riêng: <i>Chưa đặt</i>\n`) +
+          `\n💡 <i>Bạn có thể chọn nhanh 1 trong 3 phong cách bên dưới, hoặc nhắn trực tiếp <code>/set_fb_persona &lt;yêu cầu riêng&gt;</code> (VD: xưng em - anh/chị, hay nói giọng miền Nam dễ thương, nhắc ưu đãi...) để bot học ngay lập tức!</i>`,
+        keyboard: {
+          inline_keyboard: [
+            [{ text: `${mark("soulful")}✨ Gần gũi & Có hồn (Mặc định)`, callback_data: "fb_set_persona:soulful" }],
+            [{ text: `${mark("playful")}😄 Vui vẻ & Lầy nhẹ (Gen Z)`, callback_data: "fb_set_persona:playful" }],
+            [{ text: `${mark("professional")}💼 Chuyên nghiệp & Tinh tế`, callback_data: "fb_set_persona:professional" }],
+            ...(cfg.customPersonaPrompt
+              ? [[{ text: "🧹 Xóa chỉ dẫn riêng", callback_data: "fb_clear_persona_custom" }]]
+              : []),
+            [{ text: "🔙 Quay lại Bot FB", callback_data: "cmd:fb_status" }],
+          ],
+        },
       };
     }
     case "fb_configure": {
       const token = payload.page_access_token !== undefined ? String(payload.page_access_token).trim() : undefined;
       const secret = payload.app_secret !== undefined ? String(payload.app_secret).trim() : undefined;
       const verify = payload.verify_token !== undefined ? String(payload.verify_token).trim() : undefined;
+      const personaStyleRaw =
+        payload.persona_style !== undefined ? String(payload.persona_style).trim() : undefined;
+      const customPersonaRaw =
+        payload.custom_persona_prompt !== undefined
+          ? String(payload.custom_persona_prompt).trim()
+          : undefined;
+
+      if (personaStyleRaw !== undefined || customPersonaRaw !== undefined) {
+        const updated = saveStoredFbConfig({
+          ...(personaStyleRaw
+            ? { personaStyle: personaStyleRaw as FbPersonaStyle }
+            : {}),
+          ...(customPersonaRaw !== undefined
+            ? { customPersonaPrompt: customPersonaRaw }
+            : {}),
+        });
+        return {
+          success: true,
+          text:
+            `🎭 <b>ĐÃ CẬP NHẬT TÍNH CÁCH BOT FACEBOOK!</b>\n\n` +
+            `• Phong cách: <b>${escapeHtml(getPersonaDisplayLabel(updated.personaStyle))}</b>\n` +
+            (updated.customPersonaPrompt
+              ? `• Chỉ dẫn riêng: <blockquote>${escapeHtml(updated.customPersonaPrompt)}</blockquote>\n`
+              : `• Chỉ dẫn riêng: <i>Không có (dùng chuẩn theo phong cách đã chọn)</i>\n`) +
+            `✨ <i>Áp dụng ngay lập tức cho tin nhắn tiếp theo trên Fanpage!</i>`,
+          keyboard: {
+            inline_keyboard: [
+              [{ text: "🎭 Đổi lại tính cách", callback_data: "fb_persona_menu" }],
+              [{ text: "📘 Trạng thái Bot FB", callback_data: "cmd:fb_status" }],
+            ],
+          },
+        };
+      }
 
       if (token) {
         const check = await verifyFbPageAccessToken(token);

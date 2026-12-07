@@ -5,16 +5,21 @@ import { prisma, FulfillmentType, OrderStatus } from "@/lib/prisma";
 import { GET as fbWebhookGet, POST as fbWebhookPost } from "@/app/api/webhooks/facebook/route";
 import { verifyMetaWebhookSignature } from "@/services/facebook-messenger/fb-messenger-client";
 import {
+  appendConversationTurn,
   clearFbTestFiles,
+  getConversationHistory,
+  getEffectiveFbConfig,
   isAiPausedForCustomer,
   resumeAiForCustomer,
   saveStoredFbConfig,
 } from "@/services/facebook-messenger/fb-messenger-state.service";
 import {
   buildFbCustomerReplyPlan,
+  buildSoulfulSystemPrompt,
   filterCatalogByCategoryKey,
   handleIncomingFbMessagingEvent,
   searchLiveCatalogForQuery,
+  splitSoulfulMessengerBubbles,
 } from "@/services/facebook-messenger/fb-sales-ai.service";
 
 describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
@@ -310,5 +315,50 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     const aiCategory = filterCatalogByCategoryKey(mockCatalog, "AI");
     expect(aiCategory[0].slug).toBe("chatgpt-plus-1-thang");
     expect(aiCategory[1].slug).toBe("gemini-pro-argon-4");
+  });
+
+  it("7. Persists multi-turn chat memory, parses natural || bubbles, and applies configurable soulful personas", () => {
+    // Multi-bubble parsing removes markdown clutter and keeps natural short bubbles
+    const bubbles = splitSoulfulMessengerBubbles(
+      "Hê lô bạn nha, **tối nay** đang tìm gói nào á? || Bên mình sẵn ChatGPT Plus & Gemini 4 Argon luôn nè!"
+    );
+    expect(bubbles).toEqual([
+      "Hê lô bạn nha, tối nay đang tìm gói nào á?",
+      "Bên mình sẵn ChatGPT Plus & Gemini 4 Argon luôn nè!",
+    ]);
+
+    // Persistent 14-turn rolling history stored on disk
+    const psid = "PSID_MEM_TEST";
+    for (let i = 1; i <= 16; i++) {
+      appendConversationTurn(psid, i % 2 === 1 ? "user" : "model", `Tin nhắn số ${i}`);
+    }
+    const hist = getConversationHistory(psid);
+    expect(hist).toHaveLength(14);
+    expect(hist[0].text).toBe("Tin nhắn số 3");
+    expect(hist[13].text).toBe("Tin nhắn số 16");
+
+    // Configurable persona style + custom prompt persistence
+    saveStoredFbConfig({
+      personaStyle: "playful",
+      customPersonaPrompt: "Xưng em - anh/chị giọng miền Nam dễ thương.",
+    });
+    const cfg = getEffectiveFbConfig();
+    expect(cfg.personaStyle).toBe("playful");
+    expect(cfg.customPersonaPrompt).toContain("miền Nam");
+
+    const prompt = buildSoulfulSystemPrompt({
+      personaStyle: cfg.personaStyle,
+      customPersonaPrompt: cfg.customPersonaPrompt,
+      customerName: "Dai",
+      isReturningCustomer: true,
+      isGreeting: false,
+      hasCarouselAttached: false,
+      matchedProducts: [],
+      storeHighlightsBlock: "- ChatGPT Plus 1 Tháng: 189.000đ",
+    });
+    expect(prompt).toContain("VUI VẺ & LẦY NHẸ");
+    expect(prompt).toContain("miền Nam");
+    expect(prompt).toContain("KHÔNG chào giới thiệu lại cả shop từ đầu");
+    expect(prompt).toContain("189.000đ");
   });
 });
