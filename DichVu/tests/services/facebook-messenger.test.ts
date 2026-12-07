@@ -12,7 +12,9 @@ import {
 } from "@/services/facebook-messenger/fb-messenger-state.service";
 import {
   buildFbCustomerReplyPlan,
+  filterCatalogByCategoryKey,
   handleIncomingFbMessagingEvent,
+  searchLiveCatalogForQuery,
 } from "@/services/facebook-messenger/fb-sales-ai.service";
 
 describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
@@ -226,5 +228,87 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       message: { is_echo: true, text: "Chào bạn, chủ shop hỗ trợ đây ạ" },
     });
     expect(isAiPausedForCustomer(psid)).toBe(true);
+  });
+
+  it("6. Handles typo greetings cleanly, avoids 2-char false matches, and prioritizes flagship AI packages", async () => {
+    for (const greet of ["he lo", "hees loo", "alooo", "Chào shop"]) {
+      const plan = await buildFbCustomerReplyPlan({
+        psid: "PSID_GREET_1",
+        customerName: "Dai",
+        text: greet,
+      });
+      expect(plan.text).toContain("Kho DEE");
+      expect(plan.quickReplies?.length).toBeGreaterThanOrEqual(4);
+      expect(plan.carousel).toBeUndefined();
+    }
+
+    const mockCatalog = [
+      {
+        id: "1",
+        slug: "locket-gold-1-nam",
+        title: "Nâng Cấp Locket Gold 1 Năm",
+        price: 49000,
+        categorySlug: "tien-ich",
+        categoryName: "Tiện ích",
+        description: "Locket Gold chính chủ",
+        stockCount: 50,
+        url: "https://daitruongstore.fly.dev/products/locket-gold-1-nam",
+      },
+      {
+        id: "2",
+        slug: "api-codex-ai-10",
+        title: "API Codex AI 10$ Credit",
+        price: 19000,
+        categorySlug: "ai-tool",
+        categoryName: "AI",
+        description: "API credit",
+        stockCount: 50,
+        url: "https://daitruongstore.fly.dev/products/api-codex-ai-10",
+      },
+      {
+        id: "3",
+        slug: "tai-khoan-netflix-4k",
+        title: "Tài khoản Netflix 4K",
+        price: 79000,
+        categorySlug: "giai-tri",
+        categoryName: "Giải trí",
+        description: "Xem phim 4K",
+        stockCount: 10,
+        url: "https://daitruongstore.fly.dev/products/tai-khoan-netflix-4k",
+      },
+      {
+        id: "4",
+        slug: "chatgpt-plus-1-thang",
+        title: "ChatGPT Plus 1 Tháng",
+        price: 189000,
+        categorySlug: "ai-tool",
+        categoryName: "AI",
+        description: "ChatGPT Plus chính chủ",
+        stockCount: 20,
+        url: "https://daitruongstore.fly.dev/products/chatgpt-plus-1-thang",
+      },
+      {
+        id: "5",
+        slug: "gemini-pro-argon-4",
+        title: "Gemini Pro Argon 4",
+        price: 159000,
+        categorySlug: "ai-tool",
+        categoryName: "AI",
+        description: "Google Gemini 4 Argon",
+        stockCount: 20,
+        url: "https://daitruongstore.fly.dev/products/gemini-pro-argon-4",
+      },
+    ];
+
+    // "he lo" must NEVER falsely match locket-gold via substring "lo"
+    expect(searchLiveCatalogForQuery(mockCatalog, "he lo")).toHaveLength(0);
+    // "ai" must NEVER falsely match "tai-khoan-netflix" via substring "t[ai]"
+    const aiMatches = searchLiveCatalogForQuery(mockCatalog, "ai");
+    expect(aiMatches.some((p) => p.slug === "tai-khoan-netflix-4k")).toBe(false);
+
+    // AI category highlights flagship consumer ChatGPT & Gemini BEFORE cheap API credit packages
+    const aiCategory = filterCatalogByCategoryKey(mockCatalog, "AI");
+    expect(aiCategory[0].slug).toBe("chatgpt-plus-1-thang");
+    expect(aiCategory[1].slug).toBe("gemini-pro-argon-4");
   });
 });

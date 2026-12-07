@@ -63,10 +63,33 @@ function formatVnd(amount: number): string {
 }
 
 function isGreetingOnly(text: string): boolean {
-  const clean = stripVietnameseAccents(text).toLowerCase().replace(/[^a-z0-9\s]/g, "").trim();
-  return /^(hi|hello|hey|alo|chao|xin chao|chao shop|shop oi|ad oi|admin oi|shop|bat dau|start|menu)$/i.test(
+  const clean = stripVietnameseAccents(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean || clean.length > 32) return false;
+  return /^(h+i+|h+e+s*\s*l+o+o*|h+e+y+|a+l+o+|chao|xin chao|chao shop|chao ban|chao ad|hi shop|hello shop|he lo shop|alo shop|shop oi|ad oi|admin oi|shop|bat dau|start|menu)$/i.test(
     clean
   );
+}
+
+function isLikelyProductFollowUp(text: string): boolean {
+  const norm = stripVietnameseAccents(text).toLowerCase();
+  return /\b(gia|bao nhieu|bao hanh|dung sao|cach dung|mua sao|dat hang|chinh chu|con hang|con ko|con khong|may thang|1 thang|3 thang|1 nam|vinh vien|link|uu dai|giam gia|chi tiet|huong dan|nang cap|cap san)\b/.test(
+    norm
+  );
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasTokenMatch(haystack: string, token: string): boolean {
+  if (token.length <= 3) {
+    return new RegExp(`(^|[^a-z0-9])${escapeRegex(token)}([^a-z0-9]|$)`).test(haystack);
+  }
+  return haystack.includes(token);
 }
 
 function needsHumanEscalation(text: string): boolean {
@@ -160,6 +183,21 @@ const KEYWORD_SYNONYMS: Record<string, string[]> = {
   like: ["tang-like", "tang-tim", "facebook", "tiktok"],
 };
 
+const SHORT_VALID_TOKENS = new Set([
+  "ai",
+  "yt",
+  "tv",
+  "4k",
+  "ms",
+  "fb",
+  "ig",
+  "tt",
+  "cc",
+  "o3",
+  "o1",
+  "hd",
+]);
+
 export function searchLiveCatalogForQuery(
   catalog: LiveCatalogSummaryItem[],
   rawQuery: string,
@@ -171,7 +209,7 @@ export function searchLiveCatalogForQuery(
     .split(/\s+/)
     .filter(
       (t) =>
-        t.length >= 2 &&
+        (t.length >= 3 || SHORT_VALID_TOKENS.has(t)) &&
         ![
           "gia",
           "bao",
@@ -196,14 +234,14 @@ export function searchLiveCatalogForQuery(
           "nhe",
           "nha",
           "duoc",
-          "ko",
-          "kh",
-          "co",
-          "la",
           "nao",
-          "tu",
           "van",
           "giup",
+          "chao",
+          "hello",
+          "helo",
+          "alo",
+          "hey",
         ].includes(t)
     );
 
@@ -218,14 +256,16 @@ export function searchLiveCatalogForQuery(
 
   const scored = catalog
     .map((item) => {
+      const normSlug = item.slug.toLowerCase();
+      const normTitle = stripVietnameseAccents(item.title).toLowerCase();
       const hay = stripVietnameseAccents(
         `${item.title} ${item.slug} ${item.categoryName} ${item.description.slice(0, 160)}`
       ).toLowerCase();
       let score = 0;
       for (const tok of expandedTokens) {
-        if (item.slug.includes(tok)) score += 6;
-        else if (stripVietnameseAccents(item.title).toLowerCase().includes(tok)) score += 5;
-        else if (hay.includes(tok)) score += 2;
+        if (hasTokenMatch(normSlug, tok)) score += 6;
+        else if (hasTokenMatch(normTitle, tok)) score += 5;
+        else if (hasTokenMatch(hay, tok)) score += 2;
       }
       // Deprioritize micro SMM items unless buyer explicitly asked for buff/like/follow
       const wantsSmm = /\b(buff|tang|follow|like|tim|view|sub|member|tiktok|facebook|shopee)\b/.test(norm);
@@ -240,36 +280,106 @@ export function searchLiveCatalogForQuery(
   return scored.slice(0, limit).map((x) => x.item);
 }
 
-function filterCatalogByCategoryKey(
+function pickDiversifiedCategoryItems(
+  items: LiveCatalogSummaryItem[],
+  bucketPatterns: Array<{ pattern: RegExp; maxTake: number; deprioritizeApi?: boolean }>,
+  limit: number = 6
+): LiveCatalogSummaryItem[] {
+  const picked: LiveCatalogSummaryItem[] = [];
+  const usedIds = new Set<string>();
+
+  for (const bucket of bucketPatterns) {
+    const candidates = items
+      .filter((p) => !usedIds.has(p.id) && bucket.pattern.test(`${p.slug} ${p.title}`))
+      .sort((a, b) => {
+        if (bucket.deprioritizeApi) {
+          const aIsApi = /^api-|credit/i.test(a.slug) ? 1 : 0;
+          const bIsApi = /^api-|credit/i.test(b.slug) ? 1 : 0;
+          if (aIsApi !== bIsApi) return aIsApi - bIsApi;
+        }
+        return a.price - b.price;
+      });
+    for (const c of candidates.slice(0, bucket.maxTake)) {
+      if (picked.length >= limit) break;
+      picked.push(c);
+      usedIds.add(c.id);
+    }
+    if (picked.length >= limit) break;
+  }
+
+  if (picked.length < limit) {
+    const remaining = items
+      .filter((p) => !usedIds.has(p.id))
+      .sort((a, b) => {
+        const aIsApi = /^api-/i.test(a.slug) ? 1 : 0;
+        const bIsApi = /^api-/i.test(b.slug) ? 1 : 0;
+        if (aIsApi !== bIsApi) return aIsApi - bIsApi;
+        return a.price - b.price;
+      });
+    for (const r of remaining) {
+      if (picked.length >= limit) break;
+      picked.push(r);
+      usedIds.add(r.id);
+    }
+  }
+
+  return picked;
+}
+
+export function filterCatalogByCategoryKey(
   catalog: LiveCatalogSummaryItem[],
   catKey: string
 ): LiveCatalogSummaryItem[] {
   const key = catKey.toUpperCase();
   if (key === "AI") {
-    return catalog
-      .filter(
-        (p) =>
-          p.categorySlug === "ai-tool" ||
-          /chatgpt|gemini|grok|claude|codex|deepseek|suno|elevenlabs|minimax/i.test(p.slug)
-      )
-      .slice(0, 6);
+    const pool = catalog.filter(
+      (p) =>
+        p.categorySlug === "ai-tool" ||
+        /chatgpt|gemini|grok|claude|codex|cursor|deepseek|suno|elevenlabs|minimax/i.test(p.slug)
+    );
+    return pickDiversifiedCategoryItems(
+      pool,
+      [
+        { pattern: /chatgpt/i, maxTake: 2, deprioritizeApi: true },
+        { pattern: /gemini/i, maxTake: 1, deprioritizeApi: true },
+        { pattern: /claude/i, maxTake: 1, deprioritizeApi: true },
+        { pattern: /grok|cursor|perplexity/i, maxTake: 1, deprioritizeApi: true },
+        { pattern: /codex|suno|elevenlabs|deepseek/i, maxTake: 1 },
+      ],
+      6
+    );
   }
   if (key === "ENTERTAINMENT") {
-    return catalog
-      .filter(
-        (p) =>
-          p.categorySlug === "giai-tri" ||
-          /netflix|spotify|youtube/i.test(p.slug)
-      )
-      .slice(0, 6);
+    const pool = catalog.filter(
+      (p) =>
+        p.categorySlug === "giai-tri" ||
+        /netflix|spotify|youtube/i.test(p.slug)
+    );
+    return pickDiversifiedCategoryItems(
+      pool,
+      [
+        { pattern: /netflix/i, maxTake: 2 },
+        { pattern: /youtube/i, maxTake: 2 },
+        { pattern: /spotify/i, maxTake: 2 },
+      ],
+      6
+    );
   }
   if (key === "DESIGN") {
-    return catalog
-      .filter(
-        (p) =>
-          /canva|capcut|adobe|autodesk|meitu|wink|figma|coursera|linkedin|zoom/i.test(p.slug)
-      )
-      .slice(0, 6);
+    const pool = catalog.filter((p) =>
+      /canva|capcut|adobe|autodesk|meitu|wink|figma|coursera|linkedin|zoom/i.test(p.slug)
+    );
+    return pickDiversifiedCategoryItems(
+      pool,
+      [
+        { pattern: /canva/i, maxTake: 1 },
+        { pattern: /capcut/i, maxTake: 1 },
+        { pattern: /adobe/i, maxTake: 1 },
+        { pattern: /autodesk/i, maxTake: 1 },
+        { pattern: /coursera|linkedin|zoom/i, maxTake: 2 },
+      ],
+      6
+    );
   }
   if (key === "LOCKET") {
     return catalog
@@ -385,8 +495,8 @@ async function generateGeminiSalesReply(params: {
     "QUY TẮC BẮT BUỘC:",
     "1. Chỉ tư vấn đúng sản phẩm và đúng giá có trong DANH SÁCH SẢN PHẨM LIVE bên dưới. TUYỆT ĐỐI KHÔNG tự bịa giá hay sản phẩm không có trong danh sách.",
     "2. 100% White-Label: KHÔNG BAO GIỜ nhắc tên nhà cung cấp (DKey, Xoài Non, KhoMMO, Canboso, DBot, HackTim...) hay giá nhập/lãi.",
-    "3. Luôn dùng tên thế hệ AI mới nhất (Gemini 4 Argon, Gemini 3.8 Flash, Claude 5.5/5.6, GPT-6, OpenAI o3) — không nhắc phiên bản cũ.",
-    "4. Trả lời tự nhiên, lịch sự, thân thiện bằng tiếng Việt (xưng 'shop' - 'bạn'), ngắn gọn 3–6 dòng (dưới 550 ký tự), dễ đọc trên điện thoại, KHÔNG dùng HTML hay Markdown rườm rà (**).",
+    "3. Luôn dùng tên thế hệ AI mới nhất đúng hãng: Google dùng Gemini 4 Argon / Gemini 3.8 Flash; OpenAI/ChatGPT dùng GPT-6 / GPT-5 / o3; Anthropic dùng Claude 5.5/5.6 — không nhắc phiên bản cũ và KHÔNG gộp nhầm tên model hãng này sang sản phẩm hãng khác.",
+    "4. Trả lời tự nhiên, lịch sự, thân thiện bằng tiếng Việt (xưng 'shop' - 'bạn'), đầy đủ ý trong 3–6 dòng (dưới 600 ký tự), dễ đọc trên điện thoại, KHÔNG dùng HTML hay Markdown rườm rà (**).",
     "5. Nhấn mạnh mua trên web https://daitruongstore.fly.dev thanh toán VietQR tự động 24/7, nhận hàng sau 5–30 giây (nếu có thẻ sản phẩm đính kèm bên dưới thì nhắc khách bấm nút 'Mua ngay' ở thẻ phía dưới).",
     "",
     "DANH SÁCH SẢN PHẨM LIVE ĐANG CÒN HÀNG:",
@@ -414,7 +524,7 @@ async function generateGeminiSalesReply(params: {
         contents,
         generationConfig: {
           temperature: 0.4,
-          maxOutputTokens: 320,
+          maxOutputTokens: 768,
         },
       }),
       signal: AbortSignal.timeout(10000),
@@ -424,7 +534,10 @@ async function generateGeminiSalesReply(params: {
     const data = await res.json();
     const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!reply || typeof reply !== "string") return null;
-    return reply.replace(/\*\*/g, "").trim();
+    const cleaned = reply.replace(/\*\*/g, "").trim();
+    // Guard against truncated 1-word responses (e.g., "Dạ")
+    if (cleaned.length < 15) return null;
+    return cleaned;
   } catch {
     return null;
   }
@@ -568,13 +681,13 @@ export async function buildFbCustomerReplyPlan(params: {
 
   // If user asks follow-up without repeating product name, inject last discussed product
   let contextProducts = matchedProducts;
-  if (contextProducts.length === 0) {
+  if (contextProducts.length === 0 && isLikelyProductFollowUp(rawText)) {
     const sess = getCustomerSession(params.psid);
     if (sess.lastProductSlug) {
       const prevProd = liveCatalog.find((p) => p.slug === sess.lastProductSlug);
       if (prevProd) contextProducts = [prevProd];
     }
-  } else {
+  } else if (contextProducts.length > 0) {
     upsertCustomerSession(params.psid, { lastProductSlug: contextProducts[0].slug });
   }
 

@@ -302,3 +302,97 @@ export async function configureFbMessengerProfile(): Promise<{ ok: boolean; erro
     return { ok: false, error: err?.message || String(err) };
   }
 }
+
+/**
+ * Automatically subscribes Meta App Webhook fields (messages, messaging_postbacks, message_echoes)
+ * and binds the connected Fanpage to receive live Messenger webhook events.
+ */
+export async function subscribeFbWebhookFields(callbackUrl?: string): Promise<{
+  ok: boolean;
+  appSubscribed?: boolean;
+  pageSubscribed?: boolean;
+  error?: string;
+}> {
+  if (isTestRuntime()) {
+    return { ok: true, appSubscribed: true, pageSubscribed: true };
+  }
+
+  const { pageAccessToken, appSecret, verifyToken } = getEffectiveFbConfig();
+  if (!pageAccessToken) {
+    return { ok: false, error: "Chưa cấu hình FB_PAGE_ACCESS_TOKEN" };
+  }
+
+  const fields = "messages,messaging_postbacks,message_echoes";
+  const resolvedCallbackUrl =
+    callbackUrl ||
+    `${(process.env.NEXT_PUBLIC_APP_URL || "https://daitruongstore.fly.dev").replace(/\/+$/, "")}/api/webhooks/facebook`;
+
+  let pageSubscribed = false;
+  let appSubscribed = false;
+  let lastError: string | undefined;
+
+  // 1. Bind Page -> App subscribed fields
+  try {
+    const pageForm = new URLSearchParams({
+      subscribed_fields: fields,
+      access_token: pageAccessToken,
+    });
+    const pRes = await fetch(`${GRAPH_API_BASE}/me/subscribed_apps`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: pageForm.toString(),
+      signal: AbortSignal.timeout(10000),
+    });
+    const pData = await pRes.json().catch(() => null);
+    if (pRes.ok && pData?.success) {
+      pageSubscribed = true;
+    } else if (pData?.error?.message) {
+      lastError = pData.error.message;
+    }
+  } catch (err: any) {
+    lastError = err?.message || String(err);
+  }
+
+  // 2. If App Secret is configured, discover app_id and ensure App-level Webhook fields are subscribed
+  if (appSecret) {
+    try {
+      const dbgRes = await fetch(
+        `${GRAPH_API_BASE}/debug_token?input_token=${encodeURIComponent(pageAccessToken)}&access_token=${encodeURIComponent(pageAccessToken)}`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      const dbgData = await dbgRes.json().catch(() => null);
+      const appId = dbgData?.data?.app_id ? String(dbgData.data.app_id) : "";
+      if (appId) {
+        const appToken = `${appId}|${appSecret}`;
+        const appForm = new URLSearchParams({
+          object: "page",
+          callback_url: resolvedCallbackUrl,
+          verify_token: verifyToken,
+          fields,
+          access_token: appToken,
+        });
+        const aRes = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(appId)}/subscriptions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: appForm.toString(),
+          signal: AbortSignal.timeout(10000),
+        });
+        const aData = await aRes.json().catch(() => null);
+        if (aRes.ok && aData?.success) {
+          appSubscribed = true;
+        } else if (aData?.error?.message) {
+          lastError = aData.error.message;
+        }
+      }
+    } catch (err: any) {
+      lastError = err?.message || String(err);
+    }
+  }
+
+  return {
+    ok: pageSubscribed || appSubscribed,
+    appSubscribed,
+    pageSubscribed,
+    error: pageSubscribed || appSubscribed ? undefined : lastError,
+  };
+}

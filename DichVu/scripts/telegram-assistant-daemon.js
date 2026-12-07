@@ -2096,7 +2096,10 @@ async function pollUpdates() {
             const fromId = msg.from?.id ? msg.from.id.toString() : "";
             const text = (msg.text || "").trim();
 
-            console.log(`[AssistantDaemon] Msg from ${fromId} (${msg.from?.first_name}): "${text}"`);
+            const safeLogText = /^\/(set_fb_token|set_fb_secret|set_fb_verify)\b/i.test(text)
+              ? `${text.split(/\s+/)[0]} [REDACTED]`
+              : text;
+            console.log(`[AssistantDaemon] Msg from ${fromId} (${msg.from?.first_name}): "${safeLogText}"`);
 
             // Security check: Only Admin allowed
             if (ADMIN_CHAT_ID && fromId !== ADMIN_CHAT_ID) {

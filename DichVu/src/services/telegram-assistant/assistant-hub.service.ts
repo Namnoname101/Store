@@ -9,6 +9,7 @@ import { sendSupplierTopupQR } from "./vietqr-helper";
 import {
   configureFbMessengerProfile,
   sendFbTextMessage,
+  subscribeFbWebhookFields,
   verifyFbPageAccessToken,
 } from "@/services/facebook-messenger/fb-messenger-client";
 import {
@@ -1257,12 +1258,18 @@ export async function executeAssistantHubAction(action: string, payload: Record<
           pageName: check.pageName,
         });
         await configureFbMessengerProfile().catch(() => {});
+        const subRes = await subscribeFbWebhookFields(`${STORE_BASE_URL}/api/webhooks/facebook`).catch(() => ({
+          ok: false,
+          appSubscribed: false,
+          pageSubscribed: false,
+        }));
         return {
           success: true,
           text:
             `✅ <b>ĐÃ KẾT NỐI FANPAGE THÀNH CÔNG!</b>\n\n` +
             `• Fanpage: <b>${escapeHtml(check.pageName)}</b> (ID: <code>${escapeHtml(check.pageId)}</code>)\n` +
-            `• Đã tự động bật nút <b>Bắt đầu (Get Started)</b> &amp; 4 câu hỏi gợi ý sản phẩm trên Messenger!\n` +
+            `• Messenger Profile: <b>Đã bật nút Bắt đầu &amp; 4 gợi ý sản phẩm</b>\n` +
+            `• Đăng ký Webhook (<code>messages</code>): <b>${subRes.ok ? "Đã tự động kích hoạt ✅" : "Cần dán thêm App Secret để tự đăng ký"}</b>\n` +
             `• Webhook URL để dán trên Meta: <code>${escapeHtml(STORE_BASE_URL)}/api/webhooks/facebook</code>\n` +
             `• Verify Token: <code>${escapeHtml(getEffectiveFbConfig().verifyToken)}</code>`,
           keyboard: {
@@ -1279,12 +1286,18 @@ export async function executeAssistantHubAction(action: string, payload: Record<
           ...(secret !== undefined ? { appSecret: secret } : {}),
           ...(verify !== undefined ? { verifyToken: verify } : {}),
         });
+        const subRes = await subscribeFbWebhookFields(`${STORE_BASE_URL}/api/webhooks/facebook`).catch(() => ({
+          ok: false,
+          appSubscribed: false,
+          pageSubscribed: false,
+        }));
         return {
           success: true,
           text:
             `✅ <b>ĐÃ CẬP NHẬT CẤU HÌNH FACEBOOK BOT!</b>\n` +
             `• Verify Token: <code>${escapeHtml(updated.verifyToken)}</code>\n` +
-            `• App Secret: <b>${updated.appSecret ? "Đã bật HMAC-SHA256" : "Chưa bật"}</b>`,
+            `• App Secret: <b>${updated.appSecret ? "Đã bật HMAC-SHA256" : "Chưa bật"}</b>\n` +
+            `• Webhook Fields (<code>messages</code>): <b>${subRes.appSubscribed ? "Đã tự động đăng ký trên Meta ✅" : subRes.pageSubscribed ? "Đã gắn Page ✅" : "Chờ Page Token"}</b>`,
           keyboard: {
             inline_keyboard: [[{ text: "📘 Xem trạng thái Bot FB", callback_data: "cmd:fb_status" }]],
           },
@@ -1295,10 +1308,15 @@ export async function executeAssistantHubAction(action: string, payload: Record<
     }
     case "fb_setup_profile": {
       const res = await configureFbMessengerProfile();
+      const subRes = await subscribeFbWebhookFields(`${STORE_BASE_URL}/api/webhooks/facebook`).catch(() => ({
+        ok: false,
+        appSubscribed: false,
+        pageSubscribed: false,
+      }));
       return {
         success: res.ok,
         text: res.ok
-          ? "✅ <b>Đã cập nhật nút Bắt đầu, lời chào &amp; 4 gợi ý sản phẩm lên Fanpage Messenger!</b>"
+          ? `✅ <b>Đã cập nhật nút Bắt đầu, lời chào &amp; 4 gợi ý sản phẩm lên Fanpage Messenger!</b>\n• Webhook Fields: <b>${subRes.ok ? "Đã đồng bộ ✅" : "Cần kiểm tra App Secret"}</b>`
           : `❌ Lỗi cấu hình Messenger Profile: ${escapeHtml(res.error)}`,
         keyboard: {
           inline_keyboard: [[{ text: "📘 Trạng thái Bot FB", callback_data: "cmd:fb_status" }]],

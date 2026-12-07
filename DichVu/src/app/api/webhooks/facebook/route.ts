@@ -39,6 +39,7 @@ export async function POST(req: NextRequest) {
   const signature = req.headers.get("x-hub-signature-256");
 
   if (!verifyMetaWebhookSignature(rawBody, signature)) {
+    console.warn("[FacebookWebhook] Rejected POST due to invalid X-Hub-Signature-256");
     return NextResponse.json(
       { ok: false, error: "Invalid X-Hub-Signature-256 signature" },
       { status: 401 }
@@ -76,6 +77,7 @@ export async function POST(req: NextRequest) {
 
   // Wait up to 8s so replies finish before serverless/request lifecycle ends, without violating Meta's 20s timeout
   if (tasks.length > 0) {
+    console.log(`[FacebookWebhook] Processing ${tasks.length} Messenger event(s)`);
     await Promise.race([
       Promise.allSettled(tasks),
       new Promise((resolve) => setTimeout(resolve, 8000)),
