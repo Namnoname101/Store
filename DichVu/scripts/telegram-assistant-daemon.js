@@ -883,6 +883,45 @@ async function handleSendWithdrawalQR(chatId, withdrawalCode) {
   }
 }
 
+function resolveSupplierTopupTarget(supplier) {
+  const code = String(supplier?.code || "").trim().toUpperCase();
+  const base = String(supplier?.baseUrl || "").trim();
+  const combined = `${code} ${base}`.toLowerCase();
+
+  const teleMap = {
+    DKEY_API: "dkeyshop_bot",
+    DKEY_TELE: "dkeyshop_bot",
+    SHOPHXN_API: "ShopHXN_bot",
+    SHOPHXN_TELE: "ShopHXN_bot",
+    KHOMMO_API: "KhoMMO_Market_bot",
+    KHOMMO_TELE: "KhoMMO_Market_bot",
+    CHODAUMOI_API: "chodaumoi_bot",
+    CHODAUMOI_TELE: "chodaumoi_bot",
+    XOAINON_API: "shopxoainon_bot",
+    XOAINON_TELE: "shopxoainon_bot",
+    LOCKET_VN: "nghientrickshop_bot",
+    NGHIENTRICK_TELE: "nghientrickshop_bot",
+  };
+  if (teleMap[code]) return { kind: "TELEGRAM_LIVE", botUsername: teleMap[code] };
+  if (combined.includes("dkey")) return { kind: "TELEGRAM_LIVE", botUsername: "dkeyshop_bot" };
+  if (combined.includes("hxn")) return { kind: "TELEGRAM_LIVE", botUsername: "ShopHXN_bot" };
+  if (combined.includes("khommo")) return { kind: "TELEGRAM_LIVE", botUsername: "KhoMMO_Market_bot" };
+  if (combined.includes("chodaumoi") || combined.includes("dbot")) return { kind: "TELEGRAM_LIVE", botUsername: "chodaumoi_bot" };
+  if (combined.includes("xoainon")) return { kind: "TELEGRAM_LIVE", botUsername: "shopxoainon_bot" };
+  if (combined.includes("nghientrick") || combined.includes("locket_vn")) return { kind: "TELEGRAM_LIVE", botUsername: "nghientrickshop_bot" };
+
+  if (code === "GENZSHOP" || combined.includes("genzshop")) return { kind: "WEB", url: "https://genzshop.vn", label: "genzshop.vn" };
+  if (code === "HACKTIM" || combined.includes("hacktim")) return { kind: "WEB", url: "https://hacktim.com", label: "hacktim.com" };
+  if (code === "HACKLIKE17" || combined.includes("hacklike17")) return { kind: "WEB", url: "https://hacklike17.com", label: "hacklike17.com" };
+  if (code === "CAIDAT_LOCKET" || combined.includes("caidat")) return { kind: "WEB", url: "https://caidat.xyz", label: "caidat.xyz" };
+
+  const cleanBot = base.replace("tg://resolve?domain=", "").replace("@", "");
+  if (cleanBot && !cleanBot.startsWith("http")) {
+    return { kind: "STATIC_OR_BOT", botUsername: cleanBot };
+  }
+  return { kind: "STATIC_OR_BOT", botUsername: null };
+}
+
 async function handleTopupSupplier(supCode) {
   const supplier = await prisma.supplier.findFirst({
     where: { OR: [{ code: supCode }, { id: supCode }] },
@@ -892,38 +931,57 @@ async function handleTopupSupplier(supCode) {
     return { text: `Không tìm thấy nhà cung cấp "${supCode}".`, keyboard: getMainKeyboard() };
   }
 
+  const target = resolveSupplierTopupTarget(supplier);
   const amounts = [20000, 50000, 100000, 200000, 500000];
-  const botUsername = supplier.baseUrl?.replace("tg://resolve?domain=", "").replace("@", "");
-  const hasBot = botUsername && !botUsername.startsWith("http");
+  const buttons = [];
 
-  const buttons = [
+  if (target.kind === "WEB") {
+    buttons.push([{ text: `🌐 Mở cổng nạp ${target.label}`, url: target.url }]);
+    buttons.push([{ text: "🔄 Kiểm tra số dư", callback_data: `check_balance:${supplier.code}` }]);
+    buttons.push([{ text: "🔙 Quay lại danh sách NCC", callback_data: "cmd:topup_menu" }]);
+
+    const text =
+      `🌐 <b>NẠP TIỀN VÀO VÍ: ${escapeHtml(supplier.name)}</b>\n\n` +
+      `• Số dư hiện tại: <b>${(supplier.currentBalance || 0).toLocaleString("vi-VN")}đ</b>\n` +
+      `• Hình thức nạp: <b>Nạp trực tiếp trên website ${escapeHtml(target.label)}</b>\n\n` +
+      `👉 <i>Bấm nút bên dưới để mở cổng nạp của NCC, nạp xong bấm Kiểm tra số dư!</i>`;
+    return { text, keyboard: { inline_keyboard: buttons } };
+  }
+
+  buttons.push(
     amounts.slice(0, 3).map((a) => ({
-      text: `⚡ QR ${a / 1000}k`,
+      text: target.kind === "TELEGRAM_LIVE" ? `📸 Lấy QR ${a / 1000}k` : `⚡ QR ${a / 1000}k`,
       callback_data: `topup_amt:${supplier.code}:${a}`,
     })),
     amounts.slice(3).map((a) => ({
-      text: `⚡ QR ${a / 1000}k`,
+      text: target.kind === "TELEGRAM_LIVE" ? `📸 Lấy QR ${a / 1000}k` : `⚡ QR ${a / 1000}k`,
       callback_data: `topup_amt:${supplier.code}:${a}`,
-    })),
-  ];
+    }))
+  );
 
   const actionRow = [];
-  if (hasBot) {
-    actionRow.push({ text: `🤖 Mở @${botUsername}`, url: `https://t.me/${botUsername}` });
+  if (target.botUsername) {
+    actionRow.push({ text: `🤖 Mở @${target.botUsername}`, url: `https://t.me/${target.botUsername}` });
   }
   actionRow.push({ text: "🔄 Kiểm tra số dư", callback_data: `check_balance:${supplier.code}` });
   buttons.push(actionRow);
   buttons.push([{ text: "🔙 Quay lại danh sách NCC", callback_data: "cmd:topup_menu" }]);
 
   const text =
-    `💳 <b>NẠP TIỀN VÀO VÍ: ${supplier.name}</b>\n\n` +
-    (hasBot ? `🤖 Bot NCC: @${botUsername}\n` : "") +
-    `• Số dư hiện tại: <b>${(supplier.currentBalance || 0).toLocaleString("vi-VN")}đ</b>\n` +
-    `• Ngân hàng nạp: <b>${supplier.depositBankId || "MB"}</b>\n` +
-    `• Số tài khoản: <code>${supplier.depositAccountNo || "Chưa có"}</code>\n` +
-    `• Chủ tài khoản: <b>${supplier.depositAccountName || "NCC"}</b>\n` +
-    `• Cú pháp: <code>${supplier.depositSyntax || "NAP " + ADMIN_CHAT_ID}</code>\n\n` +
-    `👉 <b>Bấm chọn mệnh giá bên dưới để tạo mã VietQR nạp tức thì:</b>`;
+    target.kind === "TELEGRAM_LIVE"
+      ? `💳 <b>NẠP TIỀN VÀO VÍ: ${escapeHtml(supplier.name)}</b>\n\n` +
+        `🤖 Bot NCC: <b>@${escapeHtml(target.botUsername)}</b>\n` +
+        `• Số dư hiện tại: <b>${(supplier.currentBalance || 0).toLocaleString("vi-VN")}đ</b>\n` +
+        `• Cơ chế nạp: <b>Lấy ảnh QR / Link PayOS trực tiếp từ Telegram NCC</b> (đúng mã giao dịch &amp; số tiền lẻ tự động)\n\n` +
+        `👉 <b>Bấm chọn mệnh giá bên dưới để bot tự nhắn @${escapeHtml(target.botUsername)} và chuyển ngay ảnh QR thật sang cho bạn:</b>`
+      : `💳 <b>NẠP TIỀN VÀO VÍ: ${escapeHtml(supplier.name)}</b>\n\n` +
+        (target.botUsername ? `🤖 Bot NCC: @${escapeHtml(target.botUsername)}\n` : "") +
+        `• Số dư hiện tại: <b>${(supplier.currentBalance || 0).toLocaleString("vi-VN")}đ</b>\n` +
+        `• Ngân hàng nạp: <b>${escapeHtml(supplier.depositBankId || "Chưa cấu hình")}</b>\n` +
+        `• Số tài khoản: <code>${escapeHtml(supplier.depositAccountNo || "Chưa có")}</code>\n` +
+        `• Chủ tài khoản: <b>${escapeHtml(supplier.depositAccountName || "NCC")}</b>\n` +
+        `• Cú pháp: <code>${escapeHtml(supplier.depositSyntax || "Chưa có")}</code>\n\n` +
+        `👉 <b>Bấm chọn mệnh giá bên dưới để tạo mã VietQR nạp tức thì:</b>`;
 
   return { text, keyboard: { inline_keyboard: buttons } };
 }
@@ -934,71 +992,46 @@ async function handleSendTopupQR(chatId, supCode, amount, orderCode) {
   });
 
   if (!supplier) {
-    await sendMessage(chatId, `Không tìm thấy nhà cung cấp "${supCode}".`);
+    await sendMessage(chatId, `Không tìm thấy nhà cung cấp "${escapeHtml(supCode)}".`);
     return;
   }
 
-  const bankId = supplier.depositBankId || "MB";
-  const accountNo = supplier.depositAccountNo || "0388888888";
-  const accountName = supplier.depositAccountName || "SHOP XOAI NON";
-  const syntax = supplier.depositSyntax || `NAP ${ADMIN_CHAT_ID || chatId}`;
+  const target = resolveSupplierTopupTarget(supplier);
+  const waitMsg =
+    target.kind === "TELEGRAM_LIVE"
+      ? `⏳ Đang nhắn trực tiếp <b>@${escapeHtml(target.botUsername)}</b> lấy ảnh QR nạp <b>${amount.toLocaleString("vi-VN")}đ</b> cho <b>${escapeHtml(supplier.name)}</b> (chờ ~5–10 giây)...`
+      : `⏳ Đang tạo thông tin nạp <b>${amount.toLocaleString("vi-VN")}đ</b> cho <b>${escapeHtml(supplier.name)}</b>...`;
+  await sendMessage(chatId, waitMsg);
 
-  await sendMessage(chatId, `⏳ Đang tạo mã VietQR nạp <b>${amount.toLocaleString("vi-VN")}đ</b> cho <b>${supplier.name}</b>...`);
-
-  const qrBuf = await generateVietQR(bankId, accountNo, accountName, amount, syntax);
-  if (!qrBuf) {
-    const text =
-      `⚠️ <b>THÔNG TIN CHUYỂN KHOẢN NẠP TIỀN:</b>\n\n` +
-      `🏢 Nhà cung cấp: <b>${supplier.name}</b>\n` +
-      `🏦 Ngân hàng: <b>${bankId}</b> | STK: <code>${accountNo}</code>\n` +
-      `👤 Chủ tài khoản: <b>${accountName}</b>\n` +
-      `💵 Số tiền: <b>${amount.toLocaleString("vi-VN")}đ</b>\n` +
-      `📝 Cú pháp: <code>${syntax}</code>`;
-    await sendMessage(chatId, text, {
-      inline_keyboard: [
-        [{ text: "🔄 Kiểm tra số dư", callback_data: `check_balance:${supplier.code}` }],
-        [{ text: "🔙 Về Menu", callback_data: "cmd:main_menu" }],
-      ],
-    });
-    return;
-  }
-
-  let tip = "";
-  if (supplier.code === "TOKI_TELE") {
-    tip = "\n\n💡 <i>Toki MMO dùng cổng SePay tự động. Chuyển đúng cú pháp trên là ví được cộng tiền trong 10-30s.</i>";
-  } else if (supplier.code === "KHOMMO_TELE") {
-    tip = "\n\n💡 <i>Kho MMO Market tự tạo mã đơn riêng. Bạn cũng có thể gõ /nap " + amount + " tại @KhoMMO_Market_bot.</i>";
-  } else if (supplier.code === "XOAINON_TELE") {
-    tip = "\n\n💡 <i>Shop Xoài Non dùng phương thức tiền lẻ (Delta pennies) để xác nhận tự động qua Cake VPBank.</i>";
-  } else if (supplier.code === "HIHISTORE_TELE") {
-    tip = "\n\n💡 <i>PQV Store dùng số tiền lẻ nhận diện tự động qua MB Bank.</i>";
-  }
-
-  const caption =
-    `💳 <b>MÃ VIETQR NẠP TIỀN: ${supplier.name}</b>\n\n` +
-    `💵 Số tiền: <b>${amount.toLocaleString("vi-VN")}đ</b>\n` +
-    `🏦 Ngân hàng: <b>${bankId}</b> | STK: <code>${accountNo}</code>\n` +
-    `👤 Chủ tài khoản: <b>${accountName}</b>\n` +
-    `📝 Cú pháp nạp: <code>${syntax}</code>\n\n` +
-    `👉 <i>Mở ứng dụng ngân hàng quét mã trên để nạp tiền vào ví bot nguồn. Hệ thống sẽ tự động cập nhật số dư!</i>` +
-    tip;
-
-  const buttons = [
-    [
-      { text: "🔄 Kiểm tra số dư", callback_data: `check_balance:${supplier.code}` },
+  try {
+    await callAssistantHubApi(
+      "send_supplier_topup_qr",
+      {
+        chat_id: String(chatId),
+        supplier_code: supplier.code,
+        amount,
+        order_code: orderCode || undefined,
+      },
+      60000
+    );
+  } catch (err) {
+    const kbRows = [];
+    if (target.botUsername) {
+      kbRows.push([{ text: `🤖 Mở @${target.botUsername} lấy QR`, url: `https://t.me/${target.botUsername}` }]);
+    }
+    if (target.url) {
+      kbRows.push([{ text: `🌐 Mở ${target.label}`, url: target.url }]);
+    }
+    kbRows.push([
+      { text: "🔄 Thử lại", callback_data: `topup_amt:${supplier.code}:${amount}` },
       { text: "🔙 Về Menu", callback_data: "cmd:main_menu" },
-    ],
-  ];
-
-  if (orderCode) {
-    buttons.unshift([
-      { text: "⚡ Đã nạp xong - Cấp hàng ngay", callback_data: `retry_order:${orderCode}` },
     ]);
+    await sendMessage(
+      chatId,
+      `⚠️ <b>Chưa lấy được ảnh QR tự động cho ${escapeHtml(supplier.name)}:</b>\n<i>${escapeHtml(err.message)}</i>`,
+      { inline_keyboard: kbRows }
+    );
   }
-
-  await sendPhoto(chatId, qrBuf, `vietqr_${supplier.code}_${amount}.png`, caption, {
-    inline_keyboard: buttons,
-  });
 }
 
 async function handleSetDeposit(text) {

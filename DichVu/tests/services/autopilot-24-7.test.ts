@@ -18,6 +18,10 @@ import {
   isRiskyAutoDigestProduct,
   isSupplierSkuDismissed,
 } from "@/services/autopilot-state.service";
+import {
+  resolveTelegramTopupProfile,
+  resolveWebPortalTopupProfile,
+} from "@/services/telegram-assistant/telegram-supplier-topup.service";
 import { POST as dailyDigestPost } from "@/app/api/cron/daily-digest/route";
 import { MockSupplierAdapter } from "@/services/suppliers/adapters/mock.adapter";
 import {
@@ -352,5 +356,23 @@ describe("Auto-Pilot 24/7 Supplier Automation Suite", () => {
     });
     const unauthRes = await dailyDigestPost(unauthReq);
     expect(unauthRes.status).toBe(401);
+  });
+
+  it("5. Live Telegram Supplier Topup Profile resolution covers all 6 Telegram bots and 4 web portals", () => {
+    expect(resolveTelegramTopupProfile("DKEY_API")?.botUsername).toBe("dkeyshop_bot");
+    expect(resolveTelegramTopupProfile("DKEY_API")?.flow).toBe("CANBOSO");
+    expect(resolveTelegramTopupProfile("SHOPHXN_API")?.botUsername).toBe("ShopHXN_bot");
+    expect(resolveTelegramTopupProfile("KHOMMO_API")?.botUsername).toBe("KhoMMO_Market_bot");
+    expect(resolveTelegramTopupProfile("KHOMMO_API")?.flow).toBe("KHOMMO");
+    expect(resolveTelegramTopupProfile("CHODAUMOI_API")?.botUsername).toBe("chodaumoi_bot");
+    expect(resolveTelegramTopupProfile("XOAINON_API")?.botUsername).toBe("shopxoainon_bot");
+    expect(resolveTelegramTopupProfile("LOCKET_VN")?.botUsername).toBe("nghientrickshop_bot");
+    expect(resolveTelegramTopupProfile("LOCKET_VN")?.flow).toBe("NGHIENTRICK");
+
+    expect(resolveTelegramTopupProfile("HACKTIM")).toBeNull();
+    expect(resolveWebPortalTopupProfile("HACKTIM")?.url).toBe("https://hacktim.com");
+    expect(resolveWebPortalTopupProfile("HACKLIKE17")?.url).toBe("https://hacklike17.com");
+    expect(resolveWebPortalTopupProfile("GENZSHOP")?.url).toBe("https://genzshop.vn");
+    expect(resolveWebPortalTopupProfile("CAIDAT_LOCKET")?.url).toBe("https://caidat.xyz");
   });
 });

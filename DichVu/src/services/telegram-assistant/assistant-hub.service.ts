@@ -5,6 +5,7 @@ import { syncAllActiveSuppliers } from "@/services/pricing.service";
 import { retryUpstreamFulfillment } from "@/services/upstream-fulfillment.service";
 import { getProductCommissionRate } from "@/services/affiliate.service";
 import { sendAdminNotification } from "./notification-dispatcher";
+import { sendSupplierTopupQR } from "./vietqr-helper";
 import {
   dismissSupplierSkus,
   getVietnamDateKey,
@@ -1132,6 +1133,47 @@ export async function executeAssistantHubAction(action: string, payload: Record<
       return dismissNewProductAction(payload as any);
     case "run_daily_digest":
       return runDailyNewProductDigestAction(payload as any);
+    case "send_supplier_topup_qr": {
+      const supCode = String(payload.supplier_code || payload.supplier_id || "").trim();
+      const amount = Number(payload.amount) || 50000;
+      const chatId =
+        String(payload.chat_id || "").trim() ||
+        process.env.TELEGRAM_ADMIN_CHAT_ID ||
+        process.env.TELEGRAM_CHAT_ID ||
+        "";
+      const orderCode = payload.order_code ? String(payload.order_code).trim() : undefined;
+      const supplier = await prisma.supplier.findFirst({
+        where: { OR: [{ code: supCode }, { id: supCode }] },
+      });
+      if (!supplier) {
+        return {
+          success: false,
+          text: `❌ Không tìm thấy nhà cung cấp "${escapeHtml(supCode)}".`,
+        };
+      }
+      if (!chatId) {
+        return {
+          success: false,
+          text: "❌ Chưa cấu hình TELEGRAM_ADMIN_CHAT_ID.",
+        };
+      }
+      const ok = await sendSupplierTopupQR({
+        chatId,
+        supplier,
+        amount,
+        orderCode,
+        isUrgentOrder: Boolean(orderCode),
+      });
+      return {
+        success: true,
+        delivered: ok,
+        supplierCode: supplier.code,
+        amount,
+        text: ok
+          ? `✅ Đã gửi mã nạp ${formatVnd(amount)} cho ${supplier.name}.`
+          : `⚠️ Đã gửi hướng dẫn mở bot/cổng nạp cho ${supplier.name}.`,
+      };
+    }
     case "preview_add_product":
       return previewAddProductAction(payload as any);
     case "edit_draft":

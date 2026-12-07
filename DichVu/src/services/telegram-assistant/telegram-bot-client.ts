@@ -151,8 +151,11 @@ export class TelegramBotClient {
 
     const formData = new FormData();
     formData.append("chat_id", String(chatId));
-    const blob = new Blob([new Uint8Array(photoBuffer)], { type: "image/png" });
-    formData.append("photo", blob, filename);
+    const isJpeg = photoBuffer.length >= 2 && photoBuffer[0] === 0xff && photoBuffer[1] === 0xd8;
+    const mimeType = isJpeg ? "image/jpeg" : "image/png";
+    const resolvedFilename = isJpeg && filename.endsWith(".png") ? filename.replace(/\.png$/i, ".jpg") : filename;
+    const blob = new Blob([new Uint8Array(photoBuffer)], { type: mimeType });
+    formData.append("photo", blob, resolvedFilename);
 
     if (caption) {
       formData.append("caption", caption);
