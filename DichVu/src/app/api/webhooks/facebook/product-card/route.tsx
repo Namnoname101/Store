@@ -1,64 +1,21 @@
 import fs from "fs";
 import path from "path";
+import React from "react";
 import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
 import { resolveProductThumbnail } from "@/lib/catalog-grouping";
 import { prisma } from "@/lib/prisma";
 import { resolveProductInstruction } from "@/lib/product-guides";
+import {
+  hexToRgba,
+  resolveStorefrontThumbnailAsset,
+  type ParsedStorefrontThumbnail,
+} from "@/services/facebook-messenger/fb-product-card-thumb";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 let cachedFonts: { regular: ArrayBuffer; bold: ArrayBuffer } | null = null;
-const cachedThumbDataUris = new Map<string, string | null>();
-
-function loadLocalThumbnailDataUri(rawUrl?: string | null): string | null {
-  if (!rawUrl || !rawUrl.startsWith("/images/")) return null;
-  if (cachedThumbDataUris.has(rawUrl)) return cachedThumbDataUris.get(rawUrl) || null;
-  try {
-    const publicDir = path.join(process.cwd(), "public");
-    const safeRel = rawUrl.replace(/^\/+/, "");
-    const absPath = path.resolve(publicDir, safeRel);
-    if (!absPath.startsWith(publicDir) || !fs.existsSync(absPath)) {
-      cachedThumbDataUris.set(rawUrl, null);
-      return null;
-    }
-    const ext = path.extname(absPath).toLowerCase();
-    const mime =
-      ext === ".svg"
-        ? "image/svg+xml"
-        : ext === ".png"
-        ? "image/png"
-        : ext === ".jpg" || ext === ".jpeg"
-        ? "image/jpeg"
-        : ext === ".webp"
-        ? "image/webp"
-        : "";
-    if (!mime) {
-      cachedThumbDataUris.set(rawUrl, null);
-      return null;
-    }
-    let buf = fs.readFileSync(absPath);
-    if (ext === ".svg") {
-      // Strip text/pill blocks that resvg renders without system fonts and center the official glowing brand emblem cleanly
-      const svgText = buf
-        .toString("utf8")
-        .replace(/<pattern[\s\S]*?<\/pattern>/gi, "")
-        .replace(/<rect[^>]*fill="url\(#[^"]*grid[^"]*\)"[^>]*\/>/gi, "")
-        .replace(/<g\s+transform="translate\(600,\s*470\)"[\s\S]*?<\/svg>/i, "</svg>")
-        .replace(/cy="240"/g, 'cy="375"')
-        .replace(/translate\(600,\s*240\)/g, "translate(600, 375)")
-        .replace(/scale\(11\.16\)/g, "scale(14.5)");
-      buf = Buffer.from(svgText, "utf8");
-    }
-    const uri = `data:${mime};base64,${buf.toString("base64")}`;
-    cachedThumbDataUris.set(rawUrl, uri);
-    return uri;
-  } catch {
-    cachedThumbDataUris.set(rawUrl, null);
-    return null;
-  }
-}
 
 function loadVietnameseFonts(): { regular: ArrayBuffer; bold: ArrayBuffer } | null {
   if (cachedFonts) return cachedFonts;
@@ -99,15 +56,236 @@ function extractKeyHighlights(description: string, fallbackNote?: string): strin
   const unique: string[] = [];
   for (const line of lines) {
     if (unique.length >= 3) break;
-    unique.push(truncateAtWord(line, 84));
+    unique.push(truncateAtWord(line, 76));
   }
   if (unique.length === 0 && fallbackNote) {
-    unique.push(truncateAtWord(fallbackNote, 84));
+    unique.push(truncateAtWord(fallbackNote, 76));
   }
   if (unique.length === 0) {
     unique.push("Giao hàng tự động sau 5–30 giây ngay trong Messenger.");
   }
   return unique;
+}
+
+function renderStorefrontHeroThumbnail(thumb: ParsedStorefrontThumbnail, fallbackTitle: string) {
+  if (thumb.kind === "external_raster" && thumb.iconDataUri) {
+    return (
+      <div
+        style={{
+          width: 448,
+          height: 468,
+          borderRadius: 26,
+          overflow: "hidden",
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+          alignItems: "center",
+          background: `linear-gradient(155deg, ${thumb.bgStart} 0%, ${thumb.bgEnd} 100%)`,
+          border: `1.5px solid ${hexToRgba(thumb.accentColor, 0.42)}`,
+          boxShadow: "0 24px 60px rgba(0, 0, 0, 0.55)",
+          flexShrink: 0,
+        }}
+      >
+        <img
+          src={thumb.iconDataUri}
+          width={448}
+          height={468}
+          style={{ objectFit: "cover" }}
+        />
+      </div>
+    );
+  }
+
+  // Faithful reproduction of the website's product thumbnail card (background gradient + glowing official logo + exact web headline & pill!)
+  const displayHeadline = truncateAtWord(thumb.headline || fallbackTitle.toUpperCase(), 24);
+  const displaySubtitle = truncateAtWord(thumb.subtitle || "CHÍNH HÃNG • GIAO TỰ ĐỘNG 24/7", 34);
+
+  return (
+    <div
+      style={{
+        width: 448,
+        height: 468,
+        borderRadius: 26,
+        overflow: "hidden",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        alignItems: "center",
+        padding: "34px 28px 34px 28px",
+        backgroundImage: `radial-gradient(circle at 50% 36%, ${thumb.bgStart} 0%, ${thumb.bgEnd} 90%)`,
+        border: `1.5px solid ${hexToRgba(thumb.accentColor, 0.42)}`,
+        boxShadow: "0 24px 60px rgba(0, 0, 0, 0.58)",
+        flexShrink: 0,
+      }}
+    >
+      {/* Top subtle store pill */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          padding: "6px 14px",
+          borderRadius: 999,
+          background: "rgba(255, 255, 255, 0.08)",
+          border: "1px solid rgba(255, 255, 255, 0.14)",
+          fontSize: 13,
+          fontWeight: 700,
+          color: "#e2e8f0",
+          letterSpacing: "0.06em",
+        }}
+      >
+        KHO DEE OFFICIAL
+      </div>
+
+      {/* Center Official Brand Icon (Razor-sharp native <img> for raster logos or centered clean vector SVG) */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: 240,
+          height: 215,
+          borderRadius: 36,
+          backgroundImage: `radial-gradient(circle, ${hexToRgba(thumb.accentColor, 0.30)} 0%, rgba(0,0,0,0) 72%)`,
+        }}
+      >
+        {thumb.kind === "raster_card" && thumb.iconDataUri ? (
+          <div
+            style={{
+              display: "flex",
+              width: 176,
+              height: 176,
+              borderRadius: 40,
+              overflow: "hidden",
+              border: `2.5px solid ${hexToRgba(thumb.accentColor, 0.55)}`,
+              boxShadow: `0 16px 40px ${hexToRgba(thumb.accentColor, 0.28)}`,
+            }}
+          >
+            <img
+              src={thumb.iconDataUri}
+              width={176}
+              height={176}
+              style={{ objectFit: "cover" }}
+            />
+          </div>
+        ) : thumb.vectorSvgUri ? (
+          <img
+            src={thumb.vectorSvgUri}
+            width={186}
+            height={186}
+            style={{ objectFit: "contain" }}
+          />
+        ) : null}
+      </div>
+
+      {/* Exact Storefront Headline + Pill Badge (rendered crisply with BeVietnamPro-Bold!) */}
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: "12px",
+          width: "100%",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            fontSize: 30,
+            fontWeight: 700,
+            color: "#ffffff",
+            textAlign: "center",
+            letterSpacing: "0.02em",
+          }}
+        >
+          {displayHeadline}
+        </div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "8px 18px",
+            borderRadius: 999,
+            background: hexToRgba(thumb.accentColor, 0.2),
+            border: `1.5px solid ${hexToRgba(thumb.accentColor, 0.52)}`,
+            color: "#f8fafc",
+            fontSize: 15,
+            fontWeight: 700,
+            letterSpacing: "0.04em",
+            textAlign: "center",
+          }}
+        >
+          {displaySubtitle}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function renderMiniRowThumbnail(thumb: ParsedStorefrontThumbnail | null) {
+  if (!thumb) return null;
+  if ((thumb.kind === "raster_card" || thumb.kind === "external_raster") && thumb.iconDataUri) {
+    return (
+      <div
+        style={{
+          width: 96,
+          height: 68,
+          borderRadius: 14,
+          overflow: "hidden",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundImage: `radial-gradient(circle at 50% 45%, ${thumb.bgStart} 0%, ${thumb.bgEnd} 100%)`,
+          border: `1px solid ${hexToRgba(thumb.accentColor, 0.42)}`,
+          flexShrink: 0,
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            width: 50,
+            height: 50,
+            borderRadius: 12,
+            overflow: "hidden",
+            border: `1px solid ${hexToRgba(thumb.accentColor, 0.5)}`,
+          }}
+        >
+          <img
+            src={thumb.iconDataUri}
+            width={50}
+            height={50}
+            style={{ objectFit: "cover" }}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (thumb.vectorSvgUri) {
+    return (
+      <div
+        style={{
+          width: 96,
+          height: 68,
+          borderRadius: 14,
+          overflow: "hidden",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundImage: `radial-gradient(circle at 50% 45%, ${thumb.bgStart} 0%, ${thumb.bgEnd} 100%)`,
+          border: `1px solid ${hexToRgba(thumb.accentColor, 0.42)}`,
+          flexShrink: 0,
+        }}
+      >
+        <img
+          src={thumb.vectorSvgUri}
+          width={52}
+          height={52}
+          style={{ objectFit: "contain" }}
+        />
+      </div>
+    );
+  }
+  return null;
 }
 
 export async function GET(req: NextRequest) {
@@ -206,26 +384,37 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  // Single Product Spotlight Card (1200x630 PNG) with Official Product Thumbnail
-  if (ordered.length === 1) {
-    const prod = ordered[0];
-    const guide = resolveProductInstruction({
-      slug: prod.slug,
-      title: prod.title,
-      type: prod.type,
+  // Resolve real storefront thumbnails for all requested products
+  const resolvedThumbs = await Promise.all(
+    ordered.map((p) => {
+      const thumbPath = resolveProductThumbnail(
+        p.title,
+        p.slug,
+        p.thumbnailUrl,
+        p.category?.slug || ""
+      );
+      return resolveStorefrontThumbnailAsset(thumbPath);
+    })
+  );
+
+  // Check if all products belong to the SAME storefront thumbnail (e.g. Locket Gold 1 Năm + Vĩnh Viễn, ChatGPT Plus 189k + 369k, Canva Pro 99k + 149k, or Single Product!)
+  const firstThumb = resolvedThumbs[0];
+  const allShareSameBrandThumb =
+    Boolean(firstThumb) &&
+    resolvedThumbs.every((t) => t && t.sourceKey === firstThumb!.sourceKey);
+
+  // LAYOUT 1: Faithful Full Storefront Product Thumbnail (Left) + Crisp Pricing/Tiers (Right)
+  if (ordered.length === 1 || allShareSameBrandThumb) {
+    const primaryProd = ordered[0];
+    const primaryGuide = resolveProductInstruction({
+      slug: primaryProd.slug,
+      title: primaryProd.title,
+      type: primaryProd.type,
     });
-    const highlights = extractKeyHighlights(prod.description, guide.note);
     const warrantyNote = truncateAtWord(
-      guide.note || "Thanh toán VietQR tự động xác nhận & bàn giao ngay trong Messenger.",
-      98
+      primaryGuide.note || "Quét mã VietQR xác nhận tự động 5–30s & giao hàng ngay trong Messenger.",
+      88
     );
-    const thumbPath = resolveProductThumbnail(
-      prod.title,
-      prod.slug,
-      prod.thumbnailUrl,
-      prod.category?.slug || ""
-    );
-    const thumbUri = loadLocalThumbnailDataUri(thumbPath);
 
     return new ImageResponse(
       (
@@ -236,142 +425,209 @@ export async function GET(req: NextRequest) {
             display: "flex",
             flexDirection: "column",
             justifyContent: "space-between",
-            padding: "44px 54px",
-            background: "linear-gradient(135deg, #070b14 0%, #0f172a 52%, #0a2540 100%)",
+            padding: "40px 48px",
+            background: "linear-gradient(135deg, #060913 0%, #0e1628 55%, #091d35 100%)",
             color: "#f8fafc",
             fontFamily: "BeVietnamPro, sans-serif",
           }}
         >
-          {/* Top Brand + Category Bar */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 14,
-                  background: "linear-gradient(135deg, #10b981, #06b6d4)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: 22,
-                  fontWeight: 700,
-                  color: "#04121b",
-                }}
-              >
-                K
-              </div>
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <span style={{ fontSize: 21, fontWeight: 700 }}>KHO DEE OFFICIAL</span>
-                <span style={{ fontSize: 15, color: "#94a3b8" }}>
-                  {prod.category?.name || "Sản phẩm số bản quyền"}
-                </span>
-              </div>
-            </div>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                padding: "9px 18px",
-                borderRadius: 999,
-                background: "rgba(16, 185, 129, 0.16)",
-                border: "1px solid rgba(52, 211, 153, 0.45)",
-                color: "#6ee7b7",
-                fontSize: 17,
-                fontWeight: 700,
-              }}
-            >
-              Sẵn kho • Giao tự động 24/7
-            </div>
-          </div>
+          {/* Main Split Row: Exact Storefront Thumbnail (Left) + Package Details/Tiers (Right) */}
+          <div style={{ display: "flex", alignItems: "center", gap: "36px", flex: 1 }}>
+            {firstThumb
+              ? renderStorefrontHeroThumbnail(firstThumb, primaryProd.title)
+              : null}
 
-          {/* Center Split: Product Title + Price (Left) & Official Product Thumbnail (Right) */}
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "32px",
-              marginTop: "6px",
-            }}
-          >
+            {/* Right Panel */}
             <div
               style={{
                 display: "flex",
                 flexDirection: "column",
-                gap: "16px",
+                justifyContent: "space-between",
                 flex: 1,
-                maxWidth: thumbUri ? "640px" : "100%",
+                height: 468,
               }}
             >
-              <div style={{ fontSize: 36, fontWeight: 700, lineHeight: 1.24, color: "#ffffff" }}>
-                {truncateAtWord(prod.title, 78)}
-              </div>
-              <div style={{ display: "flex", alignItems: "baseline", gap: "16px" }}>
-                <span style={{ fontSize: 52, fontWeight: 700, color: "#34d399" }}>
-                  {formatVnd(prod.price)}
+              {/* Status Badge */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 17, color: "#94a3b8", fontWeight: 700 }}>
+                  {primaryProd.category?.name || "Sản phẩm số bản quyền"}
                 </span>
-                {prod.originalPrice && prod.originalPrice > prod.price ? (
-                  <span
+                <div
+                  style={{
+                    display: "flex",
+                    padding: "7px 16px",
+                    borderRadius: 999,
+                    background: "rgba(16, 185, 129, 0.16)",
+                    border: "1px solid rgba(52, 211, 153, 0.45)",
+                    color: "#6ee7b7",
+                    fontSize: 15,
+                    fontWeight: 700,
+                  }}
+                >
+                  Sẵn kho • Giao tự động 5–30s
+                </div>
+              </div>
+
+              {ordered.length === 1 ? (
+                /* Single product spotlight */
+                <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+                  <div style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.26, color: "#ffffff" }}>
+                    {truncateAtWord(primaryProd.title, 74)}
+                  </div>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: "16px" }}>
+                    <span style={{ fontSize: 52, fontWeight: 700, color: "#34d399" }}>
+                      {formatVnd(primaryProd.price)}
+                    </span>
+                    {primaryProd.originalPrice && primaryProd.originalPrice > primaryProd.price ? (
+                      <span
+                        style={{
+                          fontSize: 24,
+                          color: "#64748b",
+                          textDecoration: "line-through",
+                        }}
+                      >
+                        {formatVnd(primaryProd.originalPrice)}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div
                     style={{
-                      fontSize: 24,
-                      color: "#64748b",
-                      textDecoration: "line-through",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px",
+                      padding: "16px 18px",
+                      borderRadius: 16,
+                      background: "rgba(255, 255, 255, 0.05)",
+                      border: "1px solid rgba(255, 255, 255, 0.11)",
                     }}
                   >
-                    {formatVnd(prod.originalPrice)}
-                  </span>
-                ) : null}
-              </div>
-            </div>
-            {thumbUri ? (
+                    {extractKeyHighlights(primaryProd.description, primaryGuide.note)
+                      .slice(0, 2)
+                      .map((line, i) => (
+                        <div key={i} style={{ display: "flex", fontSize: 16, color: "#e2e8f0" }}>
+                          {`• ${line}`}
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              ) : (
+                /* Same-brand multi-tier list (e.g. Locket Gold 1 Năm + Vĩnh Viễn, ChatGPT Plus 189k + 369k) */
+                <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                  {ordered.map((p, idx) => {
+                    const shortBullet =
+                      extractKeyHighlights(p.description)[0] || "Sẵn kho giao tự động 24/7";
+                    return (
+                      <div
+                        key={p.id}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          padding: ordered.length === 2 ? "20px 20px" : "14px 18px",
+                          borderRadius: 18,
+                          background:
+                            idx === 0
+                              ? "rgba(16, 185, 129, 0.12)"
+                              : "rgba(255, 255, 255, 0.05)",
+                          border:
+                            idx === 0
+                              ? "1.5px solid rgba(52, 211, 153, 0.48)"
+                              : "1px solid rgba(255, 255, 255, 0.12)",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "14px",
+                            maxWidth: "70%",
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 10,
+                              background: idx === 0 ? "#10b981" : "#1e293b",
+                              color: idx === 0 ? "#04121b" : "#38bdf8",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              fontSize: 18,
+                              fontWeight: 700,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {idx + 1}
+                          </div>
+                          <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                            <span style={{ fontSize: 19, fontWeight: 700, color: "#ffffff" }}>
+                              {truncateAtWord(p.title, 44)}
+                            </span>
+                            <span style={{ fontSize: 14, color: "#cbd5e1" }}>
+                              {truncateAtWord(shortBullet, 48)}
+                            </span>
+                          </div>
+                        </div>
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "flex-end",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <span style={{ fontSize: 28, fontWeight: 700, color: "#34d399" }}>
+                            {formatVnd(p.price)}
+                          </span>
+                          {p.originalPrice && p.originalPrice > p.price ? (
+                            <span
+                              style={{
+                                fontSize: 15,
+                                color: "#64748b",
+                                textDecoration: "line-through",
+                              }}
+                            >
+                              {formatVnd(p.originalPrice)}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Bottom Note Strip inside Right Panel */}
               <div
                 style={{
                   display: "flex",
-                  borderRadius: 22,
-                  overflow: "hidden",
-                  border: "1.5px solid rgba(255, 255, 255, 0.16)",
-                  boxShadow: "0 20px 50px rgba(0, 0, 0, 0.55)",
-                  flexShrink: 0,
+                  padding: "13px 16px",
+                  borderRadius: 14,
+                  background: "rgba(251, 191, 36, 0.10)",
+                  border: "1px solid rgba(251, 191, 36, 0.32)",
+                  fontSize: 15,
+                  color: "#fde68a",
+                  fontWeight: 700,
                 }}
               >
-                <img src={thumbUri} width={384} height={240} style={{ objectFit: "cover" }} />
+                {`Lưu ý: ${warrantyNote}`}
               </div>
-            ) : null}
-          </div>
-
-          {/* Bottom Key Notes + Callout */}
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "8px",
-              padding: "18px 22px",
-              borderRadius: 18,
-              background: "rgba(255, 255, 255, 0.06)",
-              border: "1px solid rgba(255, 255, 255, 0.12)",
-            }}
-          >
-            {highlights.slice(0, 2).map((line, i) => (
-              <div key={i} style={{ display: "flex", fontSize: 18, color: "#e2e8f0" }}>
-                • {line}
-              </div>
-            ))}
-            <div style={{ display: "flex", fontSize: 16, color: "#fbbf24", fontWeight: 700 }}>
-              Lưu ý: {warrantyNote}
             </div>
           </div>
 
+          {/* Clean Footer */}
           <div
             style={{
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              fontSize: 17,
+              marginTop: "22px",
+              fontSize: 16,
               color: "#94a3b8",
             }}
           >
-            <span>Bấm "Chốt gói 1" hoặc nhắn trực tiếp trong Messenger để lấy mã QR</span>
+            <span>Bấm chọn gói bên dưới hoặc nhắn trực tiếp trong Messenger để lấy mã QR</span>
             <span style={{ color: "#38bdf8", fontWeight: 700 }}>Hỗ trợ 24/7</span>
           </div>
         </div>
@@ -385,7 +641,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  // Multi-Tier Comparison Card (2–3 packages in 1 crisp PNG with official product thumbnails)
+  // LAYOUT 2: Multi-Brand Comparison Card (2–3 different brands, e.g. AI Menu -> ChatGPT + Gemini)
   const sharedNote =
     "Quét mã VietQR xác nhận tự động 5–30 giây & giao hàng + hướng dẫn ngay trong Messenger.";
 
@@ -432,6 +688,7 @@ export async function GET(req: NextRequest) {
           </div>
           <div
             style={{
+              display: "flex",
               padding: "8px 18px",
               borderRadius: 999,
               background: "rgba(16, 185, 129, 0.16)",
@@ -445,17 +702,11 @@ export async function GET(req: NextRequest) {
           </div>
         </div>
 
-        {/* Option Rows with Official Product Thumbnails */}
+        {/* Option Rows with Crisp Official Storefront Icons */}
         <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
           {ordered.map((p, idx) => {
             const shortBullet = extractKeyHighlights(p.description)[0] || "Sẵn kho tự động 24/7";
-            const rowThumbPath = resolveProductThumbnail(
-              p.title,
-              p.slug,
-              p.thumbnailUrl,
-              p.category?.slug || ""
-            );
-            const rowThumbUri = loadLocalThumbnailDataUri(rowThumbPath);
+            const rowThumb = resolvedThumbs[idx];
             return (
               <div
                 key={p.id}
@@ -493,19 +744,7 @@ export async function GET(req: NextRequest) {
                   >
                     {idx + 1}
                   </div>
-                  {rowThumbUri ? (
-                    <div
-                      style={{
-                        display: "flex",
-                        borderRadius: 12,
-                        overflow: "hidden",
-                        border: "1px solid rgba(255, 255, 255, 0.15)",
-                        flexShrink: 0,
-                      }}
-                    >
-                      <img src={rowThumbUri} width={112} height={70} style={{ objectFit: "cover" }} />
-                    </div>
-                  ) : null}
+                  {renderMiniRowThumbnail(rowThumb)}
                   <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                     <span style={{ fontSize: 21, fontWeight: 700, color: "#ffffff" }}>
                       {truncateAtWord(p.title, 56)}

@@ -7,6 +7,7 @@ import {
   GET as fbBridgeGet,
   POST as fbBridgePost,
 } from "@/app/api/webhooks/facebook/bridge/route";
+import { resolveStorefrontThumbnailAsset } from "@/services/facebook-messenger/fb-product-card-thumb";
 import { verifyMetaWebhookSignature } from "@/services/facebook-messenger/fb-messenger-client";
 import {
   addOwnerStyleSample,
@@ -928,5 +929,48 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
         "để t suy nghĩ thêm đã nha"
       )
     ).toHaveLength(0);
+  });
+
+  it("13. Storefront thumbnail parser extracts embedded raster app icons and clean transparent vector emblems", async () => {
+    // Raster-embedded storefront SVGs (Locket Gold, Netflix 4K, YouTube, Duolingo)
+    const locket = await resolveStorefrontThumbnailAsset("/images/products/locket-gold.svg");
+    expect(locket).not.toBeNull();
+    expect(locket?.kind).toBe("raster_card");
+    expect(locket?.iconDataUri?.startsWith("data:image/jpeg;base64,")).toBe(true);
+    expect(locket?.headline).toBe("LOCKET GOLD VIP");
+    expect(locket?.subtitle).toContain("HUY HIỆU GOLD");
+    expect(locket?.bgStart).toBe("#261b08");
+    expect(locket?.accentColor).toBe("#f59e0b");
+
+    const netflix = await resolveStorefrontThumbnailAsset("/images/products/netflix-4k.svg");
+    expect(netflix?.kind).toBe("raster_card");
+    expect(netflix?.iconDataUri?.startsWith("data:image/")).toBe(true);
+    expect(netflix?.headline).toContain("NETFLIX");
+
+    const youtube = await resolveStorefrontThumbnailAsset("/images/brands/youtube.svg");
+    expect(youtube?.kind).toBe("raster_card");
+    expect(youtube?.iconDataUri?.startsWith("data:image/")).toBe(true);
+
+    // Pure vector storefront SVGs (ChatGPT Plus, Gemini Pro, Canva Pro)
+    const chatgpt = await resolveStorefrontThumbnailAsset("/images/products/chatgpt-plus.svg");
+    expect(chatgpt?.kind).toBe("vector_svg");
+    expect(chatgpt?.vectorSvgUri?.startsWith("data:image/svg+xml;base64,")).toBe(true);
+    expect(chatgpt?.headline).toBe("CHATGPT PLUS");
+    expect(chatgpt?.subtitle).toBe("GPT-6 & o3 • TÀI KHOẢN RIÊNG");
+    const decodedGptSvg = Buffer.from(
+      (chatgpt?.vectorSvgUri || "").replace("data:image/svg+xml;base64,", ""),
+      "base64"
+    ).toString("utf8");
+    expect(decodedGptSvg).toContain('viewBox="440 80 320 320"');
+    expect(decodedGptSvg).not.toContain('width="1200" height="750"');
+    expect(decodedGptSvg).not.toContain("<text");
+
+    const gemini = await resolveStorefrontThumbnailAsset("/images/products/gemini-pro.svg");
+    expect(gemini?.kind).toBe("vector_svg");
+    expect(gemini?.headline).toContain("GEMINI");
+
+    const canva = await resolveStorefrontThumbnailAsset("/images/products/canva-pro.svg");
+    expect(canva?.kind).toBe("vector_svg");
+    expect(canva?.headline).toBe("CANVA PRO");
   });
 });
