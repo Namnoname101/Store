@@ -39,6 +39,10 @@ export interface FbCustomerSession {
   lastImageKey?: string;
   lastImageSentAt?: number;
   awaitingInputForSlug?: string;
+  awaitingCheckoutData?: {
+    targetLink?: string;
+    quantity?: number;
+  };
   pendingOrderCode?: string;
   deliveredOrderCodes?: string[];
   history?: FbChatTurn[];

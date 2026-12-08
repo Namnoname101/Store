@@ -1,16 +1,14 @@
 import { prisma, ItemStatus, OrderStatus } from "@/lib/prisma";
-import { isAccountUpgradeProduct, validateUpgradeAccountsInput } from "@/lib/account-upgrade";
-import { isValidEmailAddress } from "@/lib/email-validation";
 import { resolveProductInstruction } from "@/lib/product-guides";
-import { isAllowManualFulfillmentProduct } from "@/lib/product-types";
-import {
-  buildSlotInviteNote,
-  extractInviteEmailFromNote,
-  isSlotEmailInviteProduct,
-} from "@/lib/slot-invite";
+import { isAllowManualFulfillmentProduct, isSmmServiceTitleOrSlug } from "@/lib/product-types";
 import { createOrder, getOrderDetails } from "@/services/order.service";
 import { stripVietnameseAccents } from "@/services/telegram-assistant/multi-supplier-catalog.service";
 import { notifyFacebookCustomerEscalation } from "@/services/telegram-assistant/notification-dispatcher";
+import {
+  collectMessengerCheckoutInput,
+  resolveMessengerCheckoutKind,
+  type PendingCheckoutData,
+} from "./fb-checkout-input";
 import {
   FbCarouselElement,
   FbQuickReply,
@@ -75,6 +73,10 @@ export interface LiveCatalogSummaryItem {
   description: string;
   stockCount: number;
   url: string;
+  requiresLink?: boolean;
+  isCustomQuantity?: boolean;
+  minQuantity?: number;
+  maxQuantity?: number | null;
 }
 
 export type FbButtonMode =
@@ -186,7 +188,6 @@ async function fetchLiveCatalogSplit(): Promise<{
   const products = await prisma.product.findMany({
     where: {
       isActive: true,
-      type: { not: "CODEX_CREDIT" },
     },
     include: {
       category: { select: { slug: true, name: true } },
@@ -203,9 +204,16 @@ async function fetchLiveCatalogSplit(): Promise<{
     const localStock = p.items.length;
     const supStock = Math.max(0, p.supplierMapping?.supplierStock || 0);
     const manualAllowed = isAllowManualFulfillmentProduct(p);
-    const stockCount = manualAllowed
-      ? Math.max(localStock + supStock, 99)
-      : localStock + supStock;
+    const isSmm = isSmmServiceTitleOrSlug({
+      categorySlug: p.category?.slug,
+      title: p.title,
+      slug: p.slug,
+    });
+    const alwaysAvailableService = Boolean(isSmm || p.type === "CODEX_CREDIT");
+    const stockCount =
+      manualAllowed || alwaysAvailableService
+        ? Math.max(localStock + supStock, 99)
+        : localStock + supStock;
 
     const item: LiveCatalogSummaryItem = {
       id: p.id,
@@ -219,6 +227,10 @@ async function fetchLiveCatalogSplit(): Promise<{
       description: p.description || "",
       stockCount,
       url: `${STORE_BASE_URL}/products/${p.slug}`,
+      requiresLink: isSmm,
+      isCustomQuantity: isSmm,
+      minQuantity: p.minQuantity || (isSmm ? 50 : 1),
+      maxQuantity: p.maxQuantity ?? null,
     };
 
     if (stockCount > 0) {
@@ -429,9 +441,18 @@ const KEYWORD_SYNONYMS: Record<string, string[]> = {
   video: ["capcut", "youtube", "netflix", "higgsfield"],
   xem: ["netflix", "youtube"],
   nghe: ["spotify", "youtube"],
-  buff: ["tang-", "tiktok", "facebook", "instagram"],
-  follow: ["tang-follow", "tiktok", "facebook"],
-  like: ["tang-like", "tang-tim", "facebook", "tiktok"],
+  buff: ["tang-", "tiktok", "facebook", "instagram", "shopee", "telegram"],
+  follow: ["tang-follow", "tiktok", "facebook", "instagram", "shopee"],
+  like: ["tang-like", "tang-tim", "facebook", "tiktok", "instagram"],
+  tiktok: ["tiktok"],
+  facebook: ["facebook"],
+  fb: ["facebook"],
+  instagram: ["instagram"],
+  ig: ["instagram"],
+  shopee: ["shopee"],
+  telegram: ["telegram"],
+  view: ["tang-view", "tiktok", "facebook", "instagram", "youtube"],
+  mat: ["tang-mat", "livestream", "live"],
 };
 
 const SHORT_VALID_TOKENS = new Set([
@@ -1004,7 +1025,7 @@ function isCancelCheckoutIntent(text: string): boolean {
     .replace(/[^a-z0-9\s/]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return /^(huy|huy don|huy \/ doi goi|huy doi goi|thoi|khong mua nua|ko mua nua|doi goi|chon lai|cancel)$/i.test(
+  return /^(huy|huy don|huy \/ doi goi|huy doi goi|thoi|khong mua nua|ko mua nua|k mua nua|doi goi|chon lai|doi nick|nham nick|sai nick|doi mail|nham mail|sai mail|doi link|sai link|cancel)$/i.test(
     norm
   );
 }
@@ -1115,9 +1136,25 @@ function resolveCheckoutProduct(
     if (byPrice) return { product: byPrice };
   }
 
-  // 3. Explicit duration / warranty match against presented options ("24h", "7 ngày", "30 ngày", "rẻ nhất", "đắt nhất")
+  // 3. Explicit duration / warranty match against presented options ("1 năm", "vĩnh viễn", "24h", "7 ngày", "30 ngày", "rẻ nhất", "đắt nhất")
   const norm = stripVietnameseAccents(rawText).toLowerCase();
   if (presented.length > 1) {
+    if (/\b(vinh vien|tron doi|lifetime)\b/.test(norm)) {
+      const m = presented.find((p) => /vinh vien|tron doi|lifetime/i.test(stripVietnameseAccents(p.title)));
+      if (m) return { product: m };
+    }
+    if (/\b(1 nam|12 thang|mot nam)\b/.test(norm)) {
+      const m = presented.find((p) => /1 nam|12 thang/i.test(stripVietnameseAccents(p.title)));
+      if (m) return { product: m };
+    }
+    if (/\b(6 thang|sau thang)\b/.test(norm)) {
+      const m = presented.find((p) => /6 thang/i.test(stripVietnameseAccents(p.title)));
+      if (m) return { product: m };
+    }
+    if (/\b(3 thang|ba thang)\b/.test(norm)) {
+      const m = presented.find((p) => /3 thang/i.test(stripVietnameseAccents(p.title)));
+      if (m) return { product: m };
+    }
     if (/\b(re nhat|tiet kiem|24h|24 gio)\b/.test(norm)) {
       const m = presented.find((p) => /24h|tiet kiem/i.test(stripVietnameseAccents(p.title))) || presented[0];
       return { product: m };
@@ -1134,7 +1171,7 @@ function resolveCheckoutProduct(
     }
   }
 
-  // 4. Direct product search from message text (e.g. "chốt gói canva pro", "mua locket gold")
+  // 4. Direct product search from message text (e.g. "chốt gói canva pro", "mua locket 1 năm")
   const searched = searchLiveCatalogForQuery(catalog, rawText, 3);
   if (searched.length === 1) {
     return { product: searched[0] };
@@ -1143,6 +1180,30 @@ function resolveCheckoutProduct(
     if (mentionedPrice) {
       const byPrice = searched.find((p) => p.price === mentionedPrice);
       if (byPrice) return { product: byPrice };
+    }
+    if (/\b(vinh vien|tron doi|lifetime)\b/.test(norm)) {
+      const m = searched.find((p) => /vinh vien|tron doi|lifetime/i.test(stripVietnameseAccents(p.title)));
+      if (m) return { product: m };
+    }
+    if (/\b(1 nam|12 thang|mot nam)\b/.test(norm)) {
+      const m = searched.find((p) => /1 nam|12 thang/i.test(stripVietnameseAccents(p.title)));
+      if (m) return { product: m };
+    }
+    if (/\b(6 thang|sau thang)\b/.test(norm)) {
+      const m = searched.find((p) => /6 thang/i.test(stripVietnameseAccents(p.title)));
+      if (m) return { product: m };
+    }
+    if (/\b(3 thang|ba thang)\b/.test(norm)) {
+      const m = searched.find((p) => /3 thang/i.test(stripVietnameseAccents(p.title)));
+      if (m) return { product: m };
+    }
+    if (/\b(30 ngay|full 30)\b/.test(norm)) {
+      const m = searched.find((p) => /30 ngay|full/i.test(stripVietnameseAccents(p.title)));
+      if (m) return { product: m };
+    }
+    if (/\b(24h|24 gio|tiet kiem)\b/.test(norm)) {
+      const m = searched.find((p) => /24h|tiet kiem/i.test(stripVietnameseAccents(p.title)));
+      if (m) return { product: m };
     }
     return { ambiguousOptions: searched };
   }
@@ -1164,98 +1225,54 @@ function buildProductCardImageUrl(slugs: string[]): string | undefined {
   return `${STORE_BASE_URL}/api/webhooks/facebook/product-card?slugs=${encodeURIComponent(clean.join(","))}&v=2`;
 }
 
-function requiresEmailForMessengerCheckout(product: { slug: string; title: string }): boolean {
-  if (isAccountUpgradeProduct(product)) return false;
-  if (isSlotEmailInviteProduct(product)) return true;
-  const norm = stripVietnameseAccents(`${product.title} ${product.slug}`).toLowerCase();
-  return (
-    norm.includes("email chinh chu") ||
-    norm.includes("gmail chinh chu") ||
-    (norm.includes("youtube") && (norm.includes("chinh chu") || norm.includes("gia han") || norm.includes("family")))
-  );
-}
-
 async function createInMessengerOrder(params: {
   psid: string;
   customerName: string;
   product: LiveCatalogSummaryItem;
   rawInputText: string;
+  isFollowUp?: boolean;
+  partialData?: PendingCheckoutData;
 }): Promise<FbReplyPlan> {
-  const { psid, customerName, product, rawInputText } = params;
+  const { psid, customerName, product, rawInputText, isFollowUp = false, partialData } = params;
 
-  // Check if product requires extra customer input (Email / Upgrade credentials / SMM link)
-  let customerEmail: string | undefined;
-  let customerNote: string | undefined;
-  let targetLink: string | undefined;
+  // Enforce 100% website-parity required checkout inputs for EVERY service type:
+  // Locket Gold (live username verify), YouTube Family (Gmail), Slot Email Invite (Email),
+  // Account Upgrade (Gmail|Pass|2FA), SMM Buff (platform-validated Link + Custom Quantity), Codex Credit (New / Topup sk-...).
+  const collected = await collectMessengerCheckoutInput({
+    product,
+    rawText: rawInputText,
+    isFollowUp,
+    partialData,
+  });
 
-  if (requiresEmailForMessengerCheckout({ slug: product.slug, title: product.title })) {
-    const emailMatch = rawInputText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-    const extracted = extractInviteEmailFromNote(rawInputText) || emailMatch?.[0];
-    if (!extracted || !isValidEmailAddress(extracted)) {
-      upsertCustomerSession(psid, {
-        name: customerName,
-        awaitingInputForSlug: product.slug,
-        lastProductSlug: product.slug,
-        lastPresentedSlugs: [product.slug],
-      });
-      const b1 = `Oke chốt ${product.title} (${formatVnd(product.price)}) cho bạn luôn nha 👍`;
-      const b2 = `Gói này nâng cấp thẳng vào mail của bạn nên bạn nhắn địa chỉ Gmail cần nâng cấp giúp mình để mình lên đơn + gửi mã QR liền nè!`;
-      return {
-        text: `${b1}\n\n${b2}`,
-        messages: [b1, b2],
-        matchedProductsCount: 1,
-      };
-    }
-    customerEmail = extracted;
-    customerNote = isSlotEmailInviteProduct(product)
-      ? buildSlotInviteNote(extracted)
-      : `YOUTUBE_FAMILY_INVITE\n${extracted}`;
-  } else if (isAccountUpgradeProduct({ slug: product.slug, title: product.title })) {
-    const check = validateUpgradeAccountsInput(rawInputText, 1);
-    if (!check.valid) {
-      upsertCustomerSession(psid, {
-        name: customerName,
-        awaitingInputForSlug: product.slug,
-        lastProductSlug: product.slug,
-        lastPresentedSlugs: [product.slug],
-      });
-      const b1 = `Oke chốt ${product.title} (${formatVnd(product.price)}) cho bạn nha 👍`;
-      const b2 = `Gói nâng cấp chính chủ này cần thông tin dạng: Gmail|MậtKhẩu|Mã2FA — bạn gửi vào đây để mình lên đơn + xuất mã QR ngay cho hen!`;
-      return {
-        text: `${b1}\n\n${b2}`,
-        messages: [b1, b2],
-        matchedProductsCount: 1,
-      };
-    }
-    customerNote = check.formattedNote || rawInputText.trim();
-  } else if (product.categorySlug === "dich-vu-mxh") {
-    const urlMatch = rawInputText.match(/https?:\/\/\S+/i);
-    if (!urlMatch) {
-      upsertCustomerSession(psid, {
-        name: customerName,
-        awaitingInputForSlug: product.slug,
-        lastProductSlug: product.slug,
-        lastPresentedSlugs: [product.slug],
-      });
-      const b1 = `Oke chốt ${product.title} (${formatVnd(product.price)}) cho bạn nha 👍`;
-      const b2 = `Bạn dán link bài viết / trang cá nhân cần tăng vào đây để mình tạo đơn + gửi mã QR liền nè!`;
-      return {
-        text: `${b1}\n\n${b2}`,
-        messages: [b1, b2],
-        matchedProductsCount: 1,
-      };
-    }
-    targetLink = urlMatch[0];
+  if (collected.status !== "ready") {
+    upsertCustomerSession(psid, {
+      name: customerName,
+      awaitingInputForSlug: product.slug,
+      awaitingCheckoutData: collected.partialData,
+      lastProductSlug: product.slug,
+      lastPresentedSlugs: [product.slug],
+    });
+    return {
+      text: collected.messages.join("\n\n"),
+      messages: collected.messages,
+      buttonMode: "none",
+      matchedProductsCount: 1,
+    };
   }
+
+  const { quantity, customerEmail, customerNote, targetLink, confirmedSummary, kind } = collected;
 
   try {
     const created = await createOrder({
       customerEmail: customerEmail || null,
-      customerNote: customerNote || `Đơn chốt trực tiếp qua Facebook Messenger (${customerName} • PSID: ${psid})`,
+      customerNote:
+        customerNote ||
+        `Đơn chốt trực tiếp qua Facebook Messenger (${customerName} • PSID: ${psid})`,
       items: [
         {
           productId: product.id,
-          quantity: 1,
+          quantity,
           targetLink,
           customerNote,
         },
@@ -1269,17 +1286,35 @@ async function createInMessengerOrder(params: {
       name: customerName,
       pendingOrderCode: created.orderCode,
       awaitingInputForSlug: undefined,
+      awaitingCheckoutData: undefined,
       lastProductSlug: product.slug,
       lastPresentedSlugs: [product.slug],
     });
 
-    const b1 = `oke sếp e lên đơn ${created.orderCode} gói ${product.title} (${formatVnd(created.totalAmount)}) vs gửi mã qr sếp nha`;
-    const b2 = `sếp quét mã dưới nha nhớ giữ nguyên nội dung ${created.orderCode} để hệ thống tự duyệt`;
-    const b3 = `ck xong tầm 10-30s sếp bấm Đã chuyển khoản hoặc nhắn e check là e giao luôn nha`;
+    const b1 = confirmedSummary
+      ? `oke sếp e xác nhận ${confirmedSummary} rồi nha — lên đơn ${created.orderCode} gói ${product.title} (${formatVnd(created.totalAmount)}) vs gửi mã qr sếp nha`
+      : `oke sếp e lên đơn ${created.orderCode} gói ${product.title} (${formatVnd(created.totalAmount)}) vs gửi mã qr sếp nha`;
+
+    const wrongInfoHint =
+      kind === "locket_dns"
+        ? ` (nếu nhầm nick sếp bấm Hủy / Đổi gói nha)`
+        : kind === "youtube_family" || kind === "slot_email_invite"
+        ? ` (nếu nhầm mail sếp bấm Hủy / Đổi gói nha)`
+        : kind === "smm_buff"
+        ? ` (nhớ giữ bài/nick chế độ công khai nha)`
+        : "";
+    const b2 = `sếp quét mã dưới nha nhớ giữ nguyên nội dung ${created.orderCode} để hệ thống tự duyệt${wrongInfoHint}`;
+
+    const deliveryPhrase =
+      kind === "locket_dns"
+        ? `ck xong tầm 10-30s sếp bấm Đã chuyển khoản hoặc nhắn e check là e kích hoạt vs gửi link cài DNS luôn nha`
+        : kind === "smm_buff"
+        ? `ck xong tầm 10-30s sếp bấm Đã chuyển khoản hoặc nhắn e check là hệ thống chạy buff luôn nha`
+        : `ck xong tầm 10-30s sếp bấm Đã chuyển khoản hoặc nhắn e check là e giao luôn nha`;
 
     return {
-      text: [b1, b2, b3].join("\n\n"),
-      messages: [b1, b2, b3],
+      text: [b1, b2, deliveryPhrase].join("\n\n"),
+      messages: [b1, b2, deliveryPhrase],
       imageUrl: qrPngUrl,
       buttonMode: "payment",
       createdOrderCode: created.orderCode,
@@ -1288,10 +1323,28 @@ async function createInMessengerOrder(params: {
     };
   } catch (err: any) {
     const errMsg = String(err?.message || "");
+    const isInputValidationErr =
+      /username|locket|email|gmail|2fa|api key|tối thiểu|tối đa|số lượng/i.test(errMsg);
+
+    if (isInputValidationErr) {
+      upsertCustomerSession(psid, {
+        name: customerName,
+        awaitingInputForSlug: product.slug,
+        lastProductSlug: product.slug,
+        lastPresentedSlugs: [product.slug],
+      });
+      const b1 = `thông tin chưa hợp lệ sếp ơi: ${errMsg}`;
+      const b2 = `sếp kiểm tra lại rồi nhắn lại vào đây để e lên đơn nha`;
+      return {
+        text: `${b1}\n\n${b2}`,
+        messages: [b1, b2],
+        buttonMode: "none",
+        matchedProductsCount: 1,
+      };
+    }
+
     const b1 = `gói ${product.title} vừa hết hàng kho tự động r sếp ơi`;
-    const b2 = errMsg.includes("Email") || errMsg.includes("2FA")
-      ? errMsg
-      : `sếp xem sang gói khác hay bấm gặp chủ shop để e giữ suất cho sếp nha`;
+    const b2 = `sếp xem sang gói khác hay bấm gặp chủ shop để e giữ suất cho sếp nha`;
     return {
       text: `${b1}\n\n${b2}`,
       messages: [b1, b2],
@@ -1342,19 +1395,26 @@ async function handleOwnerOrderPaymentCheck(params: {
       const itemsBlock = deliveredSecrets
         .map((s, idx) => (deliveredSecrets.length > 1 ? `${idx + 1}. ${s}` : s))
         .join("\n");
-      const topSteps = guide
-        ? guide.steps
-            .slice(0, 3)
-            .map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.text}`)
-            .join("\n")
-        : "";
-      const warrantyLine = guide?.note ? `\nLưu ý: ${compactProductNote(guide.note, 110)}` : "";
+      const secretAlreadyHasGuide = deliveredSecrets.some((s) =>
+        /hướng dẫn nhanh\s*:/i.test(s)
+      );
+      const topSteps =
+        !secretAlreadyHasGuide && guide
+          ? guide.steps
+              .slice(0, 3)
+              .map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.text}`)
+              .join("\n")
+          : "";
+      const warrantyLine =
+        !secretAlreadyHasGuide && guide?.note
+          ? `\nLưu ý: ${compactProductNote(guide.note, 110)}`
+          : "";
 
       const b1 = `e nhận đc tiền đơn ${orderCode} rồi nha cảm ơn sếp nhiều`;
       const b2 = `thông tin bàn giao của sếp đây nha:\n${itemsBlock}`;
       const b3 = topSteps
         ? `hướng dẫn nhanh:\n${topSteps}${warrantyLine}\nnào cần j sếp cứ hú em nha eheheh`
-        : `oke sếp nào cần j cứ hú em nha eheheh`;
+        : `oke sếp cài xong có cần hỗ trợ j cứ hú em nha eheheh`;
 
       return {
         text: [b1, b2, b3].join("\n\n"),
@@ -1364,13 +1424,19 @@ async function handleOwnerOrderPaymentCheck(params: {
       };
     }
 
-    if (details.upstreamStatus === "PENDING_MANUAL") {
+    if (
+      details.upstreamStatus === "PENDING_MANUAL" ||
+      details.upstreamStatus === "AWAITING_SUPPLIER_PAYMENT"
+    ) {
       upsertCustomerSession(psid, {
         pendingOrderCode: undefined,
         deliveredOrderCodes: nextDelivered,
       });
       const b1 = `e nhận đc tiền đơn ${orderCode} rồi nha sếp`;
-      const b2 = `đơn nâng cấp chính chủ e đẩy sang kỹ thuật làm luôn rồi tầm 5-15 phút xong e nhắn báo sếp liền nha`;
+      const b2 =
+        details.upstreamStatus === "PENDING_MANUAL"
+          ? `đơn nâng cấp chính chủ e đẩy sang kỹ thuật làm luôn rồi tầm 5-15 phút xong e nhắn báo sếp liền nha`
+          : `hệ thống đang xử lý cấp đơn cho sếp tầm vài phút nữa xong e nhắn báo sếp liền nha`;
       return {
         text: `${b1}\n\n${b2}`,
         messages: [b1, b2],
@@ -1806,6 +1872,7 @@ export async function buildFbCustomerReplyPlan(params: {
     upsertCustomerSession(params.psid, {
       pendingOrderCode: undefined,
       awaitingInputForSlug: undefined,
+      awaitingCheckoutData: undefined,
     });
     const b1 = `oke sếp e hủy đơn vừa rồi nha`;
     const b2 = `sếp muốn xem sang gói khác bấm chọn dưới hoặc nhắn e nha`;
@@ -1864,6 +1931,10 @@ export async function buildFbCustomerReplyPlan(params: {
   // 5. Category Browse Postback OR Quick Reply Shortcut Tap
   const shortcut = !rawPayload && rawText ? resolveQuickButtonShortcut(rawText) : null;
   if (shortcut?.type === "menu") {
+    upsertCustomerSession(params.psid, {
+      awaitingInputForSlug: undefined,
+      awaitingCheckoutData: undefined,
+    });
     const b1 = `dạ bên e có đủ mấy nhóm dưới nha sếp`;
     const b2 = `sếp bấm chọn nhóm hoặc nhắn tên gói e check giá cho nha`;
     return {
@@ -1875,6 +1946,10 @@ export async function buildFbCustomerReplyPlan(params: {
     };
   }
   if (shortcut?.type === "notify_restock") {
+    upsertCustomerSession(params.psid, {
+      awaitingInputForSlug: undefined,
+      awaitingCheckoutData: undefined,
+    });
     await notifyFacebookCustomerEscalation({
       psid: params.psid,
       customerName: params.customerName,
@@ -1898,6 +1973,10 @@ export async function buildFbCustomerReplyPlan(params: {
     : null;
 
   if (activeCatKey) {
+    upsertCustomerSession(params.psid, {
+      awaitingInputForSlug: undefined,
+      awaitingCheckoutData: undefined,
+    });
     const catItems = filterCatalogByCategoryKey(liveCatalog, activeCatKey).slice(0, 3);
     const catTitles: Record<string, string> = {
       AI: "AI",
@@ -1943,10 +2022,13 @@ export async function buildFbCustomerReplyPlan(params: {
     };
   }
 
-  // 6. Customer Providing Required Input (Email / 2FA / Link) for Pending In-Messenger Checkout
+  // 6. Customer Providing Required Input (Locket Username / Gmail / Slot Email / 2FA / SMM Link+Qty / Codex Key) for Pending In-Messenger Checkout
   if (session.awaitingInputForSlug && rawText) {
     if (isCancelCheckoutIntent(rawText)) {
-      upsertCustomerSession(params.psid, { awaitingInputForSlug: undefined });
+      upsertCustomerSession(params.psid, {
+        awaitingInputForSlug: undefined,
+        awaitingCheckoutData: undefined,
+      });
       const b1 = `oke sếp e hủy gói vừa rồi nha`;
       const b2 = `sếp muốn xem gói khác bấm chọn dưới hoặc nhắn e nha`;
       return {
@@ -1955,25 +2037,53 @@ export async function buildFbCustomerReplyPlan(params: {
         buttonMode: "menu",
       };
     }
+
     const awaitingProd = liveCatalog.find((p) => p.slug === session.awaitingInputForSlug);
     if (awaitingProd) {
-      const hasEmail = Boolean(
-        extractInviteEmailFromNote(rawText) ||
-          rawText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)
-      );
-      const hasUpgrade = isAccountUpgradeProduct(awaitingProd)
-        ? validateUpgradeAccountsInput(rawText, 1).valid
-        : false;
-      const hasLink = awaitingProd.categorySlug === "dich-vu-mxh" && /https?:\/\/\S+/i.test(rawText);
+      const looksLikeStructuredInput =
+        /[@|]|https?:\/\/|locket\.cam|sk-[a-zA-Z0-9_\-]{6,}/i.test(rawText) ||
+        /^[a-zA-Z0-9._-]{2,40}$/.test(rawText.trim()) ||
+        /^\d+(?:[.,]\d+)?\s*k?$/i.test(rawText.trim());
 
-      if (hasEmail || hasUpgrade || hasLink) {
+      const normPendingReply = stripVietnameseAccents(rawText).toLowerCase();
+      const hasSwitchPhrase =
+        /\b(gia|bao nhieu|xem|doi sang|chuyen sang|thoi lay|co\s+[a-z0-9\s]+\s+(?:khong|ko|k))\b/.test(
+          normPendingReply
+        );
+
+      let isSwitchingToOtherProduct = false;
+      if (!looksLikeStructuredInput && hasSwitchPhrase) {
+        const otherMatches = searchLiveCatalogForQuery(liveCatalog, rawText, 2);
+        const awaitingKind = resolveMessengerCheckoutKind(awaitingProd);
+        if (
+          otherMatches.length > 0 &&
+          otherMatches[0].slug !== awaitingProd.slug &&
+          resolveMessengerCheckoutKind(otherMatches[0]) !== awaitingKind
+        ) {
+          isSwitchingToOtherProduct = true;
+        }
+      }
+
+      if (isSwitchingToOtherProduct) {
+        upsertCustomerSession(params.psid, {
+          awaitingInputForSlug: undefined,
+          awaitingCheckoutData: undefined,
+        });
+      } else {
         return createInMessengerOrder({
           psid: params.psid,
           customerName: params.customerName,
           product: awaitingProd,
           rawInputText: rawText,
+          isFollowUp: true,
+          partialData: session.awaitingCheckoutData,
         });
       }
+    } else {
+      upsertCustomerSession(params.psid, {
+        awaitingInputForSlug: undefined,
+        awaitingCheckoutData: undefined,
+      });
     }
   }
 

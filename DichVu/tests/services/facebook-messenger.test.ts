@@ -1,7 +1,9 @@
 import crypto from "crypto";
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { prisma, FulfillmentType, OrderStatus } from "@/lib/prisma";
+import { createOrder } from "@/services/order.service";
+import { clearLocketVerifyCache } from "@/services/locket-verify.service";
 import { GET as fbWebhookGet, POST as fbWebhookPost } from "@/app/api/webhooks/facebook/route";
 import {
   GET as fbBridgeGet,
@@ -19,6 +21,7 @@ import {
   isAiPausedForCustomer,
   resumeAiForCustomer,
   saveStoredFbConfig,
+  upsertCustomerSession,
 } from "@/services/facebook-messenger/fb-messenger-state.service";
 import {
   buildFbCustomerReplyPlan,
@@ -973,4 +976,368 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     expect(canva?.kind).toBe("vector_svg");
     expect(canva?.headline).toBe("CANVA PRO");
   });
+
+  it("14. Full multi-service checkout parity: Locket live verify, YouTube Gmail, Slot Email, 2FA Upgrade, SMM Link+Qty, Codex Key", async () => {
+    clearLocketVerifyCache();
+    const smmCatSlug = "test-fb-smm-cat";
+    const svcSlugs = [
+      "test-svc-locket-gold-1-nam",
+      "test-svc-youtube-premium-1-thang",
+      "test-svc-canva-pro-12-thang-slot",
+      "test-svc-up-gemini-pro-5tb-12-thang-chinh-chu-kbh",
+      "test-svc-tang-tim-tiktok-custom",
+      "test-svc-codex-credit-10usd",
+    ];
+    const createdOrderCodes: string[] = [];
+
+    const cleanup = async () => {
+      if (createdOrderCodes.length > 0) {
+        const orders = await prisma.order.findMany({
+          where: { orderCode: { in: createdOrderCodes } },
+          select: { id: true },
+        });
+        const oIds = orders.map((o) => o.id);
+        if (oIds.length > 0) {
+          await prisma.productItem.deleteMany({ where: { orderId: { in: oIds } } }).catch(() => {});
+          await prisma.orderItem.deleteMany({ where: { orderId: { in: oIds } } }).catch(() => {});
+          await prisma.paymentIntent.deleteMany({ where: { orderId: { in: oIds } } }).catch(() => {});
+          await prisma.order.deleteMany({ where: { id: { in: oIds } } }).catch(() => {});
+        }
+      }
+      const prods = await prisma.product.findMany({
+        where: { slug: { in: svcSlugs } },
+        select: { id: true },
+      });
+      const pIds = prods.map((p) => p.id);
+      if (pIds.length > 0) {
+        await prisma.productItem.deleteMany({ where: { productId: { in: pIds } } }).catch(() => {});
+        await prisma.orderItem.deleteMany({ where: { productId: { in: pIds } } }).catch(() => {});
+        await prisma.product.deleteMany({ where: { id: { in: pIds } } }).catch(() => {});
+      }
+      await prisma.category.deleteMany({ where: { slug: smmCatSlug } }).catch(() => {});
+      vi.restoreAllMocks();
+    };
+
+    await cleanup();
+
+    try {
+      const smmCat = await prisma.category.create({
+        data: { name: "Test FB Dịch vụ MXH", slug: smmCatSlug },
+      });
+      const locketProd = await prisma.product.create({
+        data: {
+          slug: "test-svc-locket-gold-1-nam",
+          title: "Locket Gold 1 Năm (iOS DNS) Test",
+          description: "Mở khóa Locket Gold 1 năm trên iOS",
+          price: 29000,
+          categoryId: catId,
+          fulfillmentType: FulfillmentType.LOCAL_STOCK,
+          isActive: true,
+        },
+      });
+      await prisma.productItem.create({
+        data: { productId: locketProd.id, secretContent: "LOCKET_PLACEHOLDER", status: "AVAILABLE" },
+      });
+
+      const ytProd = await prisma.product.create({
+        data: {
+          slug: "test-svc-youtube-premium-1-thang",
+          title: "YouTube Premium 1 Tháng Test",
+          description: "Gửi thư mời Family qua Gmail",
+          price: 49000,
+          categoryId: catId,
+          fulfillmentType: FulfillmentType.LOCAL_STOCK,
+          isActive: true,
+        },
+      });
+      await prisma.productItem.create({
+        data: { productId: ytProd.id, secretContent: "YT_SLOT", status: "AVAILABLE" },
+      });
+
+      const canvaSlotProd = await prisma.product.create({
+        data: {
+          slug: "test-svc-canva-pro-12-thang-slot",
+          title: "Slot Canva Pro 12 Tháng Chính Chủ Test",
+          description: "Mời slot qua email chính chủ",
+          price: 149000,
+          categoryId: catId,
+          fulfillmentType: FulfillmentType.LOCAL_STOCK,
+          isActive: true,
+        },
+      });
+      await prisma.productItem.create({
+        data: { productId: canvaSlotProd.id, secretContent: "CANVA_SLOT", status: "AVAILABLE" },
+      });
+
+      const upProd = await prisma.product.create({
+        data: {
+          slug: "test-svc-up-gemini-pro-5tb-12-thang-chinh-chu-kbh",
+          title: "Up Pro 5TB 12 Tháng Chính Chủ Test",
+          description: "Nâng trực tiếp yêu cầu Gmail|Pass|2FA",
+          price: 19000,
+          categoryId: catId,
+          fulfillmentType: FulfillmentType.LOCAL_STOCK,
+          isActive: true,
+        },
+      });
+
+      const smmProd = await prisma.product.create({
+        data: {
+          slug: "test-svc-tang-tim-tiktok-custom",
+          title: "Tăng Tim TikTok Siêu Tốc Test",
+          description: "Buff tim video TikTok tự động",
+          price: 15,
+          categoryId: smmCat.id,
+          fulfillmentType: FulfillmentType.API_DROPSHIP,
+          minQuantity: 100,
+          maxQuantity: 10000,
+          isActive: true,
+        },
+      });
+
+      const codexProd = await prisma.product.create({
+        data: {
+          slug: "test-svc-codex-credit-10usd",
+          title: "Codex API Credit 10$ Test",
+          description: "Cấp key hoặc nạp vào key sk- đang có",
+          type: "CODEX_CREDIT",
+          price: 99000,
+          categoryId: catId,
+          fulfillmentType: FulfillmentType.API_DROPSHIP,
+          isActive: true,
+        },
+      });
+
+      // A. Backend safeguard: createOrder MUST reject Locket Gold without username
+      await expect(
+        createOrder({
+          customerEmail: null,
+          customerNote: "Đơn không có username",
+          items: [{ productId: locketProd.id, quantity: 1 }],
+        })
+      ).rejects.toThrow(/Username Locket/i);
+
+      // B. Messenger Locket Gold flow: asks username -> rejects 404 -> accepts verified live profile
+      const psidLocket = "PSID_TEST_LOCKET_FLOW";
+      upsertCustomerSession(psidLocket, {
+        lastProductSlug: locketProd.slug,
+        lastPresentedSlugs: [locketProd.slug],
+      });
+
+      const locketAsk = await buildFbCustomerReplyPlan({
+        psid: psidLocket,
+        customerName: "Sếp Locket",
+        text: "chốt gói 1",
+      });
+      expect(locketAsk.createdOrderCode).toBeUndefined();
+      expect(locketAsk.text.toLowerCase()).toContain("username locket");
+      expect(locketAsk.text.toLowerCase()).toContain("ios");
+
+      vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(new Response("<title>Page Not Found</title>", { status: 404 }))
+        .mockResolvedValueOnce(
+          new Response(
+            `<img class="profile-pic-img" src="https://cdn2.locketcamera.com/users/UID123/pic.webp" /><h2 class="title">Add Đài Trường on Locket</h2>`,
+            { status: 200 }
+          )
+        );
+
+      const locketMiss = await buildFbCustomerReplyPlan({
+        psid: psidLocket,
+        customerName: "Sếp Locket",
+        text: "nick_khong_ton_tai_999",
+      });
+      expect(locketMiss.createdOrderCode).toBeUndefined();
+      expect(locketMiss.text.toLowerCase()).toContain("k thấy nick locket");
+
+      const locketOk = await buildFbCustomerReplyPlan({
+        psid: psidLocket,
+        customerName: "Sếp Locket",
+        text: "@dai_truong_ok",
+      });
+      expect(locketOk.createdOrderCode).toBeDefined();
+      createdOrderCodes.push(locketOk.createdOrderCode!);
+      expect(locketOk.imageUrl).toContain("/api/webhooks/facebook/vietqr?order=");
+      expect(locketOk.text).toContain("@dai_truong_ok (Đài Trường)");
+      const savedLocket = await prisma.order.findUnique({
+        where: { orderCode: locketOk.createdOrderCode! },
+        include: { orderItems: true },
+      });
+      expect(savedLocket?.customerNote).toBe("LOCKET_USERNAME\ndai_truong_ok");
+      expect(savedLocket?.orderItems[0]?.customerNote).toBe("LOCKET_USERNAME\ndai_truong_ok");
+
+      // C. Messenger YouTube Premium Family flow (even without "chinh-chu" in slug!)
+      const psidYt = "PSID_TEST_YT_FLOW";
+      upsertCustomerSession(psidYt, { lastPresentedSlugs: [ytProd.slug] });
+      const ytAsk = await buildFbCustomerReplyPlan({
+        psid: psidYt,
+        customerName: "Sếp YT",
+        text: "chốt gói 1",
+      });
+      expect(ytAsk.createdOrderCode).toBeUndefined();
+      expect(ytAsk.text.toLowerCase()).toContain("gmail");
+
+      const ytBad = await buildFbCustomerReplyPlan({
+        psid: psidYt,
+        customerName: "Sếp YT",
+        text: "khong_phai_email",
+      });
+      expect(ytBad.createdOrderCode).toBeUndefined();
+      expect(ytBad.text.toLowerCase()).toContain("chưa đúng định dạng");
+
+      const ytOk = await buildFbCustomerReplyPlan({
+        psid: psidYt,
+        customerName: "Sếp YT",
+        text: "khachyt@gmail.com",
+      });
+      expect(ytOk.createdOrderCode).toBeDefined();
+      createdOrderCodes.push(ytOk.createdOrderCode!);
+      const savedYt = await prisma.order.findUnique({
+        where: { orderCode: ytOk.createdOrderCode! },
+        include: { orderItems: true },
+      });
+      expect(savedYt?.customerEmail).toBe("khachyt@gmail.com");
+      expect(savedYt?.customerNote).toBe("YOUTUBE_FAMILY_INVITE\nkhachyt@gmail.com");
+      expect(savedYt?.orderItems[0]?.targetLink).toBe("khachyt@gmail.com");
+
+      // D. Messenger Slot Email Invite flow (Canva Pro Slot)
+      const psidCanva = "PSID_TEST_CANVA_SLOT";
+      upsertCustomerSession(psidCanva, { lastPresentedSlugs: [canvaSlotProd.slug] });
+      const canvaAsk = await buildFbCustomerReplyPlan({
+        psid: psidCanva,
+        customerName: "Sếp Canva",
+        text: "chốt gói 1",
+      });
+      expect(canvaAsk.createdOrderCode).toBeUndefined();
+      const canvaOk = await buildFbCustomerReplyPlan({
+        psid: psidCanva,
+        customerName: "Sếp Canva",
+        text: "designer@gmail.com",
+      });
+      expect(canvaOk.createdOrderCode).toBeDefined();
+      createdOrderCodes.push(canvaOk.createdOrderCode!);
+      const savedCanva = await prisma.order.findUnique({
+        where: { orderCode: canvaOk.createdOrderCode! },
+      });
+      expect(savedCanva?.customerNote).toBe("SLOT_EMAIL_INVITE\ndesigner@gmail.com");
+
+      // E. Messenger Account Upgrade flow (Gmail|Pass|2FA — rejects fake "2FA")
+      const psidUp = "PSID_TEST_UPGRADE_2FA";
+      upsertCustomerSession(psidUp, { lastPresentedSlugs: [upProd.slug] });
+      const upAsk = await buildFbCustomerReplyPlan({
+        psid: psidUp,
+        customerName: "Sếp Up",
+        text: "chốt gói 1",
+      });
+      expect(upAsk.createdOrderCode).toBeUndefined();
+      expect(upAsk.text).toContain("Gmail|MậtKhẩu|Mã2FA");
+
+      const upFake2fa = await buildFbCustomerReplyPlan({
+        psid: psidUp,
+        customerName: "Sếp Up",
+        text: "realbuyer@gmail.com|MatKhauManh123|2FA",
+      });
+      expect(upFake2fa.createdOrderCode).toBeUndefined();
+      expect(upFake2fa.text.toLowerCase()).toContain("2fa");
+
+      const upOk = await buildFbCustomerReplyPlan({
+        psid: psidUp,
+        customerName: "Sếp Up",
+        text: "realbuyer@gmail.com|MatKhauManh123|48291038",
+      });
+      expect(upOk.createdOrderCode).toBeDefined();
+      createdOrderCodes.push(upOk.createdOrderCode!);
+      const savedUp = await prisma.order.findUnique({
+        where: { orderCode: upOk.createdOrderCode! },
+      });
+      expect(savedUp?.customerNote).toBe(
+        "UPGRADE_ACCOUNT\nrealbuyer@gmail.com|MatKhauManh123|48291038"
+      );
+
+      // F. Messenger SMM Buff flow (Link domain check + multi-turn custom quantity >= minQuantity)
+      const psidSmm = "PSID_TEST_SMM_FLOW";
+      upsertCustomerSession(psidSmm, { lastPresentedSlugs: [smmProd.slug] });
+      const smmAsk = await buildFbCustomerReplyPlan({
+        psid: psidSmm,
+        customerName: "Sếp SMM",
+        text: "chốt gói 1",
+      });
+      expect(smmAsk.createdOrderCode).toBeUndefined();
+      expect(smmAsk.text.toLowerCase()).toContain("tiktok");
+
+      const smmWrongDomain = await buildFbCustomerReplyPlan({
+        psid: psidSmm,
+        customerName: "Sếp SMM",
+        text: "https://www.facebook.com/someone/posts/123 1000",
+      });
+      expect(smmWrongDomain.createdOrderCode).toBeUndefined();
+      expect(smmWrongDomain.text.toLowerCase()).toContain("k phải link tiktok");
+
+      // Send valid TikTok link first (quantity 1000 was remembered? No, let's test fresh PSID for 2-turn link -> qty!)
+      const psidSmm2 = "PSID_TEST_SMM_TWO_STEP";
+      upsertCustomerSession(psidSmm2, { lastPresentedSlugs: [smmProd.slug] });
+      await buildFbCustomerReplyPlan({
+        psid: psidSmm2,
+        customerName: "Sếp SMM 2",
+        text: "chốt gói 1",
+      });
+      const smmLinkOnly = await buildFbCustomerReplyPlan({
+        psid: psidSmm2,
+        customerName: "Sếp SMM 2",
+        text: "https://www.tiktok.com/@khodee/video/7399123456789",
+      });
+      expect(smmLinkOnly.createdOrderCode).toBeUndefined();
+      expect(smmLinkOnly.text.toLowerCase()).toContain("nhận link");
+
+      const smmTooSmall = await buildFbCustomerReplyPlan({
+        psid: psidSmm2,
+        customerName: "Sếp SMM 2",
+        text: "50",
+      });
+      expect(smmTooSmall.createdOrderCode).toBeUndefined();
+      expect(smmTooSmall.text.toLowerCase()).toContain("tối thiểu");
+
+      const smmOk = await buildFbCustomerReplyPlan({
+        psid: psidSmm2,
+        customerName: "Sếp SMM 2",
+        text: "1000",
+      });
+      expect(smmOk.createdOrderCode).toBeDefined();
+      createdOrderCodes.push(smmOk.createdOrderCode!);
+      const savedSmm = await prisma.order.findUnique({
+        where: { orderCode: smmOk.createdOrderCode! },
+        include: { orderItems: true },
+      });
+      expect(savedSmm?.totalAmount).toBe(15000);
+      expect(savedSmm?.orderItems[0]?.quantity).toBe(1000);
+      expect(savedSmm?.orderItems[0]?.targetLink).toBe(
+        "https://www.tiktok.com/@khodee/video/7399123456789"
+      );
+
+      // G. Messenger Codex Credit flow (New key creation with custom key name)
+      const psidCodex = "PSID_TEST_CODEX_FLOW";
+      upsertCustomerSession(psidCodex, { lastPresentedSlugs: [codexProd.slug] });
+      const codexAsk = await buildFbCustomerReplyPlan({
+        psid: psidCodex,
+        customerName: "Sếp Codex",
+        text: "chốt gói 1",
+      });
+      expect(codexAsk.createdOrderCode).toBeUndefined();
+      expect(codexAsk.text.toLowerCase()).toContain("tạo mới");
+
+      const codexOk = await buildFbCustomerReplyPlan({
+        psid: psidCodex,
+        customerName: "Sếp Codex",
+        text: "tạo mới cursor_work",
+      });
+      expect(codexOk.createdOrderCode).toBeDefined();
+      createdOrderCodes.push(codexOk.createdOrderCode!);
+      const savedCodex = await prisma.order.findUnique({
+        where: { orderCode: codexOk.createdOrderCode! },
+      });
+      expect(savedCodex?.customerNote).toBe("CREATE_NEW_KEY:cursor_work");
+    } finally {
+      await cleanup();
+    }
+  }, 30000);
 });

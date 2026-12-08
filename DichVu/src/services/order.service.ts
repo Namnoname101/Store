@@ -30,6 +30,11 @@ import {
   extractInviteEmailFromNote,
   isSlotEmailInviteProduct,
 } from "@/lib/slot-invite";
+import {
+  extractLocketUsernameFromNote,
+  isLocketDnsProduct,
+  LOCKET_USERNAME_MARKER,
+} from "@/lib/locket-username";
 import type { Order, OrderItem, Product } from "@prisma/client";
 
 export interface OrderItemInput {
@@ -184,6 +189,28 @@ export async function createOrder(data: CreateOrderInput) {
       }
       if (!data.customerEmail && data.items.length === 1) {
         data.customerEmail = resolvedInviteEmail;
+      }
+    }
+
+    if (product && isLocketDnsProduct(product)) {
+      const locketSource =
+        (item.customerNote && item.customerNote.trim()) ||
+        (data.customerNote && data.customerNote.trim()) ||
+        "";
+      const resolvedLocketUser = extractLocketUsernameFromNote(
+        locketSource,
+        item.targetLink
+      );
+      if (!resolvedLocketUser) {
+        throw new Error(
+          `Sản phẩm "${product.title}" bắt buộc phải nhập Username Locket hợp lệ để kích hoạt.`
+        );
+      }
+
+      const normalizedNote = `${LOCKET_USERNAME_MARKER}\n${resolvedLocketUser}`;
+      item.customerNote = normalizedNote;
+      if (data.items.length === 1) {
+        data.customerNote = normalizedNote;
       }
     }
   }
