@@ -40,11 +40,15 @@ function loadLocalThumbnailDataUri(rawUrl?: string | null): string | null {
     }
     let buf = fs.readFileSync(absPath);
     if (ext === ".svg") {
-      // Remove <pattern> tags that older resvg builds occasionally drop, and normalize font-family
+      // Strip text/pill blocks that resvg renders without system fonts and center the official glowing brand emblem cleanly
       const svgText = buf
         .toString("utf8")
         .replace(/<pattern[\s\S]*?<\/pattern>/gi, "")
-        .replace(/<rect[^>]*fill="url\(#[^"]*grid[^"]*\)"[^>]*\/>/gi, "");
+        .replace(/<rect[^>]*fill="url\(#[^"]*grid[^"]*\)"[^>]*\/>/gi, "")
+        .replace(/<g\s+transform="translate\(600,\s*470\)"[\s\S]*?<\/svg>/i, "</svg>")
+        .replace(/cy="240"/g, 'cy="375"')
+        .replace(/translate\(600,\s*240\)/g, "translate(600, 375)")
+        .replace(/scale\(11\.16\)/g, "scale(14.5)");
       buf = Buffer.from(svgText, "utf8");
     }
     const uri = `data:${mime};base64,${buf.toString("base64")}`;

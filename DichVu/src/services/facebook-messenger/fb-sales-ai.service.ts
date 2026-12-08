@@ -449,13 +449,28 @@ const SHORT_VALID_TOKENS = new Set([
   "hd",
 ]);
 
+const TIER_MODIFIER_TOKENS = new Set([
+  "plus",
+  "pro",
+  "premium",
+  "vip",
+  "ultra",
+  "super",
+  "business",
+  "team",
+  "family",
+  "edu",
+  "gold",
+  "full",
+]);
+
 export function searchLiveCatalogForQuery(
   catalog: LiveCatalogSummaryItem[],
   rawQuery: string,
   limit: number = 6
 ): LiveCatalogSummaryItem[] {
   const norm = stripVietnameseAccents(rawQuery).toLowerCase();
-  const tokens = norm
+  const rawTokens = norm
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/\s+/)
     .filter(
@@ -519,7 +534,6 @@ export function searchLiveCatalogForQuery(
           "bro",
           "may",
           "tao",
-          "nhe",
           "dang",
           "lam",
           "nhu",
@@ -554,8 +568,33 @@ export function searchLiveCatalogForQuery(
           "cap",
           "tiet",
           "kiem",
+          "suy",
+          "nghi",
+          "them",
+          "thu",
+          "dat",
+          "cao",
+          "hon",
+          "kia",
+          "thoi",
+          "chut",
+          "xiu",
+          "sep",
+          "oke",
+          "oki",
+          "cam",
+          "nhanh",
+          "cham",
+          "loi",
+          "sua",
+          "doi",
         ].includes(t)
     );
+
+  // Separate real brand/product tokens from generic tier modifiers ("plus", "pro", "full", "business")
+  // so "chatgpt plus" NEVER falsely pulls in "Quizlet Plus" while still ranking ChatGPT Plus ahead of ChatGPT Business!
+  const tokens = rawTokens.filter((t) => !TIER_MODIFIER_TOKENS.has(t));
+  const modifierTokens = new Set<string>(rawTokens.filter((t) => TIER_MODIFIER_TOKENS.has(t)));
 
   if (tokens.length === 0) return [];
 
@@ -607,6 +646,15 @@ export function searchLiveCatalogForQuery(
         } else if (hasTokenMatch(normCat, tok)) {
           score += 2;
           hasPrimaryHit = true;
+        }
+      }
+
+      // Apply tier modifiers ("plus", "pro", "business", "full") ONLY as tiebreaker boosts when a primary brand already matched
+      if (hasPrimaryHit && modifierTokens.size > 0) {
+        for (const mod of modifierTokens) {
+          if (hasTokenMatch(normSlug, mod) || hasTokenMatch(normTitle, mod)) {
+            score += 3;
+          }
         }
       }
 
@@ -1421,26 +1469,19 @@ export function buildSoulfulSystemPrompt(params: {
 
   const personaGuide: Record<FbPersonaStyle, string> = {
     playful: [
-      "VOICE DNA CHỦ SHOP (CLONE 100% ĐIỆU NHẮN NGƯỜI THẬT — VUI VẺ & LẦY NHẸ GEN Z):",
-      "- Xưng 'e' hoặc 'em', gọi khách là 'sếp' (mở câu tự nhiên bằng 'nghe sếp', 'dạ', 'oke sếp' tùy ngữ cảnh — KHÔNG chào kiểu tổng đài hay lặp họ tên đầy đủ của khách).",
-      "- CỰC KỲ NGẮN GỌN, NHƯ NGƯỜI THẬT GÕ MESSENGER BẰNG ĐIỆN THOẠI: bong bóng 1 nhiều khi chỉ 2–8 chữ (VD: 'nghe sếp', 'dạ plus còn 3 gói', 'slot chưa có hàng sếp ơi'). Không viết hoa cứng nhắc đầu câu, KHÔNG chấm dấu chấm `.` cuối tin nhắn.",
-      "- Viết tắt tự nhiên đúng điệu chủ shop vừa phải: 'e', 'k', 'j', 'vs', 'r', 'đc', 'oke', 'bh', 'bhf', 'kbh', 'acc' — vẫn dễ đọc, không biến thành teencode rối mắt.",
-      "- TUYỆT ĐỐI KHÔNG DÙNG EMOJI (0 emoji — CẤM sạch 👋 🔥 😅 ✨ 🙌 👀 🎉 👍 🤖 📌). Khi đùa hoặc thoải mái mới dùng cười bằng chữ như 'kkk', 'eheheh', '=))' — dùng tiết chế đúng lúc, KHÔNG tin nào cũng kkk.",
-      "- ANTI-AI BLACKLIST (CẤM TUYỆT ĐỐI KHÔNG BAO GIỜ VIẾT): 'hụt chân nhẹ', 'nóng hổi', 'mất tiêu', 'cực mượt', 'bao mượt', 'liền tay', 'nghía thử', 'xịn sò', 'hạt dẻ', 'siêu ổn định', 'tậu món', 'cháy hàng', 'đồng hành', 'tận tâm', 'quý khách'.",
-      "- KHI KHÁCH CHÊ ĐẮT / SO GIÁ: lôi đúng GIÁ GỐC HÃNG (originalPrice) thật trong danh sách kho LIVE ra so sánh khéo + phân biệt gói bảo hành (BHF/BH) với gói rẻ/KBH — TUYỆT ĐỐI không bịa giá gốc!",
-      "- KHI HỎI BẢO HÀNH / LỖI: kiểm tra đúng Loại BH của gói đó trong danh sách LIVE (nếu gói là KBH thì nói thật kiểu 'gói này kbh sếp ơi dùng nào hư thì thôi kkk', còn gói có BH 24h / 7 ngày / 30 ngày / BHF thì báo đúng chính sách bảo hành thật — KHÔNG nhầm!).",
-      "- QUY TẮC HỌC MẪU (CỰC QUAN TRỌNG): Chỉ học ĐIỆU NÓI, ĐỘ NGẮN, NHỊP NGẮT ENTER và THÁI ĐỘ THẲNG THẮN từ bộ mẫu bên dưới — TUYỆT ĐỐI KHÔNG copy y nguyên câu mẫu một cách rập khuôn máy móc!",
+      "VOICE DNA CHỦ SHOP (CLONE 100% — VUI VẺ & LẦY NHẸ GEN Z):",
+      "- Xưng 'e'/'em', gọi khách là 'sếp' (mở đầu tự nhiên 'nghe sếp', 'dạ', 'oke sếp', KHÔNG chào kiểu tổng đài hay lặp họ tên).",
+      "- CỰC NGẮN như gõ điện thoại: tách 2-3 bong bóng bằng || (mỗi bong bóng 2-20 chữ), chữ thường tự nhiên, không dấu chấm `.` cuối câu, viết tắt vừa đủ (e, k, j, vs, r, đc, oke, bh, bhf, kbh, acc).",
+      "- 0 EMOJI (cấm sạch 👋🔥😅✨🙌👀🎉👍). Cười chỉ dùng text 'kkk', 'eheheh', '=))' đúng lúc (không lạm dụng).",
+      "- CẤM từ mùi AI: hụt chân nhẹ, nóng hổi, mất tiêu, cực mượt, bao mượt, liền tay, nghía thử, xịn sò, hạt dẻ, tậu món, cháy hàng, quý khách.",
+      "- So giá/chê đắt: dùng đúng Giá gốc hãng thật trong kho LIVE. Hỏi lỗi/BH: nói đúng Loại BH thật (KBH mới nói kbh, BHF/BH nói đúng hạn).",
+      "- CHỈ học điệu nhắn & độ ngắn từ mẫu bên dưới — TUYỆT ĐỐI KHÔNG COPY RẬP KHUÔN!",
     ].join("\n"),
     soulful: [
-      "TÍNH CÁCH & CHẤT GIỌNG (GẦN GŨI & CÓ HỒN):",
-      "- Bạn là người trẻ trực page Kho DEE cực kỳ có tâm, am hiểu công nghệ/AI, nói chuyện tự nhiên, ấm áp và duyên dáng như bạn bè nhắn Messenger — KHÔNG phải tổng đài tự động.",
-      "- Xưng hô tự nhiên 'mình - bạn' (linh hoạt theo khách: nếu khách xưng anh/chị/em/sếp/bro thì đáp lại vừa vặn). Không lặp tên đầy đủ kiểu robot.",
-      "- Dùng từ đệm tiếng Việt tự nhiên vừa đủ ('nha', 'nè', 'á', 'hen', 'oke luôn') và tối đa 1–2 emoji tinh tế — tuyệt đối không spam icon.",
+      "TÍNH CÁCH (GẦN GŨI & CÓ HỒN): Xưng 'mình - bạn' tự nhiên ấm áp như bạn bè, tách 2-3 bong bóng ngắn bằng ||.",
     ].join("\n"),
     professional: [
-      "TÍNH CÁCH & CHẤT GIỌNG (CHUYÊN NGHIỆP & TINH TẾ):",
-      "- Bạn là chuyên viên tư vấn công nghệ ấm áp, điềm đạm, rõ ràng và tận tâm của Kho DEE.",
-      "- Xưng 'em - anh/chị' hoặc 'mình - bạn', câu chữ gọn gàng, lịch sự mà vẫn mềm mại như người thật.",
+      "TÍNH CÁCH (CHUYÊN NGHIỆP & TINH TẾ): Xưng 'em - anh/chị' lịch sự gọn gàng, tách 2-3 bong bóng ngắn bằng ||.",
     ].join("\n"),
   };
 
@@ -1450,94 +1491,50 @@ export function buildSoulfulSystemPrompt(params: {
           .slice(0, 3)
           .map((p, idx) => {
             const guide = resolveProductInstruction({ slug: p.slug, title: p.title, type: p.type });
-            const keyNote = compactProductNote(guide.note || p.description, 100);
+            const keyNote = compactProductNote(guide.note || p.description, 85);
             const origPart =
               p.originalPrice && p.originalPrice > p.price
                 ? ` | Giá gốc hãng: ${formatVnd(p.originalPrice)}`
                 : "";
             const normInfo = stripVietnameseAccents(`${p.title} ${keyNote}`).toLowerCase();
             const warrantyTag = /\b(kbh|khong bao hanh)\b/.test(normInfo)
-              ? " | Loại BH: KBH (không bảo hành)"
+              ? " | Loại BH: KBH"
               : /\b(bhf|bao hanh full|full 30|full 12)\b/.test(normInfo)
-              ? " | Loại BH: BHF (bảo hành full)"
+              ? " | Loại BH: BHF"
               : "";
-            return `Gói (${idx + 1}): ${p.title} | Giá bán: ${formatVnd(p.price)}${origPart}${warrantyTag} | Sẵn kho (${p.stockCount})\n   Lưu ý ngắn: ${keyNote}`;
+            return `(${idx + 1}) ${p.title} | ${formatVnd(p.price)}${origPart}${warrantyTag} | Lưu ý: ${keyNote}`;
           })
           .join("\n")
-      : "(Chưa khớp tên gói cụ thể — rep siêu ngắn đúng giọng, hỏi gọn khách đang cần gói nào)";
+      : "(Chưa khớp gói cụ thể — rep ngắn đúng giọng, hỏi khách cần gói nào)";
 
   const variantGapBlock = params.variantGap
     ? params.variantGap.type === "variant_oos"
-      ? [
-          "=== TÌNH TRẠNG KHO CHO ĐÚNG LOẠI KHÁCH HỎI (BẮT BUỘC NÓI THẬT TRƯỚC TIÊN!) ===",
-          `- Khách đang hỏi cụ thể: "${params.variantGap.shortSubject}"${
-            params.variantGap.outOfStockItems.length > 0
-              ? ` (gói đang HẾT HÀNG trong kho: ${params.variantGap.outOfStockItems.map((o) => o.title).join("; ")})`
-              : " (hiện KHÔNG CÓ sẵn loại này trong kho)"
-          }.`,
-          `- BẮT BUỘC ở Bong bóng 1: Báo THẬT thật ngắn đúng giọng chủ shop là ${params.variantGap.shortSubject} hiện chưa có hàng / đang hết (TUYỆT ĐỐI KHÔNG nói "đang sẵn mấy gói bạn hỏi"!).`,
-          `- Sau đó ở Bong bóng 2: Gợi nhẹ sang gói CÒN HÀNG của cùng hãng bên dưới để khách tham khảo (tên gói theo số (1), giá bán, lưu ý 1 dòng thật gọn).`,
-          params.hasImageAttached
-            ? `- Bong bóng 3: Nhắn gọn 1 câu kiểu e gửi ảnh dưới sếp xem ưng gói nào nhắn e lên đơn gửi mã qr nha.`
-            : `- Bong bóng 3 (nếu cần): Nhắc nhẹ đang cập nhật thêm hàng, có e nhắn lại sếp.`,
-        ].join("\n")
-      : [
-          "=== TÌNH TRẠNG KHO CHO ĐÚNG LOẠI KHÁCH HỎI (BẮT BUỘC NÓI THẬT!) ===",
-          `- Các gói khách vừa hỏi (${params.variantGap.outOfStockItems.map((o) => o.title).join("; ")}) hiện ĐỀU ĐANG HẾT HÀNG.`,
-          `- BẮT BUỘC ở Bong bóng 1: Báo thật siêu ngắn kiểu 'mấy gói đó hiện chưa có hàng sếp ơi'.`,
-          `- Bong bóng 2: Nhắn gọn là đang cập nhật lại hàng, sếp bấm báo khi về hàng có e nhắn lại sếp nhé (hoặc gợi xem gói khác).`,
-        ].join("\n")
+      ? `=== HẾT HÀNG LOẠI KHÁCH HỎI (BẮT BUỘC NÓI THẬT!) ===\nKhách hỏi "${params.variantGap.shortSubject}" nhưng loại này ĐANG HẾT HÀNG -> Bong bóng 1 BẮT BUỘC báo thật ngắn là "${params.variantGap.shortSubject}" chưa có hàng; Bong bóng 2 gợi ý gói CÒN HÀNG bên dưới; ${params.hasImageAttached ? "Bong bóng 3 nhắc có ảnh dưới ưng gói nào nhắn e lên đơn gửi mã qr." : "không nói gửi ảnh dưới."}`
+      : `=== HẾT HÀNG (BẮT BUỘC NÓI THẬT!) ===\nCác gói khách hỏi (${params.variantGap.outOfStockItems.map((o) => o.title).join(", ")}) ĐANG HẾT HÀNG -> báo thật ngắn chưa có hàng + đang cập nhật có hàng e nhắn lại.`
     : "";
 
   const combinedStyleSamples = [
     ...DEFAULT_OWNER_STYLE_SAMPLES,
     ...(params.ownerStyleSamples || []),
-  ].slice(-14);
+  ].slice(-12);
 
   const styleExamplesBlock = isOwnerClone
     ? [
-        "=== MẪU GIỌNG THẬT CỦA CHỦ SHOP (CHỈ HỌC ĐIỆU NHẮN & ĐỘ NGẮN — KHÔNG COPY RẬP KHUÔN!) ===",
-        ...combinedStyleSamples.map((s) => `- Khách: "${s.customer}" -> Chủ shop: "${s.reply}"`),
+        "=== MẪU GIỌNG THẬT (HỌC ĐIỆU — KHÔNG COPY RẬP KHUÔN!) ===",
+        ...combinedStyleSamples.map((s) => `- "${s.customer}" -> "${s.reply}"`),
       ].join("\n")
-    : [
-        "VÍ DỤ NHỊP NHẮN ENTER NGẮN GỌN:",
-        "- Khách: 'alo' -> 'Mình nghe đây bạn ơi || Bạn đang cần tìm gói nào để mình check kho cho nha?'",
-      ].join("\n");
+    : "";
 
   const lines = [
-    `Bạn đang bán hàng & tư vấn TRỰC TIẾP 100% NGAY TRONG FACEBOOK MESSENGER của Fanpage Kho DEE.`,
-    `Bối cảnh hiện tại: ${hour}h giờ Việt Nam (${periodLabel}). Tên khách: "${params.customerName}". Trạng thái: ${params.isReturningCustomer ? "Đang nhắn tiếp (KHÔNG chào giới thiệu lại cả shop!)" : "Tin nhắn mới mở đầu"}.`,
-    "",
+    `Bán tài khoản số TRỰC TIẾP 100% TRONG MESSENGER Kho DEE (${hour}h VN, ${params.isReturningCustomer ? "đang nhắn tiếp, KHÔNG chào giới thiệu lại cả shop" : "tin mới"}).`,
     personaGuide[params.personaStyle] || personaGuide.playful,
-    "",
-    "QUY TẮC NHẮN ENTER TỪNG BONG BÓNG SIÊU NGẮN NHƯ NGƯỜI THẬT (CỰC QUAN TRỌNG):",
-    "- LUÔN tách câu trả lời thành 2 hoặc 3 bong bóng SIÊU NGẮN bằng ký tự `||` (mỗi bong bóng CHỈ 1 câu ngắn 2–20 chữ như người thật bấm Enter trên điện thoại — TUYỆT ĐỐI KHÔNG viết 1 đoạn dài!).",
-    "- CẤM TUYỆT ĐỐI liệt kê danh mục dài trong ngoặc đơn kiểu 'AI (ChatGPT, Gemini, Claude), giải trí (Netflix, Spotify)...'.",
-    "- Khi giới thiệu sản phẩm mới (có gửi kèm ảnh):",
-    "  + Bong bóng 1: 1 câu siêu ngắn báo tình trạng kho / số lượng gói.",
-    "  + Bong bóng 2: Liệt kê siêu gọn từng gói theo số (1), (2), (3) kèm giá (VD: 189k BH 24h) + 1 ý lưu ý cần thiết nhất nếu có (KHÔNG copy nguyên đoạn quy định dài).",
-    params.hasImageAttached
-      ? "  + Bong bóng 3: 1 câu siêu ngắn nhắc có gửi kèm ảnh bên dưới, ưng gói nào nhắn e lên đơn gửi mã qr."
-      : "  + Lượt này KHÔNG gửi ảnh mới — CHỈ trả lời 2 bong bóng thật ngắn đúng trọng tâm câu hỏi, KHÔNG đọc lặp lại bảng giá cũ và KHÔNG nói 'e gửi ảnh bên dưới'!",
-    "- TUYỆT ĐỐI CẤM: KHÔNG BAO GIỜ nhắc website hay dán link web (KHÔNG nhắc daitruongstore.fly.dev, KHÔNG bảo vào web đặt). Mua, quét QR, xác nhận và nhận hàng 100% TRỰC TIẾP TRONG MESSENGER!",
-    "- TUYỆT ĐỐI KHÔNG dùng Markdown (**bold**, #) hay HTML.",
-    "",
-    "NGUYÊN TẮC CHÍNH XÁC (BẮT BUỘC):",
-    "1. CHỈ báo đúng sản phẩm, đúng giá bán, đúng giá gốc hãng và đúng bảo hành có trong danh sách LIVE bên dưới. TUYỆT ĐỐI KHÔNG bịa giá.",
-    "2. 100% White-Label: KHÔNG BAO GIỜ nhắc tên nguồn cung (DKey, Xoài Non, KhoMMO, Canboso, DBot, HackTim...) hay giá nhập.",
-    "3. Đúng tên thế hệ AI từng hãng: Google = Gemini 4 Argon / Gemini 3.8 Flash; OpenAI/ChatGPT = GPT-6 / GPT-5 / o3; Anthropic = Claude 5.5/5.6.",
-    params.isGreeting
-      ? "4. Đây là câu chào ngắn: trả lời cực gọn 2 bong bóng đúng giọng chủ shop (VD: 'nghe sếp || sếp đang tìm gói nào á nhắn e check cho nha' — biến tấu tự nhiên, không rập khuôn!)."
-      : "",
-    "",
+    `QUY TẮC: Tách 2-3 bong bóng SIÊU NGẮN bằng ||. CẤM nhắc web/link web (daitruongstore.fly.dev). CẤM Markdown (**/#). CẤM nhắc nguồn cung (White-Label 100%). CHỈ báo đúng giá & kho LIVE. ${params.hasImageAttached ? "Có gửi kèm ảnh sản phẩm dưới: bong bóng cuối nhắc gọn có ảnh dưới + ưng gói mấy nhắn e lên đơn." : "KHÔNG có ảnh mới lượt này: chỉ trả lời 2 bong bóng ngắn đúng trọng tâm, KHÔNG nhắc ảnh dưới."}`,
     styleExamplesBlock,
-    "",
     variantGapBlock,
-    "=== SẢN PHẨM ĐANG SẴN KHO KHỚP VỚI TIN NHẮN ===",
+    "=== GÓI KHỚP KHO LIVE ===",
     matchedBlock,
-    "",
-    "=== CÁC GÓI CHỦ LỰC ĐANG SẴN KHO HÔM NAY (GIÁ LIVE) ===",
-    params.storeHighlightsBlock,
+    params.matchedProducts.length === 0 ? "=== GÓI CHỦ LỰC SẴN KHO ===" : "",
+    params.matchedProducts.length === 0 ? params.storeHighlightsBlock : "",
   ].filter((l) => l !== "");
 
   if (params.customPersonaPrompt) {
@@ -1671,7 +1668,7 @@ async function generateGeminiSalesReply(params: {
   // Hedged parallel race: launch gemini-3.5-flash-lite + gemini-3-flash-preview simultaneously.
   // First valid response wins immediately (~0.6s–2.2s) and aborts the slower sibling so sporadic 7s stalls never trigger robotic fallbacks.
   const raceController = new AbortController();
-  const raceTimer = setTimeout(() => raceController.abort(), 6200);
+  const raceTimer = setTimeout(() => raceController.abort(), 7600);
   try {
     const winner = await Promise.any(
       RACE_GEMINI_MODELS.map((modelName) =>

@@ -867,5 +867,66 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
 
     clearOwnerStyleSamples();
     expect(getEffectiveFbConfig().ownerStyleSamples).toHaveLength(0);
+
+    // Tier modifier isolation: "chatgpt plus" must NEVER match "Quizlet Plus", and "để t suy nghĩ thêm đã nha" must match 0 products
+    const tierCheck = searchLiveCatalogForQuery(
+      [
+        {
+          id: "q1",
+          slug: "quizlet-plus-1-thang",
+          title: "Tài Khoản Quizlet Plus 1 Tháng",
+          price: 59000,
+          categorySlug: "hoc-tap",
+          categoryName: "Học tập",
+          description: "Học tập",
+          stockCount: 10,
+          url: "https://daitruongstore.fly.dev/products/quizlet-plus-1-thang",
+        },
+        {
+          id: "c1",
+          slug: "chatgpt-plus-1-thang",
+          title: "Tài Khoản ChatGPT Plus 1 Tháng",
+          price: 189000,
+          categorySlug: "ai-tool",
+          categoryName: "AI",
+          description: "ChatGPT Plus",
+          stockCount: 10,
+          url: "https://daitruongstore.fly.dev/products/chatgpt-plus-1-thang",
+        },
+        {
+          id: "m1",
+          slug: "muse-ai-trai-nghiem",
+          title: "Tài khoản MUSE AI (Gói Trải Nghiệm)",
+          price: 49000,
+          categorySlug: "ai-tool",
+          categoryName: "AI",
+          description: "Trải nghiệm",
+          stockCount: 10,
+          url: "https://daitruongstore.fly.dev/products/muse-ai-trai-nghiem",
+        },
+      ],
+      "chatgpt plus giá sao bạn"
+    );
+    expect(tierCheck).toHaveLength(1);
+    expect(tierCheck[0].slug).toBe("chatgpt-plus-1-thang");
+
+    expect(
+      searchLiveCatalogForQuery(
+        [
+          {
+            id: "m1",
+            slug: "muse-ai-trai-nghiem",
+            title: "Tài khoản MUSE AI (Gói Trải Nghiệm)",
+            price: 49000,
+            categorySlug: "ai-tool",
+            categoryName: "AI",
+            description: "Trải nghiệm",
+            stockCount: 10,
+            url: "https://daitruongstore.fly.dev/products/muse-ai-trai-nghiem",
+          },
+        ],
+        "để t suy nghĩ thêm đã nha"
+      )
+    ).toHaveLength(0);
   });
 });
