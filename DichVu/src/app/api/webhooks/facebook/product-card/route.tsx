@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
+import { resolveProductThumbnail } from "@/lib/catalog-grouping";
 import { prisma } from "@/lib/prisma";
 import { resolveProductInstruction } from "@/lib/product-guides";
 
@@ -9,6 +10,51 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 let cachedFonts: { regular: ArrayBuffer; bold: ArrayBuffer } | null = null;
+const cachedThumbDataUris = new Map<string, string | null>();
+
+function loadLocalThumbnailDataUri(rawUrl?: string | null): string | null {
+  if (!rawUrl || !rawUrl.startsWith("/images/")) return null;
+  if (cachedThumbDataUris.has(rawUrl)) return cachedThumbDataUris.get(rawUrl) || null;
+  try {
+    const publicDir = path.join(process.cwd(), "public");
+    const safeRel = rawUrl.replace(/^\/+/, "");
+    const absPath = path.resolve(publicDir, safeRel);
+    if (!absPath.startsWith(publicDir) || !fs.existsSync(absPath)) {
+      cachedThumbDataUris.set(rawUrl, null);
+      return null;
+    }
+    const ext = path.extname(absPath).toLowerCase();
+    const mime =
+      ext === ".svg"
+        ? "image/svg+xml"
+        : ext === ".png"
+        ? "image/png"
+        : ext === ".jpg" || ext === ".jpeg"
+        ? "image/jpeg"
+        : ext === ".webp"
+        ? "image/webp"
+        : "";
+    if (!mime) {
+      cachedThumbDataUris.set(rawUrl, null);
+      return null;
+    }
+    let buf = fs.readFileSync(absPath);
+    if (ext === ".svg") {
+      // Remove <pattern> tags that older resvg builds occasionally drop, and normalize font-family
+      const svgText = buf
+        .toString("utf8")
+        .replace(/<pattern[\s\S]*?<\/pattern>/gi, "")
+        .replace(/<rect[^>]*fill="url\(#[^"]*grid[^"]*\)"[^>]*\/>/gi, "");
+      buf = Buffer.from(svgText, "utf8");
+    }
+    const uri = `data:${mime};base64,${buf.toString("base64")}`;
+    cachedThumbDataUris.set(rawUrl, uri);
+    return uri;
+  } catch {
+    cachedThumbDataUris.set(rawUrl, null);
+    return null;
+  }
+}
 
 function loadVietnameseFonts(): { regular: ArrayBuffer; bold: ArrayBuffer } | null {
   if (cachedFonts) return cachedFonts;
@@ -79,7 +125,7 @@ export async function GET(req: NextRequest) {
     rawSlugs.length > 0
       ? await prisma.product.findMany({
           where: { slug: { in: rawSlugs }, isActive: true },
-          include: { category: { select: { name: true } } },
+          include: { category: { select: { name: true, slug: true } } },
         })
       : [];
 
@@ -156,7 +202,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  // Single Product Spotlight Card (1200x630 PNG)
+  // Single Product Spotlight Card (1200x630 PNG) with Official Product Thumbnail
   if (ordered.length === 1) {
     const prod = ordered[0];
     const guide = resolveProductInstruction({
@@ -169,6 +215,13 @@ export async function GET(req: NextRequest) {
       guide.note || "Thanh toán VietQR tự động xác nhận & bàn giao ngay trong Messenger.",
       98
     );
+    const thumbPath = resolveProductThumbnail(
+      prod.title,
+      prod.slug,
+      prod.thumbnailUrl,
+      prod.category?.slug || ""
+    );
+    const thumbUri = loadLocalThumbnailDataUri(thumbPath);
 
     return new ImageResponse(
       (
@@ -179,7 +232,7 @@ export async function GET(req: NextRequest) {
             display: "flex",
             flexDirection: "column",
             justifyContent: "space-between",
-            padding: "48px 58px",
+            padding: "44px 54px",
             background: "linear-gradient(135deg, #070b14 0%, #0f172a 52%, #0a2540 100%)",
             color: "#f8fafc",
             fontFamily: "BeVietnamPro, sans-serif",
@@ -190,14 +243,14 @@ export async function GET(req: NextRequest) {
             <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
               <div
                 style={{
-                  width: 46,
-                  height: 46,
+                  width: 44,
+                  height: 44,
                   borderRadius: 14,
                   background: "linear-gradient(135deg, #10b981, #06b6d4)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontSize: 24,
+                  fontSize: 22,
                   fontWeight: 700,
                   color: "#04121b",
                 }}
@@ -205,7 +258,7 @@ export async function GET(req: NextRequest) {
                 K
               </div>
               <div style={{ display: "flex", flexDirection: "column" }}>
-                <span style={{ fontSize: 22, fontWeight: 700 }}>KHO DEE OFFICIAL</span>
+                <span style={{ fontSize: 21, fontWeight: 700 }}>KHO DEE OFFICIAL</span>
                 <span style={{ fontSize: 15, color: "#94a3b8" }}>
                   {prod.category?.name || "Sản phẩm số bản quyền"}
                 </span>
@@ -215,12 +268,12 @@ export async function GET(req: NextRequest) {
               style={{
                 display: "flex",
                 alignItems: "center",
-                padding: "10px 20px",
+                padding: "9px 18px",
                 borderRadius: 999,
                 background: "rgba(16, 185, 129, 0.16)",
                 border: "1px solid rgba(52, 211, 153, 0.45)",
                 color: "#6ee7b7",
-                fontSize: 18,
+                fontSize: 17,
                 fontWeight: 700,
               }}
             >
@@ -228,27 +281,59 @@ export async function GET(req: NextRequest) {
             </div>
           </div>
 
-          {/* Center Product Title + Price */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "8px" }}>
-            <div style={{ fontSize: 40, fontWeight: 700, lineHeight: 1.22, color: "#ffffff" }}>
-              {truncateAtWord(prod.title, 82)}
-            </div>
-            <div style={{ display: "flex", alignItems: "baseline", gap: "18px" }}>
-              <span style={{ fontSize: 54, fontWeight: 700, color: "#34d399" }}>
-                {formatVnd(prod.price)}
-              </span>
-              {prod.originalPrice && prod.originalPrice > prod.price ? (
-                <span
-                  style={{
-                    fontSize: 26,
-                    color: "#64748b",
-                    textDecoration: "line-through",
-                  }}
-                >
-                  {formatVnd(prod.originalPrice)}
+          {/* Center Split: Product Title + Price (Left) & Official Product Thumbnail (Right) */}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "32px",
+              marginTop: "6px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "16px",
+                flex: 1,
+                maxWidth: thumbUri ? "640px" : "100%",
+              }}
+            >
+              <div style={{ fontSize: 36, fontWeight: 700, lineHeight: 1.24, color: "#ffffff" }}>
+                {truncateAtWord(prod.title, 78)}
+              </div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: "16px" }}>
+                <span style={{ fontSize: 52, fontWeight: 700, color: "#34d399" }}>
+                  {formatVnd(prod.price)}
                 </span>
-              ) : null}
+                {prod.originalPrice && prod.originalPrice > prod.price ? (
+                  <span
+                    style={{
+                      fontSize: 24,
+                      color: "#64748b",
+                      textDecoration: "line-through",
+                    }}
+                  >
+                    {formatVnd(prod.originalPrice)}
+                  </span>
+                ) : null}
+              </div>
             </div>
+            {thumbUri ? (
+              <div
+                style={{
+                  display: "flex",
+                  borderRadius: 22,
+                  overflow: "hidden",
+                  border: "1.5px solid rgba(255, 255, 255, 0.16)",
+                  boxShadow: "0 20px 50px rgba(0, 0, 0, 0.55)",
+                  flexShrink: 0,
+                }}
+              >
+                <img src={thumbUri} width={384} height={240} style={{ objectFit: "cover" }} />
+              </div>
+            ) : null}
           </div>
 
           {/* Bottom Key Notes + Callout */}
@@ -256,19 +341,19 @@ export async function GET(req: NextRequest) {
             style={{
               display: "flex",
               flexDirection: "column",
-              gap: "10px",
-              padding: "20px 24px",
-              borderRadius: 20,
+              gap: "8px",
+              padding: "18px 22px",
+              borderRadius: 18,
               background: "rgba(255, 255, 255, 0.06)",
               border: "1px solid rgba(255, 255, 255, 0.12)",
             }}
           >
             {highlights.slice(0, 2).map((line, i) => (
-              <div key={i} style={{ display: "flex", fontSize: 19, color: "#e2e8f0" }}>
+              <div key={i} style={{ display: "flex", fontSize: 18, color: "#e2e8f0" }}>
                 • {line}
               </div>
             ))}
-            <div style={{ display: "flex", fontSize: 17, color: "#fbbf24", fontWeight: 700 }}>
+            <div style={{ display: "flex", fontSize: 16, color: "#fbbf24", fontWeight: 700 }}>
               Lưu ý: {warrantyNote}
             </div>
           </div>
@@ -278,11 +363,11 @@ export async function GET(req: NextRequest) {
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              fontSize: 18,
+              fontSize: 17,
               color: "#94a3b8",
             }}
           >
-            <span>Nhắn "chốt gói này" ngay trong Messenger để lấy mã QR chuyển khoản</span>
+            <span>Bấm "Chốt gói 1" hoặc nhắn trực tiếp trong Messenger để lấy mã QR</span>
             <span style={{ color: "#38bdf8", fontWeight: 700 }}>Hỗ trợ 24/7</span>
           </div>
         </div>
@@ -296,7 +381,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  // Multi-Tier Comparison Card (2–3 packages in 1 crisp PNG)
+  // Multi-Tier Comparison Card (2–3 packages in 1 crisp PNG with official product thumbnails)
   const sharedNote =
     "Quét mã VietQR xác nhận tự động 5–30 giây & giao hàng + hướng dẫn ngay trong Messenger.";
 
@@ -309,7 +394,7 @@ export async function GET(req: NextRequest) {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          padding: "42px 54px",
+          padding: "40px 52px",
           background: "linear-gradient(135deg, #070b14 0%, #0f172a 55%, #0c2440 100%)",
           color: "#f8fafc",
           fontFamily: "BeVietnamPro, sans-serif",
@@ -356,10 +441,17 @@ export async function GET(req: NextRequest) {
           </div>
         </div>
 
-        {/* Option Rows */}
+        {/* Option Rows with Official Product Thumbnails */}
         <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
           {ordered.map((p, idx) => {
             const shortBullet = extractKeyHighlights(p.description)[0] || "Sẵn kho tự động 24/7";
+            const rowThumbPath = resolveProductThumbnail(
+              p.title,
+              p.slug,
+              p.thumbnailUrl,
+              p.category?.slug || ""
+            );
+            const rowThumbUri = loadLocalThumbnailDataUri(rowThumbPath);
             return (
               <div
                 key={p.id}
@@ -367,7 +459,7 @@ export async function GET(req: NextRequest) {
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
-                  padding: "18px 24px",
+                  padding: "15px 22px",
                   borderRadius: 18,
                   background:
                     idx === 0
@@ -382,27 +474,40 @@ export async function GET(req: NextRequest) {
                 <div style={{ display: "flex", alignItems: "center", gap: "16px", maxWidth: "74%" }}>
                   <div
                     style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 12,
+                      width: 36,
+                      height: 36,
+                      borderRadius: 10,
                       background: idx === 0 ? "#10b981" : "#1e293b",
                       color: idx === 0 ? "#04121b" : "#38bdf8",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      fontSize: 20,
+                      fontSize: 19,
                       fontWeight: 700,
                       flexShrink: 0,
                     }}
                   >
                     {idx + 1}
                   </div>
+                  {rowThumbUri ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        borderRadius: 12,
+                        overflow: "hidden",
+                        border: "1px solid rgba(255, 255, 255, 0.15)",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <img src={rowThumbUri} width={112} height={70} style={{ objectFit: "cover" }} />
+                    </div>
+                  ) : null}
                   <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                    <span style={{ fontSize: 22, fontWeight: 700, color: "#ffffff" }}>
-                      {truncateAtWord(p.title, 66)}
+                    <span style={{ fontSize: 21, fontWeight: 700, color: "#ffffff" }}>
+                      {truncateAtWord(p.title, 56)}
                     </span>
-                    <span style={{ fontSize: 16, color: "#cbd5e1" }}>
-                      {truncateAtWord(shortBullet, 70)}
+                    <span style={{ fontSize: 15, color: "#cbd5e1" }}>
+                      {truncateAtWord(shortBullet, 64)}
                     </span>
                   </div>
                 </div>
@@ -413,12 +518,24 @@ export async function GET(req: NextRequest) {
                     alignItems: "flex-end",
                   }}
                 >
-                  <span style={{ fontSize: 32, fontWeight: 700, color: "#34d399" }}>
+                  <span style={{ fontSize: 30, fontWeight: 700, color: "#34d399" }}>
                     {formatVnd(p.price)}
                   </span>
-                  <span style={{ fontSize: 14, color: "#94a3b8" }}>
-                    Nhắn "chốt gói {idx + 1}"
-                  </span>
+                  {p.originalPrice && p.originalPrice > p.price ? (
+                    <span
+                      style={{
+                        fontSize: 15,
+                        color: "#64748b",
+                        textDecoration: "line-through",
+                      }}
+                    >
+                      {formatVnd(p.originalPrice)}
+                    </span>
+                  ) : (
+                    <span style={{ fontSize: 14, color: "#94a3b8" }}>
+                      Chốt gói {idx + 1}
+                    </span>
+                  )}
                 </div>
               </div>
             );
@@ -431,11 +548,11 @@ export async function GET(req: NextRequest) {
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
-            padding: "14px 20px",
+            padding: "13px 20px",
             borderRadius: 14,
             background: "rgba(251, 191, 36, 0.10)",
             border: "1px solid rgba(251, 191, 36, 0.32)",
-            fontSize: 17,
+            fontSize: 16,
             color: "#fde68a",
           }}
         >

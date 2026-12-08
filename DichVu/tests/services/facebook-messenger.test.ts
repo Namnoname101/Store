@@ -9,8 +9,10 @@ import {
 } from "@/app/api/webhooks/facebook/bridge/route";
 import { verifyMetaWebhookSignature } from "@/services/facebook-messenger/fb-messenger-client";
 import {
+  addOwnerStyleSample,
   appendConversationTurn,
   clearFbTestFiles,
+  clearOwnerStyleSamples,
   getConversationHistory,
   getEffectiveFbConfig,
   isAiPausedForCustomer,
@@ -247,7 +249,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
         customerName: "Dai",
         text: greet,
       });
-      expect(plan.text).toContain("Kho DEE");
+      expect(plan.text.toLowerCase()).toContain("nghe sếp");
       expect(plan.quickReplies?.length).toBeGreaterThanOrEqual(4);
       expect(plan.carousel).toBeUndefined();
     }
@@ -486,7 +488,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     const mcJson = await mcRes.json();
     expect(mcJson.version).toBe("v2");
     expect(mcJson.content.messages[0].type).toBe("text");
-    expect(mcJson.content.messages[0].text).toContain("Kho DEE");
+    expect(mcJson.content.messages[0].text.toLowerCase()).toContain("nghe sếp");
 
     // Escalation pauses AI; subsequent bridge call returns paused: true & empty messages
     const escReq = new NextRequest(
@@ -652,7 +654,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       const deliverJson = await deliverRes.json();
       expect(deliverJson.delivered_order).toBe(lockJson.pending_order);
       expect(deliverJson.reply_1).toContain(lockJson.pending_order);
-      expect(deliverJson.reply_2).toContain("🎁");
+      expect(deliverJson.reply_2.toLowerCase()).toContain("thông tin bàn giao");
       expect(deliverJson.has_r3).toBe("yes");
       expect(deliverJson.has_image).toBe("no");
       expect(deliverJson.reply).not.toContain("daitruongstore.fly.dev");
@@ -764,7 +766,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
         mode: "bridge",
       });
       expect(plan.messages?.[0].toLowerCase()).toContain("slot gemini");
-      expect(plan.messages?.[0].toLowerCase()).toContain("hết hàng");
+      expect(plan.messages?.[0].toLowerCase()).toContain("chưa có hàng");
       expect(plan.messages?.[1]).toContain("99.000đ");
       expect(plan.matchedProductsCount).toBeGreaterThanOrEqual(1);
       expect(plan.buttonMode).toBe(`pick_${Math.min(plan.matchedProductsCount || 1, 3)}`);
@@ -813,5 +815,57 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     );
     expect(autoSplit.length).toBeGreaterThanOrEqual(2);
     expect(autoSplit.length).toBeLessThanOrEqual(3);
+  });
+
+  it("12. Clones owner Voice DNA: strips AI-tell emojis, injects originalPrice + KBH/BHF metadata, and persists custom Telegram /hoc_giong samples", () => {
+    // AI-tell emoji stripper guarantees zero 👋 🔥 😅 ✨ slips through in Owner Clone mode
+    const cleanBubbles = splitSoulfulMessengerBubbles(
+      "nghe sếp 👋 || dạ plus còn 3 gói 🔥 || 189k bh 24h nha 😅.",
+      { stripAiEmojis: true }
+    );
+    expect(cleanBubbles).toEqual([
+      "nghe sếp",
+      "dạ plus còn 3 gói",
+      "189k bh 24h nha",
+    ]);
+
+    // Custom style sample added via Telegram /hoc_giong persists and flows into buildSoulfulSystemPrompt
+    addOwnerStyleSample("còn netflix k", "dạ netflix còn 1 gói 99k 1 tháng nha sếp");
+    const cfg = getEffectiveFbConfig();
+    expect(cfg.ownerStyleSamples).toHaveLength(1);
+    expect(cfg.ownerStyleSamples?.[0].customer).toBe("còn netflix k");
+
+    const prompt = buildSoulfulSystemPrompt({
+      personaStyle: "playful",
+      ownerStyleSamples: cfg.ownerStyleSamples,
+      customerName: "Huy",
+      isReturningCustomer: false,
+      isGreeting: false,
+      hasCarouselAttached: false,
+      hasImageAttached: true,
+      matchedProducts: [
+        {
+          id: "p_orig",
+          slug: "chatgpt-plus-full-30-ngay",
+          title: "Tài Khoản ChatGPT Plus 1 Tháng (Bảo Hành Full 30 Ngày)",
+          price: 369000,
+          originalPrice: 550000,
+          categorySlug: "ai-tool",
+          categoryName: "AI",
+          description: "Bảo hành full 30 ngày",
+          stockCount: 15,
+          url: "https://daitruongstore.fly.dev/products/chatgpt-plus-full-30-ngay",
+        },
+      ],
+      storeHighlightsBlock: "- ChatGPT Plus: 369.000đ (giá gốc 550.000đ)",
+    });
+    expect(prompt).toContain("VOICE DNA CHỦ SHOP");
+    expect(prompt).toContain("KHÔNG COPY RẬP KHUÔN");
+    expect(prompt).toContain("Giá gốc hãng: 550.000đ");
+    expect(prompt).toContain("Loại BH: BHF");
+    expect(prompt).toContain("dạ netflix còn 1 gói 99k 1 tháng nha sếp");
+
+    clearOwnerStyleSamples();
+    expect(getEffectiveFbConfig().ownerStyleSamples).toHaveLength(0);
   });
 });

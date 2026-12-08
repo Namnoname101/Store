@@ -3,6 +3,12 @@ import path from "path";
 
 export type FbPersonaStyle = "soulful" | "playful" | "professional";
 
+export interface FbOwnerStyleSample {
+  customer: string;
+  reply: string;
+  addedAt?: string;
+}
+
 export interface FbMessengerConfig {
   pageAccessToken: string;
   verifyToken: string;
@@ -11,6 +17,7 @@ export interface FbMessengerConfig {
   pageName?: string;
   personaStyle: FbPersonaStyle;
   customPersonaPrompt?: string;
+  ownerStyleSamples?: FbOwnerStyleSample[];
   updatedAt?: string;
 }
 
@@ -118,6 +125,12 @@ export function saveStoredFbConfig(patch: Partial<FbMessengerConfig>): FbMesseng
       patch.customPersonaPrompt !== undefined
         ? patch.customPersonaPrompt.trim().slice(0, 1200)
         : (current.customPersonaPrompt || "").trim(),
+    ownerStyleSamples:
+      patch.ownerStyleSamples !== undefined
+        ? patch.ownerStyleSamples.slice(-20)
+        : Array.isArray(current.ownerStyleSamples)
+        ? current.ownerStyleSamples.slice(-20)
+        : [],
     updatedAt: new Date().toISOString(),
   };
 
@@ -133,6 +146,22 @@ export function saveStoredFbConfig(patch: Partial<FbMessengerConfig>): FbMesseng
   }
 
   return getEffectiveFbConfig();
+}
+
+export function addOwnerStyleSample(customer: string, reply: string): FbMessengerConfig {
+  const cleanCustomer = customer.trim().slice(0, 200);
+  const cleanReply = reply.trim().slice(0, 400);
+  const current = readStoredFbConfig();
+  const prev = Array.isArray(current.ownerStyleSamples) ? current.ownerStyleSamples : [];
+  const next = [
+    ...prev,
+    { customer: cleanCustomer, reply: cleanReply, addedAt: new Date().toISOString() },
+  ].slice(-20);
+  return saveStoredFbConfig({ ownerStyleSamples: next });
+}
+
+export function clearOwnerStyleSamples(): FbMessengerConfig {
+  return saveStoredFbConfig({ ownerStyleSamples: [] });
 }
 
 export function getEffectiveFbConfig(): FbMessengerConfig {
@@ -160,6 +189,9 @@ export function getEffectiveFbConfig(): FbMessengerConfig {
     pageName: stored.pageName || undefined,
     personaStyle: normalizePersonaStyle(stored.personaStyle || process.env.FB_PERSONA_STYLE),
     customPersonaPrompt: (stored.customPersonaPrompt || "").trim() || undefined,
+    ownerStyleSamples: Array.isArray(stored.ownerStyleSamples)
+      ? stored.ownerStyleSamples.filter((s) => s && s.customer && s.reply).slice(-20)
+      : [],
     updatedAt: stored.updatedAt,
   };
 }

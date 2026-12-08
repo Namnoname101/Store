@@ -13,6 +13,8 @@ import {
   verifyFbPageAccessToken,
 } from "@/services/facebook-messenger/fb-messenger-client";
 import {
+  addOwnerStyleSample,
+  clearOwnerStyleSamples,
   FbPersonaStyle,
   getEffectiveFbConfig,
   getFbMessengerStats,
@@ -1247,10 +1249,10 @@ export async function executeAssistantHubAction(action: string, payload: Record<
           `• Verify Token: <code>${escapeHtml(cfg.verifyToken)}</code>\n` +
           `• Khách đã nhắn: <b>${stats.totalSessions}</b> (đang chờ chủ shop: <b>${stats.activeHandoverCount}</b>)\n\n` +
           `<b>🔧 Cài đặt nhanh ngay từ Telegram:</b>\n` +
-          `• Dạy thêm chất giọng riêng: <code>/set_fb_persona &lt;mô tả tính cách&gt;</code>\n` +
-          `• Xóa chỉ dẫn riêng: <code>/set_fb_persona clear</code>\n` +
+          `• Dạy thêm mẫu giọng chủ shop: <code>/hoc_giong câu khách | cách bạn rep</code>\n` +
+          `• Xem / xóa mẫu giọng đã dạy: <code>/xem_giong</code> · <code>/xoa_giong</code>\n` +
+          `• Dạy thêm chỉ dẫn riêng: <code>/set_fb_persona &lt;mô tả tính cách&gt;</code>\n` +
           `• Dán Token Fanpage: <code>/set_fb_token EAA...</code>\n` +
-          `• Gắn App Secret: <code>/set_fb_secret ...</code>\n` +
           `• Trả lời khách FB: <code>/fb_reply &lt;PSID&gt; &lt;nội dung&gt;</code>`,
         keyboard: { inline_keyboard: kbRows },
       };
@@ -1258,19 +1260,21 @@ export async function executeAssistantHubAction(action: string, payload: Record<
     case "fb_persona_menu": {
       const cfg = getEffectiveFbConfig();
       const mark = (s: FbPersonaStyle) => (cfg.personaStyle === s ? "✅ " : "");
+      const sampleCount = (cfg.ownerStyleSamples || []).length;
       return {
         success: true,
         text:
-          `🎭 <b>CHỌN TÍNH CÁCH TRÒ CHUYỆN CHO BOT FACEBOOK</b>\n\n` +
+          `🎭 <b>CHỌN TÍNH CÁCH &amp; GIỌNG NHẮN BOT FACEBOOK</b>\n\n` +
           `• Đang dùng: <b>${escapeHtml(getPersonaDisplayLabel(cfg.personaStyle))}</b>\n` +
+          `• Mẫu giọng dạy thêm: <b>${sampleCount}</b> (kèm 8 mẫu gốc chủ shop)\n` +
           `• Model AI: <code>${escapeHtml(FB_PRIMARY_GEMINI_MODEL)}</code>\n` +
           (cfg.customPersonaPrompt
             ? `• Prompt riêng đang bật:\n<blockquote>${escapeHtml(cfg.customPersonaPrompt)}</blockquote>\n`
             : `• Prompt riêng: <i>Chưa đặt</i>\n`) +
-          `\n💡 <i>Bạn có thể chọn nhanh 1 trong 3 phong cách bên dưới, hoặc nhắn trực tiếp <code>/set_fb_persona &lt;yêu cầu riêng&gt;</code> (VD: xưng em - anh/chị, hay nói giọng miền Nam dễ thương, nhắc ưu đãi...) để bot học ngay lập tức!</i>`,
+          `\n💡 <i>Để dạy bot thêm câu trả lời theo đúng điệu nhắn của bạn, nhắn: <code>/hoc_giong câu khách | cách bạn rep</code> (dùng <code>||</code> chỗ muốn tách dòng Enter).</i>`,
         keyboard: {
           inline_keyboard: [
-            [{ text: `${mark("playful")}😄 Gen Z Hài Hước 'Em - Sếp' (Mặc định)`, callback_data: "fb_set_persona:playful" }],
+            [{ text: `${mark("playful")}🎯 Giọng Chủ Shop (Clone - Mặc định)`, callback_data: "fb_set_persona:playful" }],
             [{ text: `${mark("soulful")}✨ Gần gũi & Có hồn`, callback_data: "fb_set_persona:soulful" }],
             [{ text: `${mark("professional")}💼 Chuyên nghiệp & Tinh tế`, callback_data: "fb_set_persona:professional" }],
             ...(cfg.customPersonaPrompt
@@ -1279,6 +1283,60 @@ export async function executeAssistantHubAction(action: string, payload: Record<
             [{ text: "🔙 Quay lại Bot FB", callback_data: "cmd:fb_status" }],
           ],
         },
+      };
+    }
+    case "fb_add_style_sample": {
+      const customer = String(payload.customer || "").trim();
+      const reply = String(payload.reply || "").trim();
+      if (!customer || !reply) {
+        return {
+          success: false,
+          text: "❌ Cú pháp: <code>/hoc_giong câu khách hỏi | cách bạn rep</code>\nVD: <code>/hoc_giong còn canva k | dạ canva còn 2 gói nha sếp || 99k edu 1 năm vs 149k pro 12 tháng</code>",
+        };
+      }
+      const updated = addOwnerStyleSample(customer, reply);
+      const count = (updated.ownerStyleSamples || []).length;
+      return {
+        success: true,
+        text:
+          `🎯 <b>ĐÃ HỌC THÊM MẪU GIỌNG CHỦ SHOP (#${count})!</b>\n\n` +
+          `• Khách: <i>"${escapeHtml(customer)}"</i>\n` +
+          `• Giọng bạn: <blockquote>${escapeHtml(reply)}</blockquote>\n` +
+          `Bot sẽ học điệu nhắn này (không copy rập khuôn) và áp dụng ngay cho tin nhắn tiếp theo!`,
+      };
+    }
+    case "fb_list_style_samples": {
+      const cfg = getEffectiveFbConfig();
+      const samples = cfg.ownerStyleSamples || [];
+      if (samples.length === 0) {
+        return {
+          success: true,
+          text:
+            `🎯 <b>MẪU GIỌNG CHỦ SHOP</b>\n\n` +
+            `Hiện đang dùng bộ <b>8 mẫu giọng gốc của bạn</b> (chưa có mẫu dạy thêm qua Telegram).\n` +
+            `Dạy thêm bất cứ lúc nào: <code>/hoc_giong câu khách | cách bạn rep</code>`,
+        };
+      }
+      const rows = samples
+        .map(
+          (s, i) =>
+            `${i + 1}. Khách: <i>"${escapeHtml(s.customer)}"</i>\n   ↳ Bạn: <code>${escapeHtml(s.reply)}</code>`
+        )
+        .join("\n");
+      return {
+        success: true,
+        text:
+          `🎯 <b>MẪU GIỌNG DẠY THÊM (${samples.length} mẫu + 8 mẫu gốc)</b>\n\n` +
+          `${rows}\n\n` +
+          `• Thêm mới: <code>/hoc_giong câu khách | cách bạn rep</code>\n` +
+          `• Xóa hết mẫu thêm: <code>/xoa_giong</code>`,
+      };
+    }
+    case "fb_clear_style_samples": {
+      clearOwnerStyleSamples();
+      return {
+        success: true,
+        text: `🧹 Đã xóa các mẫu giọng dạy thêm trên Telegram (vẫn giữ nguyên bộ 8 mẫu giọng gốc của bạn)!`,
       };
     }
     case "fb_configure": {

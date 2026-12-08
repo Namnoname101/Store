@@ -1900,6 +1900,22 @@ async function tryFastRegex(text) {
     }
     return await callAssistantHubApi("fb_configure", { custom_persona_prompt: rawPersona });
   }
+  if (/^\/hoc_giong\s+/i.test(t)) {
+    const raw = t.replace(/^\/hoc_giong\s+/i, "").trim();
+    const sepIdx = raw.indexOf("|");
+    if (sepIdx === -1) {
+      return "❌ Cú pháp: <code>/hoc_giong câu khách hỏi | cách bạn rep</code>\nVD: <code>/hoc_giong còn canva k | dạ canva còn 2 gói nha sếp || 99k edu 1 năm vs 149k pro 12 tháng</code>";
+    }
+    const customer = raw.slice(0, sepIdx).trim();
+    const reply = raw.slice(sepIdx + 1).trim();
+    return await callAssistantHubApi("fb_add_style_sample", { customer, reply });
+  }
+  if (/^\/xem_giong$/i.test(t)) {
+    return await callAssistantHubApi("fb_list_style_samples", {});
+  }
+  if (/^\/xoa_giong$/i.test(t)) {
+    return await callAssistantHubApi("fb_clear_style_samples", {});
+  }
   if (/^\/fb_reply\s+/i.test(t)) {
     const rest = t.replace(/^\/fb_reply\s+/i, "").trim();
     const spaceIdx = rest.indexOf(" ");

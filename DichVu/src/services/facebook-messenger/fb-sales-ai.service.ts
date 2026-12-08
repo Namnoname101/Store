@@ -22,6 +22,7 @@ import {
 } from "./fb-messenger-client";
 import {
   appendConversationTurn,
+  FbOwnerStyleSample,
   FbPersonaStyle,
   getConversationHistory,
   getCustomerSession,
@@ -53,7 +54,7 @@ const RACE_GEMINI_MODELS = Array.from(
 export function getPersonaDisplayLabel(style: FbPersonaStyle): string {
   switch (style) {
     case "playful":
-      return "😄 Gen Z Hài Hước 'Em - Sếp' (Mặc định)";
+      return "🎯 Giọng Chủ Shop (Clone - Mặc định)";
     case "professional":
       return "💼 Chuyên nghiệp & Tinh tế";
     case "soulful":
@@ -859,13 +860,26 @@ function splitSingleLongBubble(text: string, maxBubbleLen: number = 120): string
   return [trimmed];
 }
 
-export function splitSoulfulMessengerBubbles(rawText: string): string[] {
-  const cleaned = String(rawText || "")
+const AI_TELL_EMOJI_REGEX =
+  /[👋🔥😅✨🙌👀🎉👍😍🤩🥳😎😊😄😁🫡🫶💖💯🚀⚡🌟🎯📌🛡️🎁✅🤖🎨🎬📸🔔💸❌📦🔍📖]+/gu;
+
+export function splitSoulfulMessengerBubbles(
+  rawText: string,
+  options?: { stripAiEmojis?: boolean }
+): string[] {
+  let cleaned = String(rawText || "")
     .replace(/\*\*/g, "")
     .replace(/__+/g, "")
     .replace(/https?:\/\/daitruongstore\.fly\.dev\S*/gi, "")
     .replace(/\s+\n/g, "\n")
     .trim();
+  if (options?.stripAiEmojis) {
+    cleaned = cleaned
+      .replace(AI_TELL_EMOJI_REGEX, "")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\s+\n/g, "\n")
+      .trim();
+  }
   if (!cleaned) return [];
 
   let parts = cleaned
@@ -889,6 +903,17 @@ export function splitSoulfulMessengerBubbles(rawText: string): string[] {
     parts = expanded;
   }
 
+  if (options?.stripAiEmojis) {
+    parts = parts
+      .map((p) =>
+        p
+          .replace(/[ \t]{2,}/g, " ")
+          .replace(/(?<!\.)\s*\.\s*$/u, "")
+          .trim()
+      )
+      .filter(Boolean);
+  }
+
   if (parts.length <= 3) return parts;
   return [parts[0], parts[1], parts.slice(2).join("\n")];
 }
@@ -908,7 +933,13 @@ function buildStoreHighlightsBlock(catalog: LiveCatalogSummaryItem[]): string {
   });
   if (unique.length === 0) return "(Đang cập nhật kho)";
   return unique
-    .map((p) => `- ${p.title}: ${formatVnd(p.price)}`)
+    .map((p) => {
+      const orig =
+        p.originalPrice && p.originalPrice > p.price
+          ? ` (giá gốc ${formatVnd(p.originalPrice)})`
+          : "";
+      return `- ${p.title}: ${formatVnd(p.price)}${orig}`;
+    })
     .join("\n");
 }
 
@@ -1194,9 +1225,9 @@ async function createInMessengerOrder(params: {
       lastPresentedSlugs: [product.slug],
     });
 
-    const b1 = `Oke em lên đơn ${created.orderCode} gói ${product.title} — ${formatVnd(created.totalAmount)} cho sếp rồi nè ✅`;
-    const b2 = `Sếp quét mã VietQR bên dưới nha, nhớ giữ nguyên nội dung ${created.orderCode} để hệ thống tự duyệt liền tay!`;
-    const b3 = `Ck xong tầm 10–30 giây sếp bấm "Đã chuyển khoản" (hoặc nhắn "đã chuyển") là em giao hàng ngay tại đây luôn nè 🙌`;
+    const b1 = `oke sếp e lên đơn ${created.orderCode} gói ${product.title} (${formatVnd(created.totalAmount)}) vs gửi mã qr sếp nha`;
+    const b2 = `sếp quét mã dưới nha nhớ giữ nguyên nội dung ${created.orderCode} để hệ thống tự duyệt`;
+    const b3 = `ck xong tầm 10-30s sếp bấm Đã chuyển khoản hoặc nhắn e check là e giao luôn nha`;
 
     return {
       text: [b1, b2, b3].join("\n\n"),
@@ -1209,10 +1240,10 @@ async function createInMessengerOrder(params: {
     };
   } catch (err: any) {
     const errMsg = String(err?.message || "");
-    const b1 = `Úi tiếc quá, gói ${product.title} vừa hết slot kho tự động mất tiêu rồi sếp ơi 😅`;
+    const b1 = `gói ${product.title} vừa hết hàng kho tự động r sếp ơi`;
     const b2 = errMsg.includes("Email") || errMsg.includes("2FA")
       ? errMsg
-      : `Sếp muốn xem gói khác tương đương hay gọi chủ shop giữ suất cho sếp liền nè?`;
+      : `sếp xem sang gói khác hay bấm gặp chủ shop để e giữ suất cho sếp nha`;
     return {
       text: `${b1}\n\n${b2}`,
       messages: [b1, b2],
@@ -1232,8 +1263,8 @@ async function handleOwnerOrderPaymentCheck(params: {
 
   if (!details) {
     upsertCustomerSession(psid, { pendingOrderCode: undefined });
-    const b1 = `Mình tìm không thấy đơn ${orderCode} trên hệ thống bạn ơi 😅`;
-    const b2 = `Bạn kiểm tra lại mã đơn hoặc nhắn tên gói để mình lên lại mã QR mới cho nha!`;
+    const b1 = `e tìm k thấy đơn ${orderCode} trên hệ thống sếp ơi`;
+    const b2 = `sếp ngó lại mã đơn hoặc nhắn tên gói e lên lại mã qr mới cho nha`;
     return { text: `${b1}\n\n${b2}`, messages: [b1, b2], matchedOrderCode: orderCode };
   }
 
@@ -1269,13 +1300,13 @@ async function handleOwnerOrderPaymentCheck(params: {
             .map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.text}`)
             .join("\n")
         : "";
-      const warrantyLine = guide?.note ? `\n🛡️ ${guide.note}` : "";
+      const warrantyLine = guide?.note ? `\nLưu ý: ${compactProductNote(guide.note, 110)}` : "";
 
-      const b1 = `Mình nhận được tiền đơn ${orderCode} rồi nha, cảm ơn bạn nhiều lắm ✅`;
-      const b2 = `🎁 Thông tin bàn giao của bạn đây nè:\n${itemsBlock}`;
+      const b1 = `e nhận đc tiền đơn ${orderCode} rồi nha cảm ơn sếp nhiều`;
+      const b2 = `thông tin bàn giao của sếp đây nha:\n${itemsBlock}`;
       const b3 = topSteps
-        ? `📌 Hướng dẫn dùng nhanh:\n${topSteps}${warrantyLine}\nCần hỗ trợ gì cứ nhắn thẳng ở đây mình lo từ A–Z nha!`
-        : `Chúc bạn dùng mượt mà nha, cần hỗ trợ hay bảo hành cứ nhắn thẳng ở đây cho mình liền hen!`;
+        ? `hướng dẫn nhanh:\n${topSteps}${warrantyLine}\nnào cần j sếp cứ hú em nha eheheh`
+        : `oke sếp nào cần j cứ hú em nha eheheh`;
 
       return {
         text: [b1, b2, b3].join("\n\n"),
@@ -1290,8 +1321,8 @@ async function handleOwnerOrderPaymentCheck(params: {
         pendingOrderCode: undefined,
         deliveredOrderCodes: nextDelivered,
       });
-      const b1 = `Mình nhận được tiền đơn ${orderCode} rồi nha ✅`;
-      const b2 = `Đơn nâng cấp chính chủ của bạn đã được đẩy sang kỹ thuật bên mình xử lý ngay rồi, xong sau 5–15 phút mình nhắn báo trực tiếp tại đây luôn hen!`;
+      const b1 = `e nhận đc tiền đơn ${orderCode} rồi nha sếp`;
+      const b2 = `đơn nâng cấp chính chủ e đẩy sang kỹ thuật làm luôn rồi tầm 5-15 phút xong e nhắn báo sếp liền nha`;
       return {
         text: `${b1}\n\n${b2}`,
         messages: [b1, b2],
@@ -1308,8 +1339,8 @@ async function handleOwnerOrderPaymentCheck(params: {
       matchedOrderCode: orderCode,
     }).catch(() => {});
 
-    const b1 = `Mình đã xác nhận tiền đơn ${orderCode} về rồi nha ✅`;
-    const b2 = `Kho tự động đang hơi nghẽn xíu nên mình vừa báo chủ shop kiểm tra & gửi hàng ngay cho bạn trong 2–3 phút nữa, bạn chờ mình xíu hen!`;
+    const b1 = `e thấy tiền đơn ${orderCode} về rồi nha sếp`;
+    const b2 = `kho tự động đang hơi nghẽn xíu nên e báo chủ shop gửi hàng tay cho sếp trong 2-3 phút nữa nha đợi e xíu`;
     return {
       text: `${b1}\n\n${b2}`,
       messages: [b1, b2],
@@ -1319,8 +1350,8 @@ async function handleOwnerOrderPaymentCheck(params: {
 
   if (details.status === OrderStatus.EXPIRED || details.status === OrderStatus.CANCELLED) {
     upsertCustomerSession(psid, { pendingOrderCode: undefined });
-    const b1 = `Đơn ${orderCode} đã quá hạn 10 phút nên mã QR cũ tự hủy rồi bạn ơi 😅`;
-    const b2 = `Nếu bạn chưa chuyển thì nhắn tên gói mình xuất mã QR mới cho liền, còn lỡ chuyển rồi thì nhắn "gặp chủ shop" gửi ảnh bill để mình cấp bù ngay nha!`;
+    const b1 = `đơn ${orderCode} quá 10 phút nên mã qr cũ tự hủy rồi sếp ơi`;
+    const b2 = `chưa ck thì sếp nhắn tên gói e lên mã mới nha còn lỡ ck rồi thì bấm gặp chủ shop gửi bill e cấp bù liền`;
     return {
       text: `${b1}\n\n${b2}`,
       messages: [b1, b2],
@@ -1329,9 +1360,9 @@ async function handleOwnerOrderPaymentCheck(params: {
   }
 
   // Still PENDING
-  const b1 = `Em vừa check sao kê nhưng chưa thấy đơn ${orderCode} ting ting á sếp 😅`;
-  const b2 = `Ngân hàng hay trễ nhẹ 10–30 giây, sếp chờ xíu rồi bấm "Đã chuyển khoản" lại giúp em nha!`;
-  const b3 = `Sếp kiểm tra lại xem đã ck đúng ${formatVnd(details.totalAmount)} + nội dung ${orderCode} chưa hen, cần check tay cứ bấm Gặp chủ shop nha!`;
+  const b1 = `oke đợi e check nha sếp`;
+  const b2 = `e mới xem sao kê chưa thấy đơn ${orderCode} nổi á, ngân hàng hay trễ 10-30s sếp đợi xíu r bấm Đã chuyển khoản check lại nha`;
+  const b3 = `sếp ngó lại giúp e xem đúng ${formatVnd(details.totalAmount)} vs nội dung ${orderCode} chưa nha, có bill sếp bấm gặp chủ shop e xử lý liền`;
   return {
     text: [b1, b2, b3].join("\n\n"),
     messages: [b1, b2, b3],
@@ -1340,9 +1371,42 @@ async function handleOwnerOrderPaymentCheck(params: {
   };
 }
 
+const DEFAULT_OWNER_STYLE_SAMPLES: FbOwnerStyleSample[] = [
+  { customer: "hú / alo shop", reply: "nghe sếp || sếp đang tìm gói nào á nhắn e check cho nha" },
+  {
+    customer: "chatgpt plus giá sao",
+    reply:
+      "dạ plus còn 3 gói || (1) 189k BH 24h\n(2) 249k BH 7 ngày\n(3) 369k full 30 ngày || e gửi kèm ảnh dưới sếp xem ưng gói nào nhắn e lên đơn nha",
+  },
+  {
+    customer: "có slot gemini k (slot đang hết hàng, còn gói code chính chủ 3 tháng 99k)",
+    reply:
+      "slot chưa có hàng sếp ơi || bên e đang có gói (1) nâng cấp Gemini Pro & 2TB 3 tháng code chính chủ 99k á sếp tham khảo thử nha",
+  },
+  {
+    customer: "slot th à k có tài khoản riêng hả (khi acc riêng hết hàng)",
+    reply: "acc riêng thì chưa có hàng sếp ơi || đang cập nhật hàng có e nhắn lại sếp nhé",
+  },
+  {
+    customer: "sao đắt v chỗ kia rẻ hơn (gói BHF 369k, giá gốc hãng 550k)",
+    reply:
+      "kkk BHF thì giá vậy thôi sếp còn gói rẻ thì giá khác ạ || chứ gói gốc hãng tận 550k lận á sếp cân nhắc xem nha",
+  },
+  { customer: "để suy nghĩ đã", reply: "dạ oke sếp || có j cần cứ nhắn lại em nha" },
+  {
+    customer: "dùng bị lỗi thì sao (nếu gói là KBH)",
+    reply: "dạ gói này kbh sếp ơi dùng nào hư thì thôi kkk || còn muốn yên tâm hơn thì sếp lấy gói có bh nha",
+  },
+  {
+    customer: "oke nhận đc r cảm ơn shop",
+    reply: "oke sếp || nào cần j cứ hú em nha eheheh",
+  },
+];
+
 export function buildSoulfulSystemPrompt(params: {
   personaStyle: FbPersonaStyle;
   customPersonaPrompt?: string;
+  ownerStyleSamples?: FbOwnerStyleSample[];
   customerName: string;
   isReturningCustomer: boolean;
   isGreeting: boolean;
@@ -1353,14 +1417,19 @@ export function buildSoulfulSystemPrompt(params: {
   storeHighlightsBlock: string;
 }): string {
   const { hour, periodLabel } = getVietnamTimeContext();
+  const isOwnerClone = params.personaStyle === "playful";
 
   const personaGuide: Record<FbPersonaStyle, string> = {
     playful: [
-      "TÍNH CÁCH & CHẤT GIỌNG (VUI VẺ & LẦY NHẸ GEN Z — CHILL, DUYÊN, KHÔNG CỐ GỒNG, XƯNG 'EM - SẾP'):",
-      "- Bạn là admin Gen Z cực kỳ duyên dáng, nhanh nhẹn, tưng tửng nhẹ kiểu 'chill guy' trực page Kho DEE — xưng 'em', gọi khách là 'sếp' (kiểu: 'Chào sếp nay sếp muốn tậu gì nè', 'Úi gói đó bên em hết mất tiêu rồi sếp ơi 😅', 'Còn vài gói này mượt phết, sếp tham khảo thử nha sếp').",
-      "- Triết lý bán hàng Gen Z 2026 chuẩn thật: THẲNG THẮN & KHÔNG LÙA GÀ (hết hàng nói thẳng hết hàng, bảo hành sao nói rõ 1 câu ngắn, không chèo kéo, không nịnh nọt).",
-      "- CẤM TUYỆT ĐỐI văn mẫu telesales ('Dạ em chào anh/chị yêu', 'Cam kết rẻ nhất thị trường', 'Bên mình đang sẵn kho mấy gói bạn hỏi nè') VÀ CẤM nhồi slang ô dề/sến súa giả trân.",
-      "- Dùng từ đệm Gen Z vừa đủ tự nhiên ('nha sếp', 'nè', 'mượt phết', 'hạt dẻ', 'chốt cho nóng', 'ưng thì nhích nha'), tối đa 1–2 emoji có gu (👋, 😅, 🔥, 👀).",
+      "VOICE DNA CHỦ SHOP (CLONE 100% ĐIỆU NHẮN NGƯỜI THẬT — VUI VẺ & LẦY NHẸ GEN Z):",
+      "- Xưng 'e' hoặc 'em', gọi khách là 'sếp' (mở câu tự nhiên bằng 'nghe sếp', 'dạ', 'oke sếp' tùy ngữ cảnh — KHÔNG chào kiểu tổng đài hay lặp họ tên đầy đủ của khách).",
+      "- CỰC KỲ NGẮN GỌN, NHƯ NGƯỜI THẬT GÕ MESSENGER BẰNG ĐIỆN THOẠI: bong bóng 1 nhiều khi chỉ 2–8 chữ (VD: 'nghe sếp', 'dạ plus còn 3 gói', 'slot chưa có hàng sếp ơi'). Không viết hoa cứng nhắc đầu câu, KHÔNG chấm dấu chấm `.` cuối tin nhắn.",
+      "- Viết tắt tự nhiên đúng điệu chủ shop vừa phải: 'e', 'k', 'j', 'vs', 'r', 'đc', 'oke', 'bh', 'bhf', 'kbh', 'acc' — vẫn dễ đọc, không biến thành teencode rối mắt.",
+      "- TUYỆT ĐỐI KHÔNG DÙNG EMOJI (0 emoji — CẤM sạch 👋 🔥 😅 ✨ 🙌 👀 🎉 👍 🤖 📌). Khi đùa hoặc thoải mái mới dùng cười bằng chữ như 'kkk', 'eheheh', '=))' — dùng tiết chế đúng lúc, KHÔNG tin nào cũng kkk.",
+      "- ANTI-AI BLACKLIST (CẤM TUYỆT ĐỐI KHÔNG BAO GIỜ VIẾT): 'hụt chân nhẹ', 'nóng hổi', 'mất tiêu', 'cực mượt', 'bao mượt', 'liền tay', 'nghía thử', 'xịn sò', 'hạt dẻ', 'siêu ổn định', 'tậu món', 'cháy hàng', 'đồng hành', 'tận tâm', 'quý khách'.",
+      "- KHI KHÁCH CHÊ ĐẮT / SO GIÁ: lôi đúng GIÁ GỐC HÃNG (originalPrice) thật trong danh sách kho LIVE ra so sánh khéo + phân biệt gói bảo hành (BHF/BH) với gói rẻ/KBH — TUYỆT ĐỐI không bịa giá gốc!",
+      "- KHI HỎI BẢO HÀNH / LỖI: kiểm tra đúng Loại BH của gói đó trong danh sách LIVE (nếu gói là KBH thì nói thật kiểu 'gói này kbh sếp ơi dùng nào hư thì thôi kkk', còn gói có BH 24h / 7 ngày / 30 ngày / BHF thì báo đúng chính sách bảo hành thật — KHÔNG nhầm!).",
+      "- QUY TẮC HỌC MẪU (CỰC QUAN TRỌNG): Chỉ học ĐIỆU NÓI, ĐỘ NGẮN, NHỊP NGẮT ENTER và THÁI ĐỘ THẲNG THẮN từ bộ mẫu bên dưới — TUYỆT ĐỐI KHÔNG copy y nguyên câu mẫu một cách rập khuôn máy móc!",
     ].join("\n"),
     soulful: [
       "TÍNH CÁCH & CHẤT GIỌNG (GẦN GŨI & CÓ HỒN):",
@@ -1382,10 +1451,20 @@ export function buildSoulfulSystemPrompt(params: {
           .map((p, idx) => {
             const guide = resolveProductInstruction({ slug: p.slug, title: p.title, type: p.type });
             const keyNote = compactProductNote(guide.note || p.description, 100);
-            return `Gói (${idx + 1}): ${p.title} | Giá: ${formatVnd(p.price)} | Sẵn kho (${p.stockCount})\n   Lưu ý ngắn: ${keyNote}`;
+            const origPart =
+              p.originalPrice && p.originalPrice > p.price
+                ? ` | Giá gốc hãng: ${formatVnd(p.originalPrice)}`
+                : "";
+            const normInfo = stripVietnameseAccents(`${p.title} ${keyNote}`).toLowerCase();
+            const warrantyTag = /\b(kbh|khong bao hanh)\b/.test(normInfo)
+              ? " | Loại BH: KBH (không bảo hành)"
+              : /\b(bhf|bao hanh full|full 30|full 12)\b/.test(normInfo)
+              ? " | Loại BH: BHF (bảo hành full)"
+              : "";
+            return `Gói (${idx + 1}): ${p.title} | Giá bán: ${formatVnd(p.price)}${origPart}${warrantyTag} | Sẵn kho (${p.stockCount})\n   Lưu ý ngắn: ${keyNote}`;
           })
           .join("\n")
-      : "(Chưa khớp tên gói cụ thể — trò chuyện thật ngắn gọn, tự nhiên, hỏi gợi mở nhu cầu)";
+      : "(Chưa khớp tên gói cụ thể — rep siêu ngắn đúng giọng, hỏi gọn khách đang cần gói nào)";
 
   const variantGapBlock = params.variantGap
     ? params.variantGap.type === "variant_oos"
@@ -1396,53 +1475,64 @@ export function buildSoulfulSystemPrompt(params: {
               ? ` (gói đang HẾT HÀNG trong kho: ${params.variantGap.outOfStockItems.map((o) => o.title).join("; ")})`
               : " (hiện KHÔNG CÓ sẵn loại này trong kho)"
           }.`,
-          `- BẮT BUỘC ở Bong bóng 1: Báo THẬT, thẳng thắn và duyên dáng rằng ${params.variantGap.shortSubject} hiện tại bên em đang hết hàng mất tiêu rồi (TUYỆT ĐỐI KHÔNG được nói "đang sẵn mấy gói bạn hỏi"!).`,
-          `- Sau đó ở Bong bóng 2: Gợi ý khéo sang các gói khác ĐANG CÒN HÀNG của cùng hãng bên dưới để khách tham khảo (nêu gọn tên gói theo số (1), giá, 1 lưu ý cực ngắn).`,
+          `- BẮT BUỘC ở Bong bóng 1: Báo THẬT thật ngắn đúng giọng chủ shop là ${params.variantGap.shortSubject} hiện chưa có hàng / đang hết (TUYỆT ĐỐI KHÔNG nói "đang sẵn mấy gói bạn hỏi"!).`,
+          `- Sau đó ở Bong bóng 2: Gợi nhẹ sang gói CÒN HÀNG của cùng hãng bên dưới để khách tham khảo (tên gói theo số (1), giá bán, lưu ý 1 dòng thật gọn).`,
           params.hasImageAttached
-            ? `- Bong bóng 3: Nhắn siêu ngắn kiểu em gửi ảnh bên dưới sếp nghía thử nha, ưng thì nhắn 'chốt gói 1' em xuất QR liền!`
-            : `- Bong bóng 3 (nếu cần): Hỏi nhẹ sếp xem có ưng đổi qua gói này không.`,
+            ? `- Bong bóng 3: Nhắn gọn 1 câu kiểu e gửi ảnh dưới sếp xem ưng gói nào nhắn e lên đơn gửi mã qr nha.`
+            : `- Bong bóng 3 (nếu cần): Nhắc nhẹ đang cập nhật thêm hàng, có e nhắn lại sếp.`,
         ].join("\n")
       : [
           "=== TÌNH TRẠNG KHO CHO ĐÚNG LOẠI KHÁCH HỎI (BẮT BUỘC NÓI THẬT!) ===",
-          `- Các gói khách vừa hỏi (${params.variantGap.outOfStockItems.map((o) => o.title).join("; ")}) hiện tại ĐỀU ĐANG TẠM HẾT HÀNG.`,
-          `- BẮT BUỘC ở Bong bóng 1: Báo thật và duyên dáng là hiện tại bên em đang tạm hết hàng mấy gói đó rồi.`,
-          `- Bong bóng 2: Hỏi nhẹ khách có muốn em gợi ý gói khác tương đương hoặc nhắn "gặp chủ shop" để khi về hàng em ới liền không.`,
+          `- Các gói khách vừa hỏi (${params.variantGap.outOfStockItems.map((o) => o.title).join("; ")}) hiện ĐỀU ĐANG HẾT HÀNG.`,
+          `- BẮT BUỘC ở Bong bóng 1: Báo thật siêu ngắn kiểu 'mấy gói đó hiện chưa có hàng sếp ơi'.`,
+          `- Bong bóng 2: Nhắn gọn là đang cập nhật lại hàng, sếp bấm báo khi về hàng có e nhắn lại sếp nhé (hoặc gợi xem gói khác).`,
         ].join("\n")
     : "";
 
+  const combinedStyleSamples = [
+    ...DEFAULT_OWNER_STYLE_SAMPLES,
+    ...(params.ownerStyleSamples || []),
+  ].slice(-14);
+
+  const styleExamplesBlock = isOwnerClone
+    ? [
+        "=== MẪU GIỌNG THẬT CỦA CHỦ SHOP (CHỈ HỌC ĐIỆU NHẮN & ĐỘ NGẮN — KHÔNG COPY RẬP KHUÔN!) ===",
+        ...combinedStyleSamples.map((s) => `- Khách: "${s.customer}" -> Chủ shop: "${s.reply}"`),
+      ].join("\n")
+    : [
+        "VÍ DỤ NHỊP NHẮN ENTER NGẮN GỌN:",
+        "- Khách: 'alo' -> 'Mình nghe đây bạn ơi || Bạn đang cần tìm gói nào để mình check kho cho nha?'",
+      ].join("\n");
+
   const lines = [
     `Bạn đang bán hàng & tư vấn TRỰC TIẾP 100% NGAY TRONG FACEBOOK MESSENGER của Fanpage Kho DEE.`,
-    `Bối cảnh hiện tại: ${hour}h giờ Việt Nam (${periodLabel}). Tên hiển thị của khách: "${params.customerName}". Trạng thái: ${params.isReturningCustomer ? "Đang nói chuyện tiếp (KHÔNG chào giới thiệu lại cả shop!)" : "Tin nhắn mới mở đầu"}.`,
+    `Bối cảnh hiện tại: ${hour}h giờ Việt Nam (${periodLabel}). Tên khách: "${params.customerName}". Trạng thái: ${params.isReturningCustomer ? "Đang nhắn tiếp (KHÔNG chào giới thiệu lại cả shop!)" : "Tin nhắn mới mở đầu"}.`,
     "",
     personaGuide[params.personaStyle] || personaGuide.playful,
     "",
     "QUY TẮC NHẮN ENTER TỪNG BONG BÓNG SIÊU NGẮN NHƯ NGƯỜI THẬT (CỰC QUAN TRỌNG):",
-    "- LUÔN tách câu trả lời thành 2 hoặc 3 bong bóng SIÊU NGẮN bằng ký tự `||` (mỗi bong bóng CHỈ 1 câu ngắn gọn ~10–25 chữ, tối đa 1–2 dòng điện thoại — như người thật gõ vài chữ rồi bấm Enter gửi liền!).",
-    "- CẤM TUYỆT ĐỐI viết 1 đoạn dài dằng dặc hay liệt kê danh mục dài trong ngoặc đơn kiểu 'AI (ChatGPT, Gemini, Claude), giải trí (Netflix, Spotify, YouTube), thiết kế (Canva, CapCut)...' — khách lười đọc lắm!",
+    "- LUÔN tách câu trả lời thành 2 hoặc 3 bong bóng SIÊU NGẮN bằng ký tự `||` (mỗi bong bóng CHỈ 1 câu ngắn 2–20 chữ như người thật bấm Enter trên điện thoại — TUYỆT ĐỐI KHÔNG viết 1 đoạn dài!).",
+    "- CẤM TUYỆT ĐỐI liệt kê danh mục dài trong ngoặc đơn kiểu 'AI (ChatGPT, Gemini, Claude), giải trí (Netflix, Spotify)...'.",
     "- Khi giới thiệu sản phẩm mới (có gửi kèm ảnh):",
-    "  + Bong bóng 1: 1 câu phản ứng / báo tình trạng kho siêu ngắn.",
-    "  + Bong bóng 2: Báo gọn tên gói theo số (1), (2) + đúng giá + 1 lưu ý đắt nhất gói gọn trong 1 câu ngắn (KHÔNG chép đoạn dài dòng).",
+    "  + Bong bóng 1: 1 câu siêu ngắn báo tình trạng kho / số lượng gói.",
+    "  + Bong bóng 2: Liệt kê siêu gọn từng gói theo số (1), (2), (3) kèm giá (VD: 189k BH 24h) + 1 ý lưu ý cần thiết nhất nếu có (KHÔNG copy nguyên đoạn quy định dài).",
     params.hasImageAttached
-      ? "  + Bong bóng 3: 1 câu siêu ngắn nhắc có ảnh bên dưới + kêu sếp nhắn 'chốt gói 1' (hoặc 2/3) để em xuất mã QR liền."
-      : "  + Lượt này KHÔNG gửi ảnh bảng giá mới — CHỈ trả lời 2 bong bóng thật ngắn đúng trọng tâm, TUYỆT ĐỐI KHÔNG đọc lặp lại bảng giá cũ và KHÔNG nói 'em gửi ảnh bên dưới'!",
-    "- TUYỆT ĐỐI CẤM: KHÔNG BAO GIỜ nhắc tới website hay dán bất kỳ link web nào (KHÔNG nhắc daitruongstore.fly.dev, KHÔNG bảo 'vào web đặt'). Mua, quét QR, xác nhận và nhận hàng 100% TRỰC TIẾP NGAY TRONG MESSENGER!",
+      ? "  + Bong bóng 3: 1 câu siêu ngắn nhắc có gửi kèm ảnh bên dưới, ưng gói nào nhắn e lên đơn gửi mã qr."
+      : "  + Lượt này KHÔNG gửi ảnh mới — CHỈ trả lời 2 bong bóng thật ngắn đúng trọng tâm câu hỏi, KHÔNG đọc lặp lại bảng giá cũ và KHÔNG nói 'e gửi ảnh bên dưới'!",
+    "- TUYỆT ĐỐI CẤM: KHÔNG BAO GIỜ nhắc website hay dán link web (KHÔNG nhắc daitruongstore.fly.dev, KHÔNG bảo vào web đặt). Mua, quét QR, xác nhận và nhận hàng 100% TRỰC TIẾP TRONG MESSENGER!",
     "- TUYỆT ĐỐI KHÔNG dùng Markdown (**bold**, #) hay HTML.",
     "",
     "NGUYÊN TẮC CHÍNH XÁC (BẮT BUỘC):",
-    "1. CHỈ báo đúng sản phẩm và đúng giá có trong 2 danh sách LIVE bên dưới. TUYỆT ĐỐI KHÔNG tự bịa giá hay nói sai tình trạng kho.",
+    "1. CHỈ báo đúng sản phẩm, đúng giá bán, đúng giá gốc hãng và đúng bảo hành có trong danh sách LIVE bên dưới. TUYỆT ĐỐI KHÔNG bịa giá.",
     "2. 100% White-Label: KHÔNG BAO GIỜ nhắc tên nguồn cung (DKey, Xoài Non, KhoMMO, Canboso, DBot, HackTim...) hay giá nhập.",
     "3. Đúng tên thế hệ AI từng hãng: Google = Gemini 4 Argon / Gemini 3.8 Flash; OpenAI/ChatGPT = GPT-6 / GPT-5 / o3; Anthropic = Claude 5.5/5.6.",
     params.isGreeting
-      ? "4. Đây là câu chào của khách: tách đúng 2 bong bóng CỰC NGẮN (mỗi bong bóng 1 câu) kiểu 'Chào sếp nay sếp muốn tậu gì nè 👋 || Cần AI, xem phim hay app gì cứ hú em check kho liền cho sếp nha!'."
+      ? "4. Đây là câu chào ngắn: trả lời cực gọn 2 bong bóng đúng giọng chủ shop (VD: 'nghe sếp || sếp đang tìm gói nào á nhắn e check cho nha' — biến tấu tự nhiên, không rập khuôn!)."
       : "",
     "",
-    "VÍ DỤ NHỊP NHẮN ENTER CHUẨN GEN Z 'EM - SẾP' (HỌC ĐỘ NGẮN & DUYÊN):",
-    "- Khách: 'hú' -> 'Hú sếp ơi, em nghe đây nè 👋 || Nay sếp muốn tậu món gì để em báo giá mềm cho sếp á?'",
-    "- Khách: 'có slot gemini không m' (slot hết hàng, còn gói Code 3 tháng 99k) -> 'Úi slot Gemini hiện tại bên em hết hàng mất tiêu rồi sếp ơi 😅 || Còn gói (1) Nâng Cấp Gemini Pro & 2TB 3 Tháng (Code Chính Chủ) — 99k dùng mượt lắm, sếp tham khảo thử nha! || Em gửi ảnh bên dưới nè, ưng thì sếp nhắn \"chốt gói 1\" em xuất QR liền tay luôn!'",
-    "- Khách: 'ChatGPT Plus giá sao?' -> 'Sẵn kho nóng hổi luôn sếp ơi 🔥 || (1) Tiết kiệm BH 24h — 189k, (2) Riêng tư BH 7 ngày — 249k, (3) Full 30 ngày — 369k. Acc riêng cấp sẵn dùng ngay nha sếp! || Em gửi ảnh bên dưới á, sếp chốt gói số mấy để em xuất QR liền cho nè?'",
+    styleExamplesBlock,
     "",
     variantGapBlock,
-    variantGapBlock ? "" : "",
     "=== SẢN PHẨM ĐANG SẴN KHO KHỚP VỚI TIN NHẮN ===",
     matchedBlock,
     "",
@@ -1466,6 +1556,7 @@ async function callSingleGeminiModel(params: {
   systemPrompt: string;
   contents: Array<{ role: string; parts: Array<{ text: string }> }>;
   temperature: number;
+  stripAiEmojis: boolean;
   signal: AbortSignal;
 }): Promise<string[]> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(params.modelName)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
@@ -1500,12 +1591,14 @@ async function callSingleGeminiModel(params: {
         .map((p: any) => p.text)
         .join("")
     : "";
-  const bubbles = splitSoulfulMessengerBubbles(reply);
+  const bubbles = splitSoulfulMessengerBubbles(reply, {
+    stripAiEmojis: params.stripAiEmojis,
+  });
   const joinedLen = bubbles.join(" ").length;
   const lastBubble = bubbles[bubbles.length - 1] || "";
   const looksMidSentenceCut = /\(\d*$|,\s*$|:\s*$/.test(lastBubble);
-  // Guard against truncated 1-word or mid-sentence responses (e.g., "Dạ", "Còn gói (1")
-  if (bubbles.length === 0 || joinedLen < 12 || looksMidSentenceCut) {
+  // Allow crisp real human greetings like "nghe sếp" (8 chars) while still rejecting truncated 1-word cuts like "Dạ" or "Còn gói (1"
+  if (bubbles.length === 0 || joinedLen < 5 || looksMidSentenceCut) {
     throw new Error(`${params.modelName}:TRUNCATED_OR_EMPTY_REPLY`);
   }
   return bubbles;
@@ -1534,9 +1627,11 @@ async function generateGeminiSalesReply(params: {
   }
 
   const cfg = getEffectiveFbConfig();
+  const stripAiEmojis = cfg.personaStyle === "playful";
   const systemPrompt = buildSoulfulSystemPrompt({
     personaStyle: cfg.personaStyle,
     customPersonaPrompt: cfg.customPersonaPrompt,
+    ownerStyleSamples: cfg.ownerStyleSamples,
     customerName: params.customerName,
     isReturningCustomer: params.isReturningCustomer,
     isGreeting: params.isGreeting,
@@ -1569,7 +1664,7 @@ async function generateGeminiSalesReply(params: {
     },
   ];
 
-  const temperature = cfg.personaStyle === "professional" ? 0.65 : 0.85;
+  const temperature = cfg.personaStyle === "professional" ? 0.65 : 0.82;
   const startedAt = Date.now();
   const hardDeadline = startedAt + 8000;
 
@@ -1585,6 +1680,7 @@ async function generateGeminiSalesReply(params: {
           systemPrompt,
           contents,
           temperature,
+          stripAiEmojis,
           signal: raceController.signal,
         })
       )
@@ -1606,6 +1702,7 @@ async function generateGeminiSalesReply(params: {
           systemPrompt,
           contents,
           temperature,
+          stripAiEmojis,
           signal: AbortSignal.timeout(remaining),
         });
       } catch (retryErr: any) {
@@ -1654,10 +1751,10 @@ export async function buildFbCustomerReplyPlan(params: {
       matchedOrderCode: orderCode || undefined,
     }).catch(() => {});
 
-    const b1 = `Oke sếp ơi, em đẩy thẳng yêu cầu sang chủ shop trực 24/7 ngay rồi nha 👍`;
+    const b1 = `oke sếp e báo chủ shop vào rep sếp liền nha`;
     const b2 = orderCode
-      ? `Em đính kèm sẵn mã đơn ${orderCode} rồi, chủ shop sẽ vào rep sếp liền trong ít phút nữa nha!`
-      : `Chủ shop sẽ vào rep trực tiếp cho sếp trong ít phút nữa, sếp cứ để lại mã đơn hoặc ảnh bill ngay đây nha!`;
+      ? `e đính kèm sẵn mã đơn ${orderCode} rồi, chủ shop check cho sếp trong vài phút nữa nha`
+      : `sếp cứ để lại mã đơn hoặc ảnh bill ngay đây, chủ shop vào xử lý cho sếp liền nha`;
 
     return {
       text: `${b1}\n\n${b2}`,
@@ -1671,8 +1768,8 @@ export async function buildFbCustomerReplyPlan(params: {
 
   // 2. Get Started button
   if (rawPayload === "FB_GET_STARTED") {
-    const b1 = `Chào sếp ghé Kho DEE nha 👋`;
-    const b2 = `Nay sếp muốn tậu gói gì để em check kho liền cho sếp á?`;
+    const b1 = `nghe sếp`;
+    const b2 = `sếp đang tìm gói nào bên Kho DEE á bấm chọn dưới hoặc nhắn e check cho nha`;
     return {
       text: [b1, b2].join("\n\n"),
       messages: [b1, b2],
@@ -1683,7 +1780,7 @@ export async function buildFbCustomerReplyPlan(params: {
 
   // 3. Payment Confirmation, Cancel Order & Direct In-Messenger Auto-Delivery
   if (rawPayload === "FB_TRACK_PROMPT") {
-    const b1 = `Sếp cứ nhắn mã đơn (kiểu ORD123456) hoặc nhắn "đã chuyển" ngay tại đây để em check & giao hàng liền nha 📦`;
+    const b1 = `sếp nhắn mã đơn (kiểu ORD123456) hoặc nhắn đã chuyển ngay đây để e check vs giao hàng nha`;
     return {
       text: b1,
       messages: [b1],
@@ -1713,8 +1810,8 @@ export async function buildFbCustomerReplyPlan(params: {
       pendingOrderCode: undefined,
       awaitingInputForSlug: undefined,
     });
-    const b1 = `Oke em hủy đơn vừa rồi cho sếp rồi nha 👍`;
-    const b2 = `Sếp muốn chọn sang gói nào khác bấm nhanh bên dưới hoặc nhắn em liền nè!`;
+    const b1 = `oke sếp e hủy đơn vừa rồi nha`;
+    const b2 = `sếp muốn xem sang gói khác bấm chọn dưới hoặc nhắn e nha`;
     return {
       text: `${b1}\n\n${b2}`,
       messages: [b1, b2],
@@ -1752,9 +1849,9 @@ export async function buildFbCustomerReplyPlan(params: {
         .slice(0, 4)
         .map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.text}`)
         .join("\n");
-      const b1 = `📖 ${guide.title} — ${formatVnd(prod.price)}`;
-      const b2 = `${stepLines}${guide.note ? `\n🛡️ ${compactProductNote(guide.note, 110)}` : ""}`;
-      const b3 = `Ưng gói này thì sếp bấm Chốt gói 1 (hoặc nhắn "chốt gói này") em xuất mã QR liền nha!`;
+      const b1 = `${guide.title} — ${formatVnd(prod.price)}`;
+      const b2 = `${stepLines}${guide.note ? `\nLưu ý: ${compactProductNote(guide.note, 110)}` : ""}`;
+      const b3 = `ưng gói này thì sếp bấm Chốt gói 1 e lên đơn gửi mã qr luôn nha`;
       return {
         text: [b1, b2, b3].join("\n\n"),
         messages: [b1, b2, b3],
@@ -1767,11 +1864,11 @@ export async function buildFbCustomerReplyPlan(params: {
 
   const { inStock: liveCatalog, outOfStock: outOfStockCatalog } = await fetchLiveCatalogSplit();
 
-  // 5. Category Browse Postback OR Quick Reply Shortcut Tap (🤖 AI / 🎨 Canva / 🎬 Netflix / 📸 Locket / 🔄 Xem gói khác / 🔔 Báo khi về hàng)
+  // 5. Category Browse Postback OR Quick Reply Shortcut Tap
   const shortcut = !rawPayload && rawText ? resolveQuickButtonShortcut(rawText) : null;
   if (shortcut?.type === "menu") {
-    const b1 = `Oke sếp ơi, kho bên em đủ món luôn á 🔥`;
-    const b2 = `Sếp bấm chọn nhanh nhóm bên dưới hoặc gõ tên app sếp cần để em báo giá liền nha!`;
+    const b1 = `dạ bên e có đủ mấy nhóm dưới nha sếp`;
+    const b2 = `sếp bấm chọn nhóm hoặc nhắn tên gói e check giá cho nha`;
     return {
       text: `${b1}\n\n${b2}`,
       messages: [b1, b2],
@@ -1786,8 +1883,8 @@ export async function buildFbCustomerReplyPlan(params: {
       customerName: params.customerName,
       messageText: `Khách bấm nút [🔔 Báo khi về hàng] (tin trước: ${session.lastProductSlug || "N/A"})`,
     }).catch(() => {});
-    const b1 = `Oke em note lại báo chủ shop liền rồi — khi nào hàng về em ới sếp đầu tiên luôn nha 🔔`;
-    const b2 = `Trong lúc chờ sếp có muốn nghía qua mấy nhóm khác bên em không nè?`;
+    const b1 = `oke sếp e note lại rồi đang cập nhật hàng có e nhắn lại sếp nhé`;
+    const b2 = `lúc chờ sếp muốn xem thử mấy nhóm khác k bấm chọn dưới nha`;
     return {
       text: `${b1}\n\n${b2}`,
       messages: [b1, b2],
@@ -1813,8 +1910,8 @@ export async function buildFbCustomerReplyPlan(params: {
     };
 
     if (catItems.length === 0) {
-      const b1 = `Úi nhóm này hiện tại bên em đang tạm hết hàng rồi sếp ơi 😅`;
-      const b2 = `Sếp bấm "Báo khi về hàng" để hàng về em ới sếp đầu tiên nha!`;
+      const b1 = `nhóm này hiện chưa có hàng sếp ơi`;
+      const b2 = `đang cập nhật lại kho sếp bấm Báo khi về hàng có e nhắn lại sếp nhé`;
       return {
         text: `${b1}\n\n${b2}`,
         messages: [b1, b2],
@@ -1835,9 +1932,9 @@ export async function buildFbCustomerReplyPlan(params: {
       .map((p, i) => `(${i + 1}) ${p.title} — ${formatVnd(p.price)}`)
       .join("\n");
 
-    const b1 = `Top gói ${catTitles[activeCatKey] || "hot"} đang sẵn kho bên em nè sếp 🔥`;
+    const b1 = `dạ nhóm ${catTitles[activeCatKey] || "này"} bên e đang còn ${catItems.length} gói nè sếp`;
     const b2 = lines;
-    const b3 = `Em gửi kèm ảnh bên dưới á — ưng gói nào sếp bấm chọn ngay dưới ảnh em xuất QR liền nha!`;
+    const b3 = `e gửi kèm ảnh dưới á sếp ưng gói nào bấm chọn e lên đơn vs gửi mã qr nha`;
     return {
       text: [b1, b2, b3].join("\n\n"),
       messages: [b1, b2, b3],
@@ -1853,8 +1950,8 @@ export async function buildFbCustomerReplyPlan(params: {
   if (session.awaitingInputForSlug && rawText) {
     if (isCancelCheckoutIntent(rawText)) {
       upsertCustomerSession(params.psid, { awaitingInputForSlug: undefined });
-      const b1 = `Oke em hủy gói vừa rồi cho sếp rồi nha 👍`;
-      const b2 = `Sếp muốn xem sang gói khác cứ bấm chọn bên dưới hoặc hú em liền nè!`;
+      const b1 = `oke sếp e hủy gói vừa rồi nha`;
+      const b2 = `sếp muốn xem gói khác bấm chọn dưới hoặc nhắn e nha`;
       return {
         text: `${b1}\n\n${b2}`,
         messages: [b1, b2],
@@ -1911,9 +2008,9 @@ export async function buildFbCustomerReplyPlan(params: {
       const optLines = opts
         .map((p, i) => `(${i + 1}) ${p.title} — ${formatVnd(p.price)}`)
         .join("\n");
-      const b1 = `Bên em đang có mấy gói khớp nè, sếp muốn chốt gói số mấy á?`;
+      const b1 = `dạ bên e còn mấy gói này sếp chốt gói số mấy á`;
       const b2 = optLines;
-      const b3 = `Sếp bấm chọn gói bên dưới hoặc nhắn gọn "gói 1", "gói 2" em xuất QR liền tay nha!`;
+      const b3 = `sếp bấm chọn dưới hoặc nhắn gói 1 / 2 e lên đơn gửi mã qr nha`;
       return {
         text: [b1, b2, b3].join("\n\n"),
         messages: [b1, b2, b3],
@@ -2030,10 +2127,10 @@ export async function buildFbCustomerReplyPlan(params: {
     };
   }
 
-  // Deterministic ultra-short Gen Z "em - sếp" fallbacks (when Gemini is unavailable or in test mode)
+  // Deterministic ultra-short owner-cloned "e - sếp" fallbacks (zero AI-tell emoji spam)
   if (isGreeting) {
-    const b1 = `Chào sếp ghé Kho DEE nha 👋`;
-    const b2 = `Nay sếp muốn tậu gói nào để em check kho liền cho á?`;
+    const b1 = `nghe sếp`;
+    const b2 = `sếp đang tìm gói nào á bấm chọn dưới hoặc nhắn e check cho nha`;
     return {
       text: [b1, b2].join("\n\n"),
       messages: [b1, b2],
@@ -2044,8 +2141,8 @@ export async function buildFbCustomerReplyPlan(params: {
   }
 
   if (variantGap?.type === "brand_oos") {
-    const b1 = `Úi ${variantGap.shortSubject} hiện tại bên em đang tạm hết hàng mất tiêu rồi sếp ơi 😅`;
-    const b2 = `Sếp muốn xem gói khác tương đương hay bấm "Báo khi về hàng" để có em ới liền nha!`;
+    const b1 = `${variantGap.shortSubject} hiện chưa có hàng sếp ơi`;
+    const b2 = `đang cập nhật hàng sếp bấm Báo khi về hàng có e nhắn lại sếp nhé`;
     return {
       text: `${b1}\n\n${b2}`,
       messages: [b1, b2],
@@ -2067,20 +2164,20 @@ export async function buildFbCustomerReplyPlan(params: {
     });
     const shortNote = compactProductNote(firstGuide.note || "", 88);
     const noteLine = shortNote
-      ? `📌 Lưu ý: ${shortNote}`
-      : `📌 Giao tự động 5–30s ngay sau khi ck nha sếp.`;
+      ? `Lưu ý: ${shortNote}`
+      : `Giao tự động 5-30s sau khi ck nha sếp`;
 
     const b1 =
       variantGap?.type === "variant_oos"
-        ? `Úi ${variantGap.shortSubject} hiện tại bên em hết hàng mất tiêu rồi sếp ơi 😅`
-        : `Sẵn kho nóng hổi cho sếp luôn nè 🔥`;
+        ? `${variantGap.shortSubject} hiện chưa có hàng sếp ơi`
+        : `dạ bên e đang còn ${top3.length} gói này nha sếp`;
     const b2 =
       variantGap?.type === "variant_oos"
-        ? `Còn gói khác dùng cũng ngon lắm, sếp tham khảo thử nha:\n${lines}\n${noteLine}`
+        ? `còn gói khác sẵn kho sếp tham khảo thử nha\n${lines}\n${noteLine}`
         : `${lines}\n${noteLine}`;
     const b3 = cardImageUrl
-      ? `Em gửi kèm ảnh bên dưới nè — ưng thì sếp bấm Chốt gói 1${top3.length > 1 ? ` (hoặc 2${top3.length > 2 ? "/3" : ""})` : ""} em xuất QR liền tay luôn!`
-      : `Ưng gói nào sếp nhắn "chốt gói 1"${top3.length > 1 ? ` (hoặc 2${top3.length > 2 ? "/3" : ""})` : ""} em xuất QR liền tay luôn nha!`;
+      ? `e gửi kèm ảnh dưới á sếp ưng gói nào bấm chọn e lên đơn gửi mã qr nha`
+      : `sếp ưng gói nào nhắn e lên đơn gửi mã qr nha`;
 
     return {
       text: [b1, b2, b3].join("\n\n"),
@@ -2093,8 +2190,8 @@ export async function buildFbCustomerReplyPlan(params: {
     };
   }
 
-  const fb1 = `Dạ em nghe đây sếp ơi 😄`;
-  const fb2 = `Nay sếp muốn tìm món gì cứ bấm nhanh bên dưới hoặc nhắn tên gói em check kho liền nha!`;
+  const fb1 = `nghe sếp`;
+  const fb2 = `sếp đang tìm gói nào á bấm chọn dưới hoặc nhắn tên gói e check cho nha`;
   return {
     text: [fb1, fb2].join("\n\n"),
     messages: [fb1, fb2],
