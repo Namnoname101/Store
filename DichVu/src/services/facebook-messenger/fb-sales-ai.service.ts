@@ -1137,6 +1137,23 @@ function isCheckoutIntent(
   ) {
     return true;
   }
+
+  // Explicit direct purchase statement like "t mua api claude gói 30$ á", "mua locket 1 năm", "e lấy netflix 4k"
+  // (strictly excluded if customer is asking price/stock/questions)
+  const isAskingQuestion =
+    text.includes("?") ||
+    /\b(gia|bao nhieu|nhieu|con khong|con ko|con k|co khong|co ko|co k|sao|the nao|khac gi|la gi|tu van|hoi|tham khao|xem thu|dung duoc|bao hanh|duoc khong|duoc ko|duoc k|dc k|dc ko)\b/.test(
+      norm
+    );
+  if (
+    !isAskingQuestion &&
+    /^(?:(?:t|tao|e|em|m|minh|a|anh|c|chi|ok|oke|oki|da|vay|the|cho\s+(?:t|tao|e|em|minh|a|anh|c|chi))\s+)*(?:muon\s+)?(?:mua|chot|lay|dat|order)\s+\S+/.test(
+      norm
+    )
+  ) {
+    return true;
+  }
+
   if (hasPresentedOptions) {
     if (parseSelectionIndex(text) !== null) return true;
     const price = parseMentionedPriceVnd(text);
@@ -1262,7 +1279,8 @@ function resolveCheckoutProduct(
 function buildProductCardImageUrl(slugs: string[]): string | undefined {
   const clean = slugs.filter(Boolean).slice(0, 3);
   if (clean.length === 0) return undefined;
-  return `${STORE_BASE_URL}/api/webhooks/facebook/product-card?slugs=${encodeURIComponent(clean.join(","))}&v=2`;
+  // Use "v2:" prefix inside slugs instead of "&v=2" so image_url contains ZERO "&" characters (prevents Smax.ai/Meta "&amp;" escaping issues while still busting old CDN cache)
+  return `${STORE_BASE_URL}/api/webhooks/facebook/product-card?slugs=v2:${encodeURIComponent(clean.join(","))}`;
 }
 
 async function createInMessengerOrder(params: {
@@ -1634,7 +1652,7 @@ export function buildSoulfulSystemPrompt(params: {
   const lines = [
     `Bán tài khoản số TRỰC TIẾP 100% TRONG MESSENGER Kho DEE (${hour}h VN, ${params.isReturningCustomer ? "đang nhắn tiếp, KHÔNG chào giới thiệu lại cả shop" : "tin mới"}).`,
     personaGuide[params.personaStyle] || personaGuide.playful,
-    `QUY TẮC: Tách 2-3 bong bóng SIÊU NGẮN bằng ||. CẤM nhắc web/link web (daitruongstore.fly.dev). CẤM Markdown (**/#). CẤM nhắc nguồn cung (White-Label 100%). CHỈ báo đúng giá & kho LIVE. ${params.hasImageAttached ? "Có gửi kèm ảnh sản phẩm dưới: bong bóng cuối nhắc gọn có ảnh dưới + ưng gói mấy nhắn e lên đơn." : "KHÔNG có ảnh mới lượt này: chỉ trả lời 2 bong bóng ngắn đúng trọng tâm, KHÔNG nhắc ảnh dưới."}`,
+    `QUY TẮC: Tách 2-3 bong bóng SIÊU NGẮN bằng ||. CẤM nhắc web/link web (daitruongstore.fly.dev). CẤM Markdown (**/#). CẤM nhắc nguồn cung (White-Label 100%). CHỈ báo đúng giá & kho LIVE. CẤM TUYỆT ĐỐI bịa "e lên đơn", "quét mã ck", "ck xong" hay "gửi mã qr" vì bước này CHỈ tư vấn báo giá (chưa tạo đơn ORD thật, ảnh đính kèm CHỈ là ảnh sản phẩm). ${params.hasImageAttached ? "Có gửi kèm ảnh bảng giá sản phẩm dưới: bong bóng cuối nhắc gọn có ảnh dưới + ưng gói mấy nhắn e lên đơn." : "KHÔNG có ảnh mới lượt này: chỉ trả lời 2 bong bóng ngắn đúng trọng tâm, KHÔNG nhắc ảnh dưới."}`,
     styleExamplesBlock,
     variantGapBlock,
     "=== GÓI KHỚP KHO LIVE ===",
@@ -2259,7 +2277,14 @@ export async function buildFbCustomerReplyPlan(params: {
     hasImageAttached: Boolean(cardImageUrl),
   });
 
-  if (aiBubbles && aiBubbles.length > 0) {
+  // Zero-hallucination safeguard: Gemini in consulting mode MUST NEVER claim it already created an order or sent a payment QR!
+  const hallucinatedOrderOrQr =
+    Boolean(aiBubbles && aiBubbles.length > 0) &&
+    /\b(quet ma|ck xong|chuyen khoan xong|da len don|e len don\s+(?:goi|don|ord)|gui tai khoan lien)\b/i.test(
+      stripVietnameseAccents((aiBubbles || []).join(" ")).toLowerCase()
+    );
+
+  if (aiBubbles && aiBubbles.length > 0 && !hallucinatedOrderOrQr) {
     return {
       text: aiBubbles.join("\n\n"),
       messages: aiBubbles,

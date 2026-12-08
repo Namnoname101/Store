@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import React from "react";
 import { ImageResponse } from "next/og";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { resolveProductThumbnail } from "@/lib/catalog-grouping";
 import { prisma } from "@/lib/prisma";
 import { resolveProductInstruction } from "@/lib/product-guides";
@@ -16,6 +16,37 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 let cachedFonts: { regular: ArrayBuffer; bold: ArrayBuffer } | null = null;
+const cardPngCache = new Map<string, { buf: Buffer; expiresAt: number }>();
+
+async function renderBufferedPng(
+  element: React.ReactElement,
+  fontOptions:
+    | Array<{ name: string; data: ArrayBuffer; weight: 400 | 700; style: "normal" }>
+    | undefined,
+  cacheKey?: string
+): Promise<NextResponse> {
+  const imgRes = new ImageResponse(element, {
+    width: 1200,
+    height: 630,
+    fonts: fontOptions,
+  });
+  const buf = Buffer.from(await imgRes.arrayBuffer());
+  if (cacheKey) {
+    if (cardPngCache.size > 60) {
+      const oldest = cardPngCache.keys().next().value;
+      if (oldest) cardPngCache.delete(oldest);
+    }
+    cardPngCache.set(cacheKey, { buf, expiresAt: Date.now() + 5 * 60 * 1000 });
+  }
+  return new NextResponse(new Uint8Array(buf), {
+    status: 200,
+    headers: {
+      "Content-Type": "image/png",
+      "Content-Length": String(buf.length),
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+}
 
 function loadVietnameseFonts(): { regular: ArrayBuffer; bold: ArrayBuffer } | null {
   if (cachedFonts) return cachedFonts;
@@ -289,19 +320,36 @@ function renderMiniRowThumbnail(thumb: ParsedStorefrontThumbnail | null) {
 }
 
 export async function GET(req: NextRequest) {
-  const slugParam = (req.nextUrl.searchParams.get("slug") || "").trim();
-  const slugsParam = (req.nextUrl.searchParams.get("slugs") || "").trim();
+  const slugParam = (req.nextUrl.searchParams.get("slug") || "")
+    .trim()
+    .replace(/^v\d+:/i, "");
+  const slugsParam = (req.nextUrl.searchParams.get("slugs") || "")
+    .trim()
+    .replace(/^v\d+:/i, "");
   const rawSlugs = Array.from(
     new Set(
       [
         ...(slugParam ? [slugParam] : []),
         ...slugsParam
           .split(",")
-          .map((s) => s.trim())
+          .map((s) => s.trim().replace(/^v\d+:/i, ""))
           .filter(Boolean),
       ].slice(0, 3)
     )
   );
+
+  const cacheKey = rawSlugs.join(",") || "__default__";
+  const cached = cardPngCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return new NextResponse(new Uint8Array(cached.buf), {
+      status: 200,
+      headers: {
+        "Content-Type": "image/png",
+        "Content-Length": String(cached.buf.length),
+        "Cache-Control": "public, max-age=300",
+      },
+    });
+  }
 
   const products =
     rawSlugs.length > 0
@@ -325,7 +373,7 @@ export async function GET(req: NextRequest) {
     : undefined;
 
   if (ordered.length === 0) {
-    return new ImageResponse(
+    return renderBufferedPng(
       (
         <div
           style={{
@@ -375,12 +423,8 @@ export async function GET(req: NextRequest) {
           </div>
         </div>
       ),
-      {
-        width: 1200,
-        height: 630,
-        fonts: fontOptions,
-        headers: { "Cache-Control": "public, max-age=300" },
-      }
+      fontOptions,
+      cacheKey
     );
   }
 
@@ -416,7 +460,7 @@ export async function GET(req: NextRequest) {
     ).replace(/^lưu\s*ý(?:\s+bắt\s+buộc(?:\s+từ\s+hệ\s+thống)?)?\s*[:\-–]\s*/i, "");
     const warrantyNote = truncateAtWord(rawWarrantyNote, 96);
 
-    return new ImageResponse(
+    return renderBufferedPng(
       (
         <div
           style={{
@@ -632,12 +676,8 @@ export async function GET(req: NextRequest) {
           </div>
         </div>
       ),
-      {
-        width: 1200,
-        height: 630,
-        fonts: fontOptions,
-        headers: { "Cache-Control": "public, max-age=300" },
-      }
+      fontOptions,
+      cacheKey
     );
   }
 
@@ -645,7 +685,7 @@ export async function GET(req: NextRequest) {
   const sharedNote =
     "Quét mã VietQR xác nhận tự động 5–30 giây & giao hàng + hướng dẫn ngay trong Messenger.";
 
-  return new ImageResponse(
+  return renderBufferedPng(
     (
       <div
         style={{
@@ -803,11 +843,7 @@ export async function GET(req: NextRequest) {
         </div>
       </div>
     ),
-    {
-      width: 1200,
-      height: 630,
-      fonts: fontOptions,
-      headers: { "Cache-Control": "public, max-age=300" },
-    }
+    fontOptions,
+    cacheKey
   );
 }

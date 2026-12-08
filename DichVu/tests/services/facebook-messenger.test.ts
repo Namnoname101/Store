@@ -1378,6 +1378,34 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       );
       expect(dollarFiltered).toHaveLength(1);
       expect(dollarFiltered[0].slug).toBe("api-claude-30-max-30-credit");
+
+      // I. Direct buy sentence ("t mua <brand> gói 30$ á") MUST create a real order + VietQR immediately instead of hallucinating in AI chat
+      const claude30Prod = await prisma.product.create({
+        data: {
+          slug: "test-svc-api-claude-30-max-30-credit",
+          title: "API Claude 30$ Max (30$ Credit) Test",
+          description: "Key API Claude 30$",
+          price: 79000,
+          categoryId: catId,
+          fulfillmentType: FulfillmentType.LOCAL_STOCK,
+          isActive: true,
+        },
+      });
+      svcSlugs.push(claude30Prod.slug);
+      await prisma.productItem.create({
+        data: { productId: claude30Prod.id, secretContent: "sk-claude-30-test-key", status: "AVAILABLE" },
+      });
+
+      const directBuy = await buildFbCustomerReplyPlan({
+        psid: "PSID_TEST_DIRECT_CLAUDE_30",
+        customerName: "Sếp Claude",
+        text: "t mua api claude gói 30$ á",
+      });
+      expect(directBuy.createdOrderCode).toBeDefined();
+      createdOrderCodes.push(directBuy.createdOrderCode!);
+      expect(directBuy.imageUrl).toContain("/api/webhooks/facebook/vietqr?order=");
+      expect(directBuy.buttonMode).toBe("payment");
+      expect(directBuy.text).toContain(directBuy.createdOrderCode!);
     } finally {
       await cleanup();
     }
