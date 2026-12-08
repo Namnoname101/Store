@@ -1478,7 +1478,8 @@ async function callSingleGeminiModel(params: {
       generationConfig: {
         temperature: params.temperature,
         topP: 0.92,
-        maxOutputTokens: 700,
+        // Thinking models count internal thought tokens toward maxOutputTokens; 2048 prevents mid-sentence truncation with zero latency penalty.
+        maxOutputTokens: 2048,
       },
     }),
     signal: params.signal,
@@ -1488,6 +1489,10 @@ async function callSingleGeminiModel(params: {
     throw new Error(`${params.modelName}:HTTP_${res.status}`);
   }
   const data = await res.json();
+  const finishReason = String(data?.candidates?.[0]?.finishReason || "").toUpperCase();
+  if (finishReason === "MAX_TOKENS") {
+    throw new Error(`${params.modelName}:TRUNCATED_MAX_TOKENS`);
+  }
   const parts = data?.candidates?.[0]?.content?.parts;
   const reply = Array.isArray(parts)
     ? parts
@@ -1497,9 +1502,11 @@ async function callSingleGeminiModel(params: {
     : "";
   const bubbles = splitSoulfulMessengerBubbles(reply);
   const joinedLen = bubbles.join(" ").length;
-  // Guard against truncated 1-word responses (e.g., "Dạ")
-  if (bubbles.length === 0 || joinedLen < 12) {
-    throw new Error(`${params.modelName}:EMPTY_REPLY`);
+  const lastBubble = bubbles[bubbles.length - 1] || "";
+  const looksMidSentenceCut = /\(\d*$|,\s*$|:\s*$/.test(lastBubble);
+  // Guard against truncated 1-word or mid-sentence responses (e.g., "Dạ", "Còn gói (1")
+  if (bubbles.length === 0 || joinedLen < 12 || looksMidSentenceCut) {
+    throw new Error(`${params.modelName}:TRUNCATED_OR_EMPTY_REPLY`);
   }
   return bubbles;
 }
