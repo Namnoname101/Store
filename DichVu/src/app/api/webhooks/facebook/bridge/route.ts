@@ -22,6 +22,7 @@ interface BridgeInput {
   payload: string;
   format: string;
   key: string;
+  qrMode: boolean;
 }
 
 function pickFirstString(...vals: unknown[]): string {
@@ -147,6 +148,8 @@ async function parseBridgeRequest(req: NextRequest): Promise<BridgeInput> {
   ).toLowerCase();
 
   const key = extractBridgeKey(req, body);
+  const qrRaw = pickFirstString(sp.get("qr"), sp.get("buttons"), body?.qr);
+  const qrMode = qrRaw === "1" || qrRaw.toLowerCase() === "true" || qrRaw.toLowerCase() === "yes";
 
   return {
     psid: psid || "bridge_guest",
@@ -155,6 +158,7 @@ async function parseBridgeRequest(req: NextRequest): Promise<BridgeInput> {
     payload,
     format,
     key,
+    qrMode,
   };
 }
 
@@ -204,6 +208,8 @@ async function handleBridge(req: NextRequest) {
         reply_2: "",
         reply_3: "",
         image_url: "",
+        btn_mode: "none",
+        btn_text: "",
         has_r1: "no",
         has_r2: "no",
         has_r3: "no",
@@ -226,6 +232,8 @@ async function handleBridge(req: NextRequest) {
         reply_2: "",
         reply_3: "",
         image_url: "",
+        btn_mode: "none",
+        btn_text: "",
         has_r1: "no",
         has_r2: "no",
         has_r3: "no",
@@ -263,6 +271,8 @@ async function handleBridge(req: NextRequest) {
       reply_2: "",
       reply_3: "",
       image_url: "",
+      btn_mode: "none",
+      btn_text: "",
       has_r1: "no",
       has_r2: "no",
       has_r3: "no",
@@ -303,6 +313,7 @@ async function handleBridge(req: NextRequest) {
   }
 
   const imageUrl = plan.imageUrl || "";
+  const btnMode = plan.buttonMode || "none";
   const messages = buildBridgeMessages(plan);
 
   if (input.format === "manychat") {
@@ -317,6 +328,15 @@ async function handleBridge(req: NextRequest) {
     });
   }
 
+  // Zero-downtime Smax.ai Quick Reply handoff:
+  // When qr=1 is enabled AND no image is attached AND btnMode != "none",
+  // move the final text bubble into btn_text so Smax.ai attaches Quick Replies directly to that final bubble with zero duplicate text.
+  const outBubbles = [...bubbles];
+  let btnText = "";
+  if (input.qrMode && !imageUrl && btnMode !== "none" && outBubbles.length > 0) {
+    btnText = outBubbles.pop() || "";
+  }
+
   return NextResponse.json({
     ok: true,
     paused: false,
@@ -326,13 +346,15 @@ async function handleBridge(req: NextRequest) {
     delivered_order: plan.deliveredOrderCode || "",
     matched_count: plan.matchedProductsCount || 0,
     reply: bubbles.join("\n\n"),
-    reply_1: bubbles[0] || "",
-    reply_2: bubbles[1] || "",
-    reply_3: bubbles[2] || "",
+    reply_1: outBubbles[0] || "",
+    reply_2: outBubbles[1] || "",
+    reply_3: outBubbles[2] || "",
     image_url: imageUrl,
-    has_r1: bubbles[0] ? "yes" : "no",
-    has_r2: bubbles[1] ? "yes" : "no",
-    has_r3: bubbles[2] ? "yes" : "no",
+    btn_mode: btnMode,
+    btn_text: btnText,
+    has_r1: outBubbles[0] ? "yes" : "no",
+    has_r2: outBubbles[1] ? "yes" : "no",
+    has_r3: outBubbles[2] ? "yes" : "no",
     has_image: imageUrl ? "yes" : "no",
     messages,
   });

@@ -91,7 +91,7 @@ function normalizePersonaStyle(raw?: string): FbPersonaStyle {
   if (raw === "playful" || raw === "professional" || raw === "soulful") {
     return raw;
   }
-  return "soulful";
+  return "playful";
 }
 
 export function saveStoredFbConfig(patch: Partial<FbMessengerConfig>): FbMessengerConfig {

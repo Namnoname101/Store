@@ -1270,8 +1270,8 @@ export async function executeAssistantHubAction(action: string, payload: Record<
           `\n💡 <i>Bạn có thể chọn nhanh 1 trong 3 phong cách bên dưới, hoặc nhắn trực tiếp <code>/set_fb_persona &lt;yêu cầu riêng&gt;</code> (VD: xưng em - anh/chị, hay nói giọng miền Nam dễ thương, nhắc ưu đãi...) để bot học ngay lập tức!</i>`,
         keyboard: {
           inline_keyboard: [
-            [{ text: `${mark("soulful")}✨ Gần gũi & Có hồn (Mặc định)`, callback_data: "fb_set_persona:soulful" }],
-            [{ text: `${mark("playful")}😄 Vui vẻ & Lầy nhẹ (Gen Z)`, callback_data: "fb_set_persona:playful" }],
+            [{ text: `${mark("playful")}😄 Gen Z Hài Hước 'Em - Sếp' (Mặc định)`, callback_data: "fb_set_persona:playful" }],
+            [{ text: `${mark("soulful")}✨ Gần gũi & Có hồn`, callback_data: "fb_set_persona:soulful" }],
             [{ text: `${mark("professional")}💼 Chuyên nghiệp & Tinh tế`, callback_data: "fb_set_persona:professional" }],
             ...(cfg.customPersonaPrompt
               ? [[{ text: "🧹 Xóa chỉ dẫn riêng", callback_data: "fb_clear_persona_custom" }]]

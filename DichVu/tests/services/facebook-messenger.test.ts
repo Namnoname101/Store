@@ -20,6 +20,7 @@ import {
 import {
   buildFbCustomerReplyPlan,
   buildSoulfulSystemPrompt,
+  detectVariantAndStockGap,
   filterCatalogByCategoryKey,
   handleIncomingFbMessagingEvent,
   searchLiveCatalogForQuery,
@@ -664,5 +665,153 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       }
       await prisma.productItem.deleteMany({ where: { id: stockItem.id } }).catch(() => {});
     }
+  });
+
+  it("10. Honestly detects out-of-stock variants ('có slot gemini không m') and brand OOS while pitching in-stock alternatives", async () => {
+    const oosSlotSlug = "test-fb-slot-gemini-5tb-1-nam";
+    const inStockCodeSlug = "test-fb-gemini-code-3-thang";
+
+    // Pure unit verification of detectVariantAndStockGap
+    const gapRes = detectVariantAndStockGap({
+      rawQuery: "có slot gemini không m",
+      inStockMatches: [
+        {
+          id: "g_code",
+          slug: inStockCodeSlug,
+          title: "Gói Nâng Cấp Gemini Pro & 2TB 3 Tháng (Code Redeem Chính Chủ)",
+          price: 99000,
+          categorySlug: "ai-tool",
+          categoryName: "AI",
+          description: "Code Redeem chính chủ",
+          stockCount: 24,
+          url: "https://daitruongstore.fly.dev/products/gemini-pro-3-thang-chinh-chu",
+        },
+      ],
+      outOfStockCatalog: [
+        {
+          id: "g_slot",
+          slug: oosSlotSlug,
+          title: "Slot Gemini Pro & Google One 5TB Hạn 1 Năm (Nâng Mail Chính Chủ)",
+          price: 158000,
+          categorySlug: "ai-tool",
+          categoryName: "AI",
+          description: "Slot Gemini 5TB",
+          stockCount: 0,
+          url: "https://daitruongstore.fly.dev/products/gemini-pro-5tb-1-nam-slot-chinh-chu",
+        },
+      ],
+    });
+    expect(gapRes.variantGap?.type).toBe("variant_oos");
+    expect(gapRes.variantGap?.shortSubject).toBe("slot Gemini");
+    expect(gapRes.variantGap?.outOfStockItems).toHaveLength(1);
+    expect(gapRes.prioritizedMatches[0].slug).toBe(inStockCodeSlug);
+
+    // Brand completely out of stock -> brand_oos
+    const brandOos = detectVariantAndStockGap({
+      rawQuery: "có gói claude không shop",
+      inStockMatches: [],
+      outOfStockCatalog: [
+        {
+          id: "cl_oos",
+          slug: "claude-pro-1-thang",
+          title: "Tài Khoản Claude Pro 1 Tháng",
+          price: 299000,
+          categorySlug: "ai-tool",
+          categoryName: "AI",
+          description: "Claude 5.5",
+          stockCount: 0,
+          url: "https://daitruongstore.fly.dev/products/claude-pro-1-thang",
+        },
+      ],
+    });
+    expect(brandOos.variantGap?.type).toBe("brand_oos");
+
+    // End-to-end DB check with OOS Slot Gemini + In-Stock Code Gemini
+    await prisma.productItem.deleteMany({ where: { product: { slug: { in: [oosSlotSlug, inStockCodeSlug] } } } }).catch(() => {});
+    await prisma.product.deleteMany({ where: { slug: { in: [oosSlotSlug, inStockCodeSlug] } } }).catch(() => {});
+
+    const oosProd = await prisma.product.create({
+      data: {
+        slug: oosSlotSlug,
+        title: "Slot Gemini Pro & Google One 5TB Hạn 1 Năm TestFB",
+        description: "Slot Gemini",
+        price: 158000,
+        categoryId: catId,
+        fulfillmentType: FulfillmentType.LOCAL_STOCK,
+        isActive: true,
+      },
+    });
+    const codeProd = await prisma.product.create({
+      data: {
+        slug: inStockCodeSlug,
+        title: "Gói Nâng Cấp Gemini Pro & 2TB 3 Tháng Code TestFB",
+        description: "Code Redeem chính chủ",
+        price: 99000,
+        categoryId: catId,
+        fulfillmentType: FulfillmentType.LOCAL_STOCK,
+        isActive: true,
+      },
+    });
+    const codeItem = await prisma.productItem.create({
+      data: { productId: codeProd.id, secretContent: "CDK-TEST-GEMINI-999", status: "AVAILABLE" },
+    });
+
+    try {
+      const plan = await buildFbCustomerReplyPlan({
+        psid: "PSID_OOS_GEMINI",
+        customerName: "Huy",
+        text: "có slot gemini không m",
+        mode: "bridge",
+      });
+      expect(plan.messages?.[0].toLowerCase()).toContain("slot gemini");
+      expect(plan.messages?.[0].toLowerCase()).toContain("hết hàng");
+      expect(plan.messages?.[1]).toContain("99.000đ");
+      expect(plan.matchedProductsCount).toBeGreaterThanOrEqual(1);
+      expect(plan.buttonMode).toBe(`pick_${Math.min(plan.matchedProductsCount || 1, 3)}`);
+      expect(plan.imageUrl).toContain(inStockCodeSlug);
+    } finally {
+      await prisma.productItem.deleteMany({ where: { id: codeItem.id } }).catch(() => {});
+      await prisma.product.deleteMany({ where: { id: { in: [oosProd.id, codeProd.id] } } }).catch(() => {});
+    }
+  });
+
+  it("11. Handles Gen Z casual greetings ('hú'), ultra-short Enter bubbles, Quick Reply shortcuts, and zero-duplicate qr=1 handoff", async () => {
+    // Casual Vietnamese greeting 'hú' with qr=1 moves final bubble to btn_text so Smax.ai attaches menu buttons cleanly
+    const greetRes = await fbBridgeGet(
+      new NextRequest(
+        `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}&qr=1&psid=BRIDGE_QR_1&name=Huy&text=${encodeURIComponent("hú")}`,
+        { method: "GET" }
+      )
+    );
+    expect(greetRes.status).toBe(200);
+    const greetJson = await greetRes.json();
+    expect(greetJson.btn_mode).toBe("menu");
+    expect(greetJson.has_r1).toBe("yes");
+    expect(greetJson.has_r2).toBe("no");
+    expect(greetJson.btn_text.length).toBeGreaterThan(10);
+    expect(greetJson.btn_text.length).toBeLessThan(120);
+    expect(greetJson.reply_1).not.toBe(greetJson.btn_text);
+
+    // Quick Reply button tap: "🔄 Xem gói khác" -> returns menu mode
+    const menuRes = await fbBridgePost(
+      new NextRequest(
+        `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}&qr=1`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ psid: "BRIDGE_QR_1", name: "Huy", text: "🔄 Xem gói khác" }),
+        }
+      )
+    );
+    const menuJson = await menuRes.json();
+    expect(menuJson.btn_mode).toBe("menu");
+    expect(menuJson.btn_text).toBeTruthy();
+
+    // Long single-paragraph AI text auto-splits into crisp short Enter bubbles
+    const autoSplit = splitSoulfulMessengerBubbles(
+      "Úi slot Gemini hiện tại bên em hết hàng mất tiêu rồi sếp ơi 😅 Còn gói Nâng Cấp Gemini Pro 3 Tháng chính chủ giá 99k dùng mượt phết luôn! Sếp ưng thì nhắn chốt gói 1 em xuất QR liền nha!"
+    );
+    expect(autoSplit.length).toBeGreaterThanOrEqual(2);
+    expect(autoSplit.length).toBeLessThanOrEqual(3);
   });
 });
