@@ -29,6 +29,8 @@ export interface FbCustomerSession {
   lastEscalatedAt?: number;
   lastProductSlug?: string;
   lastPresentedSlugs?: string[];
+  lastImageKey?: string;
+  lastImageSentAt?: number;
   awaitingInputForSlug?: string;
   pendingOrderCode?: string;
   deliveredOrderCodes?: string[];
@@ -47,6 +49,7 @@ const SEEN_MID_CAP = 1000;
 
 // In-memory fast cache for webhook message dedup
 const seenMessageIds = new Map<string, number>();
+const recentBridgeCalls = new Map<string, number>();
 
 function isTestRuntime(): boolean {
   return Boolean(
@@ -209,6 +212,25 @@ export function markMessageIdProcessed(mid?: string | null): boolean {
   return false;
 }
 
+/**
+ * Deduplicates identical Smax.ai / bridge retries for the same customer + exact message text within 6 seconds.
+ */
+export function isDuplicateBridgeCall(psid: string, text: string, windowMs: number = 6000): boolean {
+  if (isTestRuntime()) return false;
+  const key = `${psid}::${text.trim().toLowerCase()}`;
+  const now = Date.now();
+  const prev = recentBridgeCalls.get(key);
+  if (prev && now - prev < windowMs) {
+    return true;
+  }
+  recentBridgeCalls.set(key, now);
+  if (recentBridgeCalls.size > 500) {
+    const oldestKey = recentBridgeCalls.keys().next().value;
+    if (oldestKey) recentBridgeCalls.delete(oldestKey);
+  }
+  return false;
+}
+
 export function getCustomerSession(psid: string): FbCustomerSession {
   const state = readState();
   return (
@@ -299,6 +321,7 @@ export function getFbMessengerStats(): {
 
 export function clearFbTestFiles(): void {
   seenMessageIds.clear();
+  recentBridgeCalls.clear();
   for (const p of [getFbConfigFilePath(), getFbStateFilePath()]) {
     if (p.endsWith(".test.json") && fs.existsSync(p)) {
       try {

@@ -4,6 +4,7 @@ import {
   getCustomerSession,
   getEffectiveFbConfig,
   isAiPausedForCustomer,
+  isDuplicateBridgeCall,
   upsertCustomerSession,
 } from "@/services/facebook-messenger/fb-messenger-state.service";
 import {
@@ -197,6 +198,28 @@ async function handleBridge(req: NextRequest) {
     return NextResponse.json(
       {
         ok: true,
+        paused: false,
+        reply: "",
+        reply_1: "",
+        reply_2: "",
+        reply_3: "",
+        image_url: "",
+        has_r1: "no",
+        has_r2: "no",
+        has_r3: "no",
+        has_image: "no",
+        messages: [],
+      },
+      { status: 200 }
+    );
+  }
+
+  // Deduplicate rapid identical retries from Smax.ai / bridge within 6 seconds
+  if (input.text && isDuplicateBridgeCall(input.psid, input.text)) {
+    return NextResponse.json(
+      {
+        ok: true,
+        deduped: true,
         paused: false,
         reply: "",
         reply_1: "",

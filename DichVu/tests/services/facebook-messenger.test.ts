@@ -364,6 +364,26 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     );
     expect(netflixVsYt[0].slug).toBe("netflix-premium-4k-1-thang");
 
+    // Follow-up asking generic words ("slot th à k có tài khoản hả") must NOT match random "slot-*" products
+    expect(
+      searchLiveCatalogForQuery(
+        [
+          {
+            id: "cv1",
+            slug: "slot-canva-pro-edu-1-nam",
+            title: "Slot Canva Pro Edu 1 Năm Chính Chủ",
+            price: 99000,
+            categorySlug: "thiet-ke",
+            categoryName: "Thiết kế",
+            description: "Slot Canva Pro",
+            stockCount: 50,
+            url: "https://daitruongstore.fly.dev/products/slot-canva-pro-edu-1-nam",
+          },
+        ],
+        "slot th à k có tài khoản hả"
+      )
+    ).toHaveLength(0);
+
     // AI category highlights flagship consumer ChatGPT & Gemini BEFORE cheap API credit packages
     const aiCategory = filterCatalogByCategoryKey(mockCatalog, "AI");
     expect(aiCategory[0].slug).toBe("chatgpt-plus-1-thang");

@@ -122,7 +122,7 @@ function isGreetingOnly(text: string): boolean {
 
 function isLikelyProductFollowUp(text: string): boolean {
   const norm = stripVietnameseAccents(text).toLowerCase();
-  return /\b(gia|bao nhieu|bao hanh|dung sao|cach dung|mua sao|dat hang|chinh chu|con hang|con ko|con khong|may thang|1 thang|3 thang|1 nam|vinh vien|link|uu dai|giam gia|chi tiet|huong dan|nang cap|cap san)\b/.test(
+  return /\b(gia|bao nhieu|bao hanh|dung sao|cach dung|mua sao|dat hang|chinh chu|con hang|con ko|con khong|may thang|1 thang|3 thang|1 nam|vinh vien|link|uu dai|giam gia|chi tiet|huong dan|nang cap|cap san|slot|tai khoan|acc|rieng|chung|khac gi|khac nhau)\b/.test(
     norm
   );
 }
@@ -341,6 +341,21 @@ export function searchLiveCatalogForQuery(
           "vien",
           "nhung",
           "cai",
+          "slot",
+          "acc",
+          "pass",
+          "rieng",
+          "chung",
+          "chinh",
+          "chu",
+          "hanh",
+          "thang",
+          "nam",
+          "tuan",
+          "nang",
+          "cap",
+          "tiet",
+          "kiem",
         ].includes(t)
     );
 
@@ -1065,6 +1080,7 @@ export function buildSoulfulSystemPrompt(params: {
   isReturningCustomer: boolean;
   isGreeting: boolean;
   hasCarouselAttached: boolean;
+  hasImageAttached?: boolean;
   matchedProducts: LiveCatalogSummaryItem[];
   storeHighlightsBlock: string;
 }): string {
@@ -1110,10 +1126,12 @@ export function buildSoulfulSystemPrompt(params: {
     "",
     "QUY TẮC NHẮN ENTER TỪNG BONG BÓNG NHƯ NGƯỜI THẬT (CỰC QUAN TRỌNG):",
     "- LUÔN tách câu trả lời thành 2 hoặc 3 bong bóng SIÊU NGẮN bằng ký tự `||` (mỗi bong bóng CHỈ 1–2 câu ngắn gọn như người thật gõ rồi bấm Enter — TUYỆT ĐỐI KHÔNG viết 1 đoạn dài lê thê!).",
-    "- Khi giới thiệu sản phẩm (khi có sản phẩm khớp bên dưới):",
+    "- Khi giới thiệu sản phẩm mới (khi có sản phẩm khớp bên dưới và có gửi kèm ảnh):",
     "  + Bong bóng 1: Phản ứng / bắt chuyện tự nhiên thật ngắn (1 câu).",
     "  + Bong bóng 2: Báo rõ tên gói theo số (1), (2), (3) + đúng giá + 1 lưu ý cần thiết nhất (cấp sẵn hay nâng cấp chính chủ, bảo hành bao lâu).",
-    "  + Bong bóng 3: Nhắc nhẹ có gửi kèm ảnh bảng giá bên dưới và hỏi gọn 'Bạn chốt gói số mấy để mình xuất mã QR chuyển khoản liền cho nè?'.",
+    params.hasImageAttached
+      ? "  + Bong bóng 3: Nhắc nhẹ có gửi kèm ảnh bảng giá bên dưới và hỏi gọn 'Bạn chốt gói số mấy để mình xuất mã QR chuyển khoản liền cho nè?'."
+      : "  + Lượt này KHÔNG gửi ảnh bảng giá mới (khách đang hỏi tiếp nối hoặc trò chuyện) — CHỈ trả lời 2 bong bóng thật ngắn đúng trọng tâm câu hỏi, TUYỆT ĐỐI KHÔNG đọc lặp lại cả bảng giá cũ và KHÔNG nói 'mình gửi kèm ảnh bên dưới'!",
     "- TUYỆT ĐỐI CẤM: KHÔNG BAO GIỜ nhắc tới website hay dán bất kỳ link web nào (KHÔNG nhắc daitruongstore.fly.dev, KHÔNG bảo 'vào web đặt', KHÔNG nói 'lướt thẻ sản phẩm'). Khách mua, quét QR, xác nhận và nhận hàng 100% TRỰC TIẾP NGAY TRONG MESSENGER NÀY!",
     "- TUYỆT ĐỐI KHÔNG dùng Markdown (**bold**, #) hay HTML, không văn mẫu tổng đài.",
     "",
@@ -1156,6 +1174,7 @@ async function generateGeminiSalesReply(params: {
   isReturningCustomer: boolean;
   isGreeting: boolean;
   hasCarouselAttached: boolean;
+  hasImageAttached?: boolean;
 }): Promise<string[] | null> {
   if (!GEMINI_API_KEY) return null;
   if (
@@ -1175,6 +1194,7 @@ async function generateGeminiSalesReply(params: {
     isReturningCustomer: params.isReturningCustomer,
     isGreeting: params.isGreeting,
     hasCarouselAttached: params.hasCarouselAttached,
+    hasImageAttached: params.hasImageAttached,
     matchedProducts: params.matchedProducts,
     storeHighlightsBlock: buildStoreHighlightsBlock(params.liveCatalog),
   });
@@ -1495,10 +1515,15 @@ export async function buildFbCustomerReplyPlan(params: {
 
   let contextProducts = matchedProducts;
   if (!isGreeting && contextProducts.length === 0 && isLikelyProductFollowUp(rawText)) {
-    if (session.lastProductSlug) {
-      const prevProd = liveCatalog.find((p) => p.slug === session.lastProductSlug);
-      if (prevProd) contextProducts = [prevProd];
-    }
+    const prevSlugs =
+      session.lastPresentedSlugs && session.lastPresentedSlugs.length > 0
+        ? session.lastPresentedSlugs
+        : session.lastProductSlug
+        ? [session.lastProductSlug]
+        : [];
+    contextProducts = prevSlugs
+      .map((s) => liveCatalog.find((p) => p.slug === s))
+      .filter((p): p is LiveCatalogSummaryItem => Boolean(p));
   } else if (contextProducts.length > 0) {
     const topSlugs = contextProducts.slice(0, 3).map((p) => p.slug);
     upsertCustomerSession(params.psid, {
@@ -1508,8 +1533,27 @@ export async function buildFbCustomerReplyPlan(params: {
   }
 
   const presentedCardSlugs = matchedProducts.slice(0, 3).map((p) => p.slug);
+  const imgKey = presentedCardSlugs.join(",");
+  const explicitlyAskedForImage = /\b(anh|hinh|bang gia|gui lai|xem lai)\b/.test(
+    stripVietnameseAccents(rawText).toLowerCase()
+  );
+  const recentlySentSameImage =
+    Boolean(imgKey) &&
+    session.lastImageKey === imgKey &&
+    Date.now() - (session.lastImageSentAt || 0) < 3 * 60 * 1000 &&
+    !explicitlyAskedForImage;
+
   const cardImageUrl =
-    presentedCardSlugs.length > 0 ? buildProductCardImageUrl(presentedCardSlugs) : undefined;
+    presentedCardSlugs.length > 0 && !recentlySentSameImage
+      ? buildProductCardImageUrl(presentedCardSlugs)
+      : undefined;
+
+  if (cardImageUrl && imgKey) {
+    upsertCustomerSession(params.psid, {
+      lastImageKey: imgKey,
+      lastImageSentAt: Date.now(),
+    });
+  }
 
   const aiBubbles = await generateGeminiSalesReply({
     customerName: params.customerName,
@@ -1520,6 +1564,7 @@ export async function buildFbCustomerReplyPlan(params: {
     isReturningCustomer,
     isGreeting,
     hasCarouselAttached: false,
+    hasImageAttached: Boolean(cardImageUrl),
   });
 
   if (aiBubbles && aiBubbles.length > 0) {
