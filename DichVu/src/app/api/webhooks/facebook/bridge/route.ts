@@ -188,6 +188,7 @@ function buildBridgeMessages(plan: FbReplyPlan): Array<Record<string, any>> {
 }
 
 async function handleBridge(req: NextRequest) {
+  const startedAt = Date.now();
   const input = await parseBridgeRequest(req);
   const { verifyToken } = getEffectiveFbConfig();
 
@@ -335,6 +336,13 @@ async function handleBridge(req: NextRequest) {
   let btnText = "";
   if (input.qrMode && !imageUrl && btnMode !== "none" && outBubbles.length > 0) {
     btnText = outBubbles.pop() || "";
+  }
+
+  const elapsedMs = Date.now() - startedAt;
+  if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
+    console.log(
+      `[FbBridge] psid=${input.psid} ms=${elapsedMs} qr=${input.qrMode ? 1 : 0} r=${outBubbles.length} img=${imageUrl ? 1 : 0} btn=${btnMode} order=${plan.createdOrderCode || "-"} text=${JSON.stringify(input.text.slice(0, 60))}`
+    );
   }
 
   return NextResponse.json({

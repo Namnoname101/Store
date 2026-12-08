@@ -1336,6 +1336,48 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
         where: { orderCode: codexOk.createdOrderCode! },
       });
       expect(savedCodex?.customerNote).toBe("CREATE_NEW_KEY:cursor_work");
+
+      // H. Exact dollar tier matching ("t mua api claude gói 30$ á" -> ONLY 30$ tier, not 10$/30$/50$)
+      const dollarFiltered = searchLiveCatalogForQuery(
+        [
+          {
+            id: "cl10",
+            slug: "api-claude-10-max-10-credit",
+            title: "API Claude 10$ Max (10$ Credit)",
+            price: 29000,
+            categorySlug: "ai-api",
+            categoryName: "AI API",
+            description: "Claude 10$",
+            stockCount: 10,
+            url: "https://daitruongstore.fly.dev/products/api-claude-10-max-10-credit",
+          },
+          {
+            id: "cl30",
+            slug: "api-claude-30-max-30-credit",
+            title: "API Claude 30$ Max (30$ Credit)",
+            price: 79000,
+            categorySlug: "ai-api",
+            categoryName: "AI API",
+            description: "Claude 30$",
+            stockCount: 10,
+            url: "https://daitruongstore.fly.dev/products/api-claude-30-max-30-credit",
+          },
+          {
+            id: "cl50",
+            slug: "api-claude-50-max-50-credit",
+            title: "API Claude 50$ Max (50$ Credit)",
+            price: 129000,
+            categorySlug: "ai-api",
+            categoryName: "AI API",
+            description: "Claude 50$",
+            stockCount: 10,
+            url: "https://daitruongstore.fly.dev/products/api-claude-50-max-50-credit",
+          },
+        ],
+        "t mua api claude gói 30$ á"
+      );
+      expect(dollarFiltered).toHaveLength(1);
+      expect(dollarFiltered[0].slug).toBe("api-claude-30-max-30-credit");
     } finally {
       await cleanup();
     }

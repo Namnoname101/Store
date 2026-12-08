@@ -630,6 +630,15 @@ export function searchLiveCatalogForQuery(
     }
   }
 
+  // Extract explicit dollar/credit tier mentions like "30$", "$30", "30 usd", "30 credit"
+  // so "t mua api claude gói 30$ á" narrows directly to the exact 30$ tier instead of dumping 10$/30$/50$!
+  const dollarMatches = Array.from(
+    norm.matchAll(/(?:\$\s*(\d{1,4})|\b(\d{1,4})\s*(?:\$|usd|do\b|credit\b))/gi)
+  )
+    .map((m) => m[1] || m[2])
+    .filter(Boolean);
+  const requestedDollarTiers = Array.from(new Set(dollarMatches));
+
   const scored = catalog
     .map((item) => {
       const normSlug = item.slug.toLowerCase();
@@ -679,6 +688,18 @@ export function searchLiveCatalogForQuery(
         }
       }
 
+      // Exact dollar/credit tier match boost when primary brand already matched (e.g. "api claude 30$" -> exact 30$ product)
+      let exactDollarHit = false;
+      if (hasPrimaryHit && requestedDollarTiers.length > 0) {
+        for (const amt of requestedDollarTiers) {
+          const rx = new RegExp(`(?:^|[^0-9])${escapeRegex(amt)}(?:\\s*\\$|\\s*usd|\\s*credit|-max|-credit|-usd|$|[^0-9])`, "i");
+          if (rx.test(normTitle) || rx.test(normSlug)) {
+            score += 30;
+            exactDollarHit = true;
+          }
+        }
+      }
+
       // Require at least one match in slug, title, or categoryName so random Vietnamese words in descriptions never cause false product suggestions
       if (!hasPrimaryHit) score = 0;
       // Deprioritize micro SMM items unless buyer explicitly asked for buff/like/follow
@@ -686,10 +707,18 @@ export function searchLiveCatalogForQuery(
       if (item.categorySlug === "dich-vu-mxh" && !wantsSmm) {
         score -= 10;
       }
-      return { item, score };
+      return { item, score, exactDollarHit };
     })
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || a.item.price - b.item.price);
+
+  // If user asked for a specific dollar tier (e.g. "api claude gói 30$") and exact tier(s) matched, return ONLY those exact tier matches!
+  if (requestedDollarTiers.length > 0) {
+    const exactOnly = scored.filter((x) => x.exactDollarHit);
+    if (exactOnly.length > 0) {
+      return exactOnly.slice(0, limit).map((x) => x.item);
+    }
+  }
 
   return scored.slice(0, limit).map((x) => x.item);
 }
@@ -1098,9 +1127,13 @@ function isCheckoutIntent(
 ): boolean {
   const norm = stripVietnameseAccents(text).toLowerCase().trim();
   if (
-    /\b(chot|chot don|chot goi|lay goi|lay cai|lay luon|mua goi|mua cai|mua luon|dat goi|dat don|len don|gui ma qr|gui qr|xin ma qr|xin qr|xuat ma qr|tao lai ma qr|cho stk|chuyen khoan luon|ok lay|oke lay|ok chot|oke chot)\b/.test(
+    /\b(chot|chot don|chot goi|chot cai|lay goi|lay cai|lay luon|mua goi|mua cai|mua luon|dat goi|dat don|len don|gui ma qr|gui qr|xin ma qr|xin qr|xuat ma qr|tao lai ma qr|cho stk|chuyen khoan luon|ok lay|oke lay|ok chot|oke chot)\b/.test(
       norm
-    )
+    ) ||
+    (hasPresentedOptions &&
+      /\b(?:lay|chot|mua|cho)\s+(?:t|tao|e|em|minh|a|anh|c|chi)?\s*(?:cai|goi|con)\s*(?:do|nay|kia|1|2|3)\b/.test(
+        norm
+      ))
   ) {
     return true;
   }
@@ -1136,9 +1169,16 @@ function resolveCheckoutProduct(
     if (byPrice) return { product: byPrice };
   }
 
-  // 3. Explicit duration / warranty match against presented options ("1 năm", "vĩnh viễn", "24h", "7 ngày", "30 ngày", "rẻ nhất", "đắt nhất")
+  // 3. Explicit dollar / duration / warranty match against presented options ("30$", "1 năm", "vĩnh viễn", "24h", "7 ngày", "30 ngày", "rẻ nhất", "đắt nhất")
   const norm = stripVietnameseAccents(rawText).toLowerCase();
   if (presented.length > 1) {
+    const dollarMatch = norm.match(/(?:\$\s*(\d{1,4})|\b(\d{1,4})\s*(?:\$|usd|do\b|credit\b))/i);
+    const reqDollar = dollarMatch?.[1] || dollarMatch?.[2];
+    if (reqDollar) {
+      const rx = new RegExp(`(?:^|[^0-9])${escapeRegex(reqDollar)}(?:\\s*\\$|\\s*usd|\\s*credit|-max|-credit|-usd|$|[^0-9])`, "i");
+      const m = presented.find((p) => rx.test(stripVietnameseAccents(p.title)) || rx.test(p.slug));
+      if (m) return { product: m };
+    }
     if (/\b(vinh vien|tron doi|lifetime)\b/.test(norm)) {
       const m = presented.find((p) => /vinh vien|tron doi|lifetime/i.test(stripVietnameseAccents(p.title)));
       if (m) return { product: m };
