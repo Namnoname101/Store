@@ -1148,7 +1148,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
         text: "nick_khong_ton_tai_999",
       });
       expect(locketMiss.createdOrderCode).toBeUndefined();
-      expect(locketMiss.text.toLowerCase()).toContain("k thấy nick locket");
+      expect(locketMiss.text.toLowerCase()).toContain("k thấy nick locket @nick_khong_ton_tai_999");
 
       const locketOk = await buildFbCustomerReplyPlan({
         psid: psidLocket,

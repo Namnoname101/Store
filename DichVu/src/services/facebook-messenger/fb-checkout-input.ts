@@ -185,8 +185,9 @@ export function extractLocketUsernameFromChatInput(
   }
 
   // 3. Explicit labeled format: "username: dai_truong", "nick locket là dai_truong", "tên: dai_truong"
+  // Require whitespace or punctuation separator after label so real usernames like "nick_nguyen" or "user123" are never truncated!
   const labeledMatch = trimmed.match(
-    /(?:username|user|nick(?:\s+locket)?|acc(?:\s+locket)?|id(?:\s+locket)?|t[eê]n(?:\s+locket)?)\s*(?:c[uủ]a\s+(?:e|em|m[iì]nh|t|t[oô]i))?\s*(?:l[aà])?\s*[:=\-]?\s*@?([a-zA-Z0-9._-]{2,40})(?=$|\s|[,.;!?])/i
+    /(?:^|\s)(?:username|user|nick(?:\s+locket)?|acc(?:\s+locket)?|id(?:\s+locket)?|t[eê]n(?:\s+locket)?)(?:\s+c[uủ]a\s+(?:e|em|m[iì]nh|t|t[oô]i))?(?:\s+l[aà])?(?:\s*[:=\-]\s*|\s+)@?([a-zA-Z0-9._-]{2,40})(?=$|\s|[,.;!?])/i
   );
   if (labeledMatch?.[1] && !LOCKET_NOISE_WORDS.has(labeledMatch[1].toLowerCase())) {
     return labeledMatch[1];
@@ -197,7 +198,7 @@ export function extractLocketUsernameFromChatInput(
   // 4. Follow-up turn: strip conversational Vietnamese wrappers & check if a clean username remains
   const stripped = trimmed
     .replace(
-      /^(?:d[aạ]\s+|v[aâ]ng\s+|ok[ei]?\s+)?(?:nick|acc|user|username|id|t[eê]n)?\s*(?:locket\s+)?(?:c[uủ]a\s+(?:e|em|m[iì]nh|t|t[oô]i)\s+)?(?:l[aà]\s+)?[:=\-]?\s*/i,
+      /^(?:d[aạ]\s+|v[aâ]ng\s+|ok[ei]?\s+)?(?:(?:nick|acc|user|username|id|t[eê]n)(?:\s+locket)?(?:\s+c[uủ]a\s+(?:e|em|m[iì]nh|t|t[oô]i))?(?:\s+l[aà])?(?:\s*[:=\-]\s*|\s+))?/i,
       ""
     )
     .replace(
