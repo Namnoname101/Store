@@ -1161,7 +1161,7 @@ function resolveCheckoutProduct(
 function buildProductCardImageUrl(slugs: string[]): string | undefined {
   const clean = slugs.filter(Boolean).slice(0, 3);
   if (clean.length === 0) return undefined;
-  return `${STORE_BASE_URL}/api/webhooks/facebook/product-card?slugs=${encodeURIComponent(clean.join(","))}`;
+  return `${STORE_BASE_URL}/api/webhooks/facebook/product-card?slugs=${encodeURIComponent(clean.join(","))}&v=2`;
 }
 
 function requiresEmailForMessengerCheckout(product: { slug: string; title: string }): boolean {

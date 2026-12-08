@@ -411,10 +411,10 @@ export async function GET(req: NextRequest) {
       title: primaryProd.title,
       type: primaryProd.type,
     });
-    const warrantyNote = truncateAtWord(
-      primaryGuide.note || "Quét mã VietQR xác nhận tự động 5–30s & giao hàng ngay trong Messenger.",
-      88
-    );
+    const rawWarrantyNote = (
+      primaryGuide.note || "Quét mã VietQR xác nhận tự động 5–30s & giao hàng ngay trong Messenger."
+    ).replace(/^lưu\s*ý(?:\s+bắt\s+buộc(?:\s+từ\s+hệ\s+thống)?)?\s*[:\-–]\s*/i, "");
+    const warrantyNote = truncateAtWord(rawWarrantyNote, 96);
 
     return new ImageResponse(
       (
@@ -561,11 +561,11 @@ export async function GET(req: NextRequest) {
                             {idx + 1}
                           </div>
                           <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                            <span style={{ fontSize: 19, fontWeight: 700, color: "#ffffff" }}>
-                              {truncateAtWord(p.title, 44)}
+                            <span style={{ fontSize: 18, fontWeight: 700, color: "#ffffff", lineHeight: 1.3 }}>
+                              {truncateAtWord(p.title, 68)}
                             </span>
                             <span style={{ fontSize: 14, color: "#cbd5e1" }}>
-                              {truncateAtWord(shortBullet, 48)}
+                              {truncateAtWord(shortBullet, 56)}
                             </span>
                           </div>
                         </div>
