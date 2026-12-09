@@ -9,12 +9,14 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const cfg = getEffectiveFbConfig();
+  const pageTriggerKeys = Object.keys(cfg.smaxPageTriggers || {});
   return NextResponse.json({
     ok: true,
-    configured: Boolean(cfg.smaxTriggerUrl && cfg.smaxTriggerToken),
+    configured: Boolean((cfg.smaxTriggerUrl && cfg.smaxTriggerToken) || pageTriggerKeys.length > 0),
     smaxTriggerUrl: cfg.smaxTriggerUrl || "",
     smaxPagePid: cfg.smaxPagePid || "fb1507082899155497",
     hasToken: Boolean(cfg.smaxTriggerToken),
+    pageTriggerKeys,
   });
 }
 
@@ -24,7 +26,8 @@ export async function POST(req: NextRequest) {
   if (
     body?.smaxTriggerUrl !== undefined ||
     body?.smaxTriggerToken !== undefined ||
-    body?.smaxPagePid !== undefined
+    body?.smaxPagePid !== undefined ||
+    body?.smaxPageTriggers !== undefined
   ) {
     saveStoredFbConfig({
       smaxTriggerUrl:
@@ -32,6 +35,8 @@ export async function POST(req: NextRequest) {
       smaxTriggerToken:
         body.smaxTriggerToken !== undefined ? String(body.smaxTriggerToken).trim() : undefined,
       smaxPagePid: body.smaxPagePid !== undefined ? String(body.smaxPagePid).trim() : undefined,
+      smaxPageTriggers:
+        body.smaxPageTriggers !== undefined ? body.smaxPageTriggers : undefined,
     });
   }
 
@@ -44,12 +49,14 @@ export async function POST(req: NextRequest) {
   }
 
   const cfg = getEffectiveFbConfig();
+  const pageTriggerKeys = Object.keys(cfg.smaxPageTriggers || {});
   return NextResponse.json({
     ok: true,
-    configured: Boolean(cfg.smaxTriggerUrl && cfg.smaxTriggerToken),
+    configured: Boolean((cfg.smaxTriggerUrl && cfg.smaxTriggerToken) || pageTriggerKeys.length > 0),
     smaxTriggerUrl: cfg.smaxTriggerUrl || "",
     smaxPagePid: cfg.smaxPagePid || "fb1507082899155497",
     hasToken: Boolean(cfg.smaxTriggerToken),
+    pageTriggerKeys,
     deliveryResult,
   });
 }

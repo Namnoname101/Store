@@ -1648,4 +1648,145 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     expect(guideJson.btn_text).toContain(ORDER_CODE);
     expect(guideJson.btn_text).not.toMatch(/\b2\.\s*1\./);
   });
+
+  it("17. Multi-page SMAX_PAGE_TRIGGERS routes auto-delivery per Page (FeedBack Sober vs KhoDee) and avoids 'để code' variant false positive", async () => {
+    // 1. Programming question "để code" must NOT trigger false-positive "mã code/key hiện chưa có hàng"
+    const devGap = detectVariantAndStockGap({
+      rawQuery: "chatgpt plus với claude nên dùng cái nào để code",
+      inStockMatches: [
+        {
+          id: "gpt_1",
+          slug: "chatgpt-plus-1-thang",
+          title: "Tài Khoản ChatGPT Plus 1 Tháng",
+          price: 189000,
+          categorySlug: "ai-tool",
+          categoryName: "AI",
+          description: "ChatGPT Plus",
+          stockCount: 5,
+          url: "https://daitruongstore.fly.dev/products/chatgpt-plus-1-thang",
+        },
+      ],
+      outOfStockCatalog: [],
+    });
+    expect(devGap.variantGap).toBeUndefined();
+
+    // Explicit redeem/license code request STILL detects code variant gap accurately
+    const redeemGap = detectVariantAndStockGap({
+      rawQuery: "có mã code chatgpt không shop",
+      inStockMatches: [
+        {
+          id: "gpt_1",
+          slug: "chatgpt-plus-1-thang",
+          title: "Tài Khoản ChatGPT Plus 1 Tháng",
+          price: 189000,
+          categorySlug: "ai-tool",
+          categoryName: "AI",
+          description: "ChatGPT Plus",
+          stockCount: 5,
+          url: "https://daitruongstore.fly.dev/products/chatgpt-plus-1-thang",
+        },
+      ],
+      outOfStockCatalog: [],
+    });
+    expect(redeemGap.variantGap?.type).toBe("variant_oos");
+    expect(redeemGap.variantGap?.shortSubject).toBe("mã code/key ChatGPT");
+
+    // 2. Multi-page Smax Trigger routing via bridge page_pid
+    const soberPsid = "fb99001122334455";
+    const soberPagePid = "fb111582241461515";
+    const soberTriggerUrl = "https://api.smax.ai/public/bizs/khodee/triggers/sober_trigger_001";
+    const soberTriggerToken = "jwt_sober_001";
+    const khodeeTriggerUrl = "https://api.smax.ai/public/bizs/khodee/triggers/khodee_trigger_002";
+    const khodeeTriggerToken = "jwt_khodee_002";
+
+    saveStoredFbConfig({
+      verifyToken: TEST_VERIFY,
+      appSecret: TEST_APP_SECRET,
+      pageAccessToken: "",
+      smaxTriggerUrl: khodeeTriggerUrl,
+      smaxTriggerToken: khodeeTriggerToken,
+      smaxPagePid: "fb1507082899155497",
+      smaxPageTriggers: {
+        fb111582241461515: { url: soberTriggerUrl, token: soberTriggerToken },
+        fb1507082899155497: { url: khodeeTriggerUrl, token: khodeeTriggerToken },
+      },
+    });
+
+    const stockItem = await prisma.productItem.create({
+      data: {
+        productId: prodId,
+        secretContent: "sober_auto_deliver@khodee.test|SoberPass777!",
+        status: "AVAILABLE",
+      },
+    });
+
+    const fetchCalls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("https://api.smax.ai/")) {
+        fetchCalls.push({ url, init: init || {} });
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    let createdOrderId = "";
+    try {
+      // Customer chats on FeedBack Sober page -> bridge stores pagePid on session
+      upsertCustomerSession(soberPsid, { lastPresentedSlugs: [PROD_SLUG] });
+      const lockRes = await fbBridgeGet(
+        new NextRequest(
+          `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}&qr=1&psid=${soberPsid}&page_pid=${soberPagePid}&name=KhachSober&payload=FB_PICK:1&text=stale`,
+          { method: "GET" }
+        )
+      );
+      const lockJson = await lockRes.json();
+      expect(lockJson.pending_order).toMatch(/^ORD\d{6}$/);
+      const orderCode = lockJson.pending_order;
+
+      // Unexpanded template {{page_pid}} must NOT overwrite saved pagePid!
+      await fbBridgeGet(
+        new NextRequest(
+          `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}&qr=1&psid=${soberPsid}&page_pid=${encodeURIComponent("{{page_pid}}")}&name=KhachSober&text=hu`,
+          { method: "GET" }
+        )
+      );
+
+      const orderRec = await prisma.order.findUnique({ where: { orderCode } });
+      expect(orderRec).toBeTruthy();
+      createdOrderId = orderRec!.id;
+
+      // SePay payment webhook fires -> must push specifically to FeedBack Sober's trigger URL & token!
+      const payRes = await handleIncomingTransaction({
+        transactionId: `SEPAY_SOBER_${Date.now()}`,
+        amount: orderRec!.totalAmount,
+        content: `CHUYEN KHOAN ${orderCode}`,
+        bankCode: "TPB",
+      });
+      expect(payRes.success).toBe(true);
+      expect(fetchCalls).toHaveLength(1);
+      expect(fetchCalls[0].url).toBe(soberTriggerUrl);
+      expect((fetchCalls[0].init.headers as Record<string, string>)?.Authorization).toBe(
+        `Bearer ${soberTriggerToken}`
+      );
+      const body = JSON.parse(String(fetchCalls[0].init.body || "{}"));
+      expect(body.customer).toEqual({
+        id: "99001122334455",
+        page_id: "111582241461515",
+      });
+    } finally {
+      fetchSpy.mockRestore();
+      if (createdOrderId) {
+        await prisma.paymentTransaction.deleteMany({ where: { orderId: createdOrderId } }).catch(() => {});
+        await prisma.paymentIntent.deleteMany({ where: { orderId: createdOrderId } }).catch(() => {});
+        await prisma.productItem.updateMany({ where: { orderId: createdOrderId }, data: { orderId: null, status: "AVAILABLE" } }).catch(() => {});
+        await prisma.orderItem.deleteMany({ where: { orderId: createdOrderId } }).catch(() => {});
+        await prisma.order.deleteMany({ where: { id: createdOrderId } }).catch(() => {});
+      }
+      await prisma.productItem.deleteMany({ where: { id: stockItem.id } }).catch(() => {});
+    }
+  });
 });

@@ -17,12 +17,23 @@ export const dynamic = "force-dynamic";
 
 interface BridgeInput {
   psid: string;
+  pagePid: string;
   customerName: string;
   text: string;
   payload: string;
   format: string;
   key: string;
   qrMode: boolean;
+}
+
+function sanitizeTemplateValue(raw: string): string {
+  const val = raw.trim();
+  if (!val) return "";
+  // Ignore unexpanded Smax.ai template tokens like "{{page_pid}}" or literal "null"/"undefined"
+  if (/^\{\{[^{}]+\}\}$/.test(val) || /^(null|undefined)$/i.test(val)) {
+    return "";
+  }
+  return val;
 }
 
 function pickFirstString(...vals: unknown[]): string {
@@ -136,11 +147,26 @@ async function parseBridgeRequest(req: NextRequest): Promise<BridgeInput> {
     sp.get("last_text_input")
   );
 
-  const payload = pickFirstString(
-    body?.payload,
-    body?.postback,
-    body?.action_payload,
-    sp.get("payload")
+  const payload = sanitizeTemplateValue(
+    pickFirstString(
+      body?.payload,
+      body?.postback,
+      body?.action_payload,
+      sp.get("payload")
+    )
+  );
+
+  const pagePid = sanitizeTemplateValue(
+    pickFirstString(
+      body?.page_pid,
+      body?.page_id,
+      body?.pageId,
+      nestedUser?.page_pid,
+      nestedUser?.page_id,
+      sp.get("page_pid"),
+      sp.get("page_id"),
+      sp.get("pageId")
+    )
   );
 
   const format = (
@@ -153,6 +179,7 @@ async function parseBridgeRequest(req: NextRequest): Promise<BridgeInput> {
 
   return {
     psid: psid || "bridge_guest",
+    pagePid,
     customerName,
     text,
     payload,
@@ -223,10 +250,12 @@ async function handleBridge(req: NextRequest) {
     );
   }
 
-  // Deduplicate rapid identical retries from Smax.ai / bridge within 6 seconds
-  // Prefer explicit payload over text so fresh Quick Reply taps are never falsely deduped by stale last_content_by_user
+  // Deduplicate rapid identical retries from Smax.ai / bridge
+  // Prefer explicit payload over text so fresh button taps are never falsely deduped by stale last_content_by_user,
+  // and use a tight 1.5s dedup window for explicit button taps so rapid legit clicks (e.g. Cancel -> Re-pick) always execute.
   const dedupKey = input.payload ? `payload:${input.payload}` : input.text;
-  if (dedupKey && isDuplicateBridgeCall(input.psid, dedupKey)) {
+  const dedupWindowMs = input.payload ? 1500 : 6000;
+  if (dedupKey && isDuplicateBridgeCall(input.psid, dedupKey, dedupWindowMs)) {
     return NextResponse.json(
       {
         ok: true,
@@ -292,11 +321,13 @@ async function handleBridge(req: NextRequest) {
 
   upsertCustomerSession(input.psid, {
     name: input.customerName,
+    ...(input.pagePid ? { pagePid: input.pagePid } : {}),
     lastMessageAt: Date.now(),
   });
 
   const plan = await buildFbCustomerReplyPlan({
     psid: input.psid,
+    pagePid: input.pagePid || undefined,
     customerName: input.customerName,
     text: input.text,
     payload: input.payload,
@@ -381,7 +412,7 @@ async function handleBridge(req: NextRequest) {
 
   if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
     console.log(
-      `[FbBridge] psid=${input.psid} ms=${elapsedMs} qr=${input.qrMode ? 1 : 0} route=${route} r=${outBubbles.length} img=${imageUrl ? 1 : 0} btn=${btnMode} order=${plan.createdOrderCode || "-"} payload=${JSON.stringify(input.payload.slice(0, 40))} text=${JSON.stringify(input.text.slice(0, 60))}`
+      `[FbBridge] psid=${input.psid} page=${input.pagePid || "-"} ms=${elapsedMs} qr=${input.qrMode ? 1 : 0} route=${route} r=${outBubbles.length} img=${imageUrl ? 1 : 0} btn=${btnMode} order=${plan.createdOrderCode || "-"} payload=${JSON.stringify(input.payload.slice(0, 40))} text=${JSON.stringify(input.text.slice(0, 60))}`
     );
   }
 

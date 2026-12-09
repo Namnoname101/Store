@@ -333,7 +333,8 @@ const VARIANT_SPECS: VariantMatcherSpec[] = [
   {
     id: "code",
     label: "mã code/key",
-    queryRegex: /\b(code|key|redeem|cdk|voucher)\b/,
+    queryRegex:
+      /\b(ma code|code redeem|redeem|cdk|voucher|key ban quyen|key kich hoat|ma kich hoat|mua key|goi key|goi code|bang code|bang key|key active)\b/,
     productMatcher: (norm) => /\b(code|redeem|key|cdk)\b/.test(norm),
   },
   {
@@ -1394,13 +1395,14 @@ function buildProductCardImageUrl(slugs: string[]): string | undefined {
 
 async function createInMessengerOrder(params: {
   psid: string;
+  pagePid?: string;
   customerName: string;
   product: LiveCatalogSummaryItem;
   rawInputText: string;
   isFollowUp?: boolean;
   partialData?: PendingCheckoutData;
 }): Promise<FbReplyPlan> {
-  const { psid, customerName, product, rawInputText, isFollowUp = false, partialData } = params;
+  const { psid, pagePid, customerName, product, rawInputText, isFollowUp = false, partialData } = params;
 
   // Enforce 100% website-parity required checkout inputs for EVERY service type:
   // Locket Gold (live username verify), YouTube Family (Gmail), Slot Email Invite (Email),
@@ -1454,10 +1456,12 @@ async function createInMessengerOrder(params: {
       totalAmount: created.totalAmount,
     });
 
+    const resolvedPagePid = pagePid || getCustomerSession(psid).pagePid;
     registerMessengerOrderOwner({
       orderCode: created.orderCode,
       psid,
       customerName,
+      pagePid: resolvedPagePid,
     });
 
     upsertCustomerSession(psid, {
@@ -2044,6 +2048,7 @@ async function generateGeminiSalesReply(params: {
  */
 export async function buildFbCustomerReplyPlan(params: {
   psid: string;
+  pagePid?: string;
   customerName: string;
   text?: string;
   payload?: string;
@@ -2377,6 +2382,7 @@ export async function buildFbCustomerReplyPlan(params: {
       } else {
         return createInMessengerOrder({
           psid: params.psid,
+          pagePid: params.pagePid || session.pagePid,
           customerName: params.customerName,
           product: awaitingProd,
           rawInputText: rawText,
@@ -2408,6 +2414,7 @@ export async function buildFbCustomerReplyPlan(params: {
     if (pickedProd) {
       return createInMessengerOrder({
         psid: params.psid,
+        pagePid: params.pagePid || session.pagePid,
         customerName: params.customerName,
         product: pickedProd,
         rawInputText: `chốt gói ${explicitPickMatch[1]}`,
@@ -2427,6 +2434,7 @@ export async function buildFbCustomerReplyPlan(params: {
     if (resolved.product) {
       return createInMessengerOrder({
         psid: params.psid,
+        pagePid: params.pagePid || session.pagePid,
         customerName: params.customerName,
         product: resolved.product,
         rawInputText: rawText,
@@ -2703,15 +2711,21 @@ export async function handleIncomingFbMessagingEvent(event: any): Promise<void> 
   await sendFbSenderAction(psid, "typing_on");
 
   const existing = getCustomerSession(psid);
+  const pagePid = String(event?.recipient?.id || "").trim() || undefined;
   let customerName = existing.name;
   if (!customerName) {
     const prof = await fetchFbUserProfile(psid);
     customerName = prof.name;
   }
-  upsertCustomerSession(psid, { name: customerName, lastMessageAt: Date.now() });
+  upsertCustomerSession(psid, {
+    name: customerName,
+    ...(pagePid ? { pagePid } : {}),
+    lastMessageAt: Date.now(),
+  });
 
   const plan = await buildFbCustomerReplyPlan({
     psid,
+    pagePid,
     customerName,
     text,
     payload,

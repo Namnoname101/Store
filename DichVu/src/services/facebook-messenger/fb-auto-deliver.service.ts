@@ -5,7 +5,10 @@ import { sendFbTextMessage } from "./fb-messenger-client";
 import {
   appendConversationTurn,
   FbAutoPushStage,
+  FbMessengerConfig,
+  FbSmaxTriggerEntry,
   findMessengerOwnerForOrder,
+  getCustomerSession,
   getEffectiveFbConfig,
   getOrderAutoPushStage,
   setOrderAutoPushStage,
@@ -29,6 +32,37 @@ function ensureFbPrefix(id: string): string {
   const clean = String(id || "").trim();
   if (!clean) return "";
   return /^fb/i.test(clean) ? clean : `fb${clean}`;
+}
+
+export function resolveSmaxTriggerForPage(
+  cfg: FbMessengerConfig,
+  pagePid?: string
+): FbSmaxTriggerEntry | null {
+  const map = cfg.smaxPageTriggers;
+  const rawPage = String(pagePid || "").trim();
+  if (map && rawPage) {
+    const candidates = [
+      rawPage,
+      rawPage.toLowerCase(),
+      ensureFbPrefix(rawPage),
+      ensureFbPrefix(rawPage).toLowerCase(),
+      stripFbPrefix(rawPage),
+    ];
+    const lowerIndex = new Map<string, FbSmaxTriggerEntry>();
+    for (const [k, v] of Object.entries(map)) {
+      if (v?.url && v?.token) {
+        lowerIndex.set(k.trim().toLowerCase(), v);
+      }
+    }
+    for (const c of candidates) {
+      const hit = lowerIndex.get(c.toLowerCase());
+      if (hit) return hit;
+    }
+  }
+  if (cfg.smaxTriggerUrl && cfg.smaxTriggerToken) {
+    return { url: cfg.smaxTriggerUrl, token: cfg.smaxTriggerToken };
+  }
+  return null;
 }
 
 async function callSmaxTriggerOnce(params: {
@@ -100,9 +134,10 @@ export async function pushMessagesToMessenger(params: {
   }
 
   const cfg = getEffectiveFbConfig();
+  const rawPage = params.pagePid || cfg.smaxPagePid || "fb1507082899155497";
+  const resolvedTrigger = resolveSmaxTriggerForPage(cfg, rawPage);
 
-  if (cfg.smaxTriggerUrl && cfg.smaxTriggerToken) {
-    const rawPage = params.pagePid || cfg.smaxPagePid || "fb1507082899155497";
+  if (resolvedTrigger) {
     const candidates: Array<{ customerId: string; pageId: string }> = [
       // Smax.ai Bot API schema: customer.id = "<customer_fbid here>", customer.page_id = "<page_id here>"
       { customerId: stripFbPrefix(params.psid), pageId: stripFbPrefix(rawPage) },
@@ -118,8 +153,8 @@ export async function pushMessagesToMessenger(params: {
 
       try {
         const res = await callSmaxTriggerOnce({
-          triggerUrl: cfg.smaxTriggerUrl,
-          triggerToken: cfg.smaxTriggerToken,
+          triggerUrl: resolvedTrigger.url,
+          triggerToken: resolvedTrigger.token,
           customerId: cand.customerId,
           pageId: cand.pageId,
           messages: bubbles,
@@ -256,9 +291,10 @@ export async function pushMessengerOrderAutoDelivery(
     ];
   }
 
+  const resolvedPagePid = owner.pagePid || getCustomerSession(owner.psid).pagePid;
   const pushRes = await pushMessagesToMessenger({
     psid: owner.psid,
-    pagePid: owner.pagePid,
+    pagePid: resolvedPagePid,
     messages: bubbles,
   });
 
@@ -267,7 +303,7 @@ export async function pushMessengerOrderAutoDelivery(
     appendConversationTurn(owner.psid, "model", bubbles.join(" "));
     if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
       console.log(
-        `[FbAutoDeliver] Pushed ${code} (${targetStage}) to psid=${owner.psid} via ${pushRes.via}`
+        `[FbAutoDeliver] Pushed ${code} (${targetStage}) to psid=${owner.psid} page=${resolvedPagePid || "-"} via ${pushRes.via}`
       );
     }
     return {

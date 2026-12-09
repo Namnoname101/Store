@@ -9,6 +9,11 @@ export interface FbOwnerStyleSample {
   addedAt?: string;
 }
 
+export interface FbSmaxTriggerEntry {
+  url: string;
+  token: string;
+}
+
 export interface FbMessengerConfig {
   pageAccessToken: string;
   verifyToken: string;
@@ -18,6 +23,7 @@ export interface FbMessengerConfig {
   smaxTriggerUrl?: string;
   smaxTriggerToken?: string;
   smaxPagePid?: string;
+  smaxPageTriggers?: Record<string, FbSmaxTriggerEntry>;
   personaStyle: FbPersonaStyle;
   customPersonaPrompt?: string;
   ownerStyleSamples?: FbOwnerStyleSample[];
@@ -42,6 +48,7 @@ export interface FbOrderOwnerRecord {
 export interface FbCustomerSession {
   psid: string;
   name?: string;
+  pagePid?: string;
   lastMessageAt: number;
   messageCount?: number;
   humanPausedUntil?: number;
@@ -121,8 +128,39 @@ function normalizePersonaStyle(raw?: string): FbPersonaStyle {
   return "playful";
 }
 
+function normalizeSmaxPageTriggers(
+  raw: unknown
+): Record<string, FbSmaxTriggerEntry> {
+  if (!raw) return {};
+  let obj: unknown = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return {};
+    try {
+      obj = JSON.parse(trimmed);
+    } catch {
+      return {};
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+  const out: Record<string, FbSmaxTriggerEntry> = {};
+  for (const [k, v] of Object.entries(obj as Record<string, any>)) {
+    const key = String(k || "").trim();
+    const url = typeof v?.url === "string" ? v.url.trim() : "";
+    const token = typeof v?.token === "string" ? v.token.trim() : "";
+    if (key && url && token) {
+      out[key] = { url, token };
+    }
+  }
+  return out;
+}
+
 export function saveStoredFbConfig(patch: Partial<FbMessengerConfig>): FbMessengerConfig {
   const current = readStoredFbConfig();
+  const mergedPageTriggers =
+    patch.smaxPageTriggers !== undefined
+      ? normalizeSmaxPageTriggers(patch.smaxPageTriggers)
+      : normalizeSmaxPageTriggers(current.smaxPageTriggers);
   const next: FbMessengerConfig = {
     pageAccessToken:
       patch.pageAccessToken !== undefined
@@ -150,6 +188,8 @@ export function saveStoredFbConfig(patch: Partial<FbMessengerConfig>): FbMesseng
       patch.smaxPagePid !== undefined
         ? patch.smaxPagePid.trim()
         : (current.smaxPagePid || "").trim(),
+    smaxPageTriggers:
+      Object.keys(mergedPageTriggers).length > 0 ? mergedPageTriggers : undefined,
     personaStyle: normalizePersonaStyle(
       patch.personaStyle !== undefined ? patch.personaStyle : current.personaStyle
     ),
@@ -198,6 +238,12 @@ export function clearOwnerStyleSamples(): FbMessengerConfig {
 
 export function getEffectiveFbConfig(): FbMessengerConfig {
   const stored = readStoredFbConfig();
+  const envPageTriggers = normalizeSmaxPageTriggers(process.env.SMAX_PAGE_TRIGGERS);
+  const storedPageTriggers = normalizeSmaxPageTriggers(stored.smaxPageTriggers);
+  const mergedPageTriggers: Record<string, FbSmaxTriggerEntry> = {
+    ...envPageTriggers,
+    ...storedPageTriggers,
+  };
   return {
     pageAccessToken: (
       stored.pageAccessToken ||
@@ -234,6 +280,8 @@ export function getEffectiveFbConfig(): FbMessengerConfig {
       process.env.SMAX_PAGE_PID ||
       "fb1507082899155497"
     ).trim(),
+    smaxPageTriggers:
+      Object.keys(mergedPageTriggers).length > 0 ? mergedPageTriggers : undefined,
     personaStyle: normalizePersonaStyle(stored.personaStyle || process.env.FB_PERSONA_STYLE),
     customPersonaPrompt: (stored.customPersonaPrompt || "").trim() || undefined,
     ownerStyleSamples: Array.isArray(stored.ownerStyleSamples)
@@ -316,7 +364,12 @@ export function findMessengerOwnerForOrder(
 
   // 1. Direct persistent orderCode -> psid mapping (covers ALL product types)
   const direct = state.orderOwners?.[code];
-  if (direct?.psid) return direct;
+  if (direct?.psid) {
+    return {
+      ...direct,
+      pagePid: direct.pagePid || state.sessions?.[direct.psid]?.pagePid,
+    };
+  }
 
   // 2. Scan existing customer sessions (covers orders created prior to orderOwners, e.g. ORD974968)
   for (const sess of Object.values(state.sessions)) {
@@ -327,6 +380,7 @@ export function findMessengerOwnerForOrder(
       return {
         psid: sess.psid,
         name: sess.name,
+        pagePid: sess.pagePid,
         createdAt: sess.lastMessageAt || Date.now(),
       };
     }
@@ -336,8 +390,10 @@ export function findMessengerOwnerForOrder(
   if (customerNote) {
     const m = String(customerNote).match(/PSID:\s*([a-zA-Z0-9_\-]+)/i);
     if (m?.[1]) {
+      const parsedPsid = m[1].trim();
       return {
-        psid: m[1].trim(),
+        psid: parsedPsid,
+        pagePid: state.sessions?.[parsedPsid]?.pagePid,
         createdAt: Date.now(),
       };
     }
