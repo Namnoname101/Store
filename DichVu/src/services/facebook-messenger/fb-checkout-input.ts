@@ -335,8 +335,7 @@ export async function collectMessengerCheckoutInput(params: {
           status: "need_input",
           kind,
           messages: [
-            `oke sếp chốt ${product.title} (${formatVnd(product.price)}) nha`,
-            `gói này chỉ hỗ trợ iOS (iPhone/iPad), k cần mật khẩu đâu ạ — sếp nhắn username locket (vd @dai_truong hoặc copy link locket.cam/...) để e check đúng nick rồi lên đơn gửi mã qr nha`,
+            `Chốt ${product.title} (${formatVnd(product.price)}) — chỉ hỗ trợ iOS, k cần pass.\nNhắn username Locket (vd @dai_truong hoặc link locket.cam/...) để e check nick & tạo QR:`,
           ],
         };
       }
@@ -344,8 +343,7 @@ export async function collectMessengerCheckoutInput(params: {
         status: "invalid",
         kind,
         messages: [
-          `e chưa thấy username locket hợp lệ sếp ơi`,
-          `sếp nhắn đúng username không dấu (vd @dai_truong hoặc dán link locket.cam/...) để e check nick rồi lên đơn nha`,
+          `Chưa thấy username Locket hợp lệ — nhắn đúng username không dấu (vd @dai_truong hoặc link locket.cam/...) nha:`,
         ],
       };
     }
@@ -357,8 +355,7 @@ export async function collectMessengerCheckoutInput(params: {
           status: "invalid",
           kind,
           messages: [
-            `username locket chưa đúng định dạng sếp ơi (${verified.error || "chỉ gồm chữ không dấu, số, . _ -"})`,
-            `sếp mở app locket xem lại đúng username rồi nhắn lại e check nha`,
+            `Username Locket chưa đúng định dạng (${verified.error || "chữ không dấu, số, . _ -"}) — nhắn lại giúp e nha:`,
           ],
         };
       }
@@ -366,8 +363,7 @@ export async function collectMessengerCheckoutInput(params: {
         status: "invalid",
         kind,
         messages: [
-          `máy chủ locket đang lag nhẹ nên chưa check đc nick @${candidate} sếp ơi`,
-          `sếp đợi vài giây rồi nhắn lại username để e check lại nha`,
+          `Máy chủ Locket đang lag nhẹ chưa check đc @${candidate} — đợi vài giây rồi nhắn lại username nha:`,
         ],
       };
     }
@@ -377,8 +373,7 @@ export async function collectMessengerCheckoutInput(params: {
         status: "invalid",
         kind,
         messages: [
-          `e check k thấy nick locket @${verified.username || candidate} sếp ơi`,
-          `sếp mở app locket xem lại đúng username (hoặc copy link locket.cam/...) rồi nhắn lại e check nha`,
+          `Không tìm thấy nick Locket @${verified.username || candidate} — mở app Locket xem đúng username rồi nhắn lại nha:`,
         ],
       };
     }
@@ -407,8 +402,7 @@ export async function collectMessengerCheckoutInput(params: {
           status: "need_input",
           kind,
           messages: [
-            `oke sếp chốt ${product.title} (${formatVnd(product.price)}) nha`,
-            `gói này shop gửi thư mời Family qua gmail (k cần mật khẩu) — sếp nhắn địa chỉ gmail cần nâng vào đây để e lên đơn gửi mã qr luôn nha`,
+            `Chốt ${product.title} (${formatVnd(product.price)}) — gửi thư mời Family qua Gmail (k cần pass).\nNhắn Gmail cần nâng cấp để e tạo QR:`,
           ],
         };
       }
@@ -416,8 +410,7 @@ export async function collectMessengerCheckoutInput(params: {
         status: "invalid",
         kind,
         messages: [
-          `gmail này chưa đúng định dạng sếp ơi`,
-          `sếp nhắn đúng địa chỉ gmail (vd ten@gmail.com) để e lên đơn gửi mã qr nha`,
+          `Gmail chưa đúng định dạng — nhắn đúng địa chỉ Gmail (vd ten@gmail.com) nha:`,
         ],
       };
     }
@@ -443,8 +436,7 @@ export async function collectMessengerCheckoutInput(params: {
           status: "need_input",
           kind,
           messages: [
-            `oke sếp chốt ${product.title} (${formatVnd(product.price)}) nha`,
-            `gói slot này hệ thống gửi lời mời thẳng vào mail (k cần mật khẩu) — sếp nhắn địa chỉ email/gmail cần nâng cấp vào đây để e lên đơn gửi mã qr nha`,
+            `Chốt ${product.title} (${formatVnd(product.price)}) — mời thẳng qua mail (k cần pass).\nNhắn Email/Gmail nhận slot để e tạo QR:`,
           ],
         };
       }
@@ -452,8 +444,7 @@ export async function collectMessengerCheckoutInput(params: {
         status: "invalid",
         kind,
         messages: [
-          `email này chưa đúng định dạng sếp ơi`,
-          `sếp nhắn đúng địa chỉ email cần nhận lời mời slot (vd ten@gmail.com) để e lên đơn nha`,
+          `Email chưa đúng định dạng — nhắn đúng địa chỉ email (vd ten@gmail.com) nha:`,
         ],
       };
     }
@@ -477,8 +468,7 @@ export async function collectMessengerCheckoutInput(params: {
           status: "need_input",
           kind,
           messages: [
-            `oke sếp chốt ${product.title} (${formatVnd(product.price)}) nha`,
-            `gói nâng trực tiếp này bắt buộc đủ 3 phần: Gmail|MậtKhẩu|Mã2FA (mã dự phòng 8 số hoặc khóa 2FA Google) — sếp gửi 1 dòng theo mẫu để e lên đơn gửi mã qr nha`,
+            `Chốt ${product.title} (${formatVnd(product.price)}) — gửi 1 dòng dạng: Gmail|MậtKhẩu|Mã2FA (mã dự phòng 8 số / khóa 2FA) để e tạo QR:`,
           ],
         };
       }
@@ -486,8 +476,7 @@ export async function collectMessengerCheckoutInput(params: {
         status: "invalid",
         kind,
         messages: [
-          `thông tin nâng cấp chưa hợp lệ sếp ơi: ${check.errorMessage || "thiếu Gmail|MậtKhẩu|Mã2FA"}`,
-          `sếp gửi lại đúng 1 dòng dạng Gmail|MậtKhẩu|Mã2FA (dùng mã dự phòng 8 số thật trong bảo mật Google) nha`,
+          `Thông tin chưa hợp lệ (${check.errorMessage || "thiếu Gmail|MậtKhẩu|Mã2FA"}) — gửi đúng 1 dòng dạng Gmail|MậtKhẩu|Mã2FA nha:`,
         ],
       };
     }
@@ -531,8 +520,7 @@ export async function collectMessengerCheckoutInput(params: {
             quantity: incomingQty ?? partialData?.quantity,
           },
           messages: [
-            `${linkErr} sếp ơi`,
-            `sếp dán lại đúng ${linkMeta.label.toLowerCase()} (vd ${linkMeta.placeholder}, nhớ bật công khai) nha`,
+            `${linkErr} — dán đúng ${linkMeta.label.toLowerCase()} (vd ${linkMeta.placeholder}, bật công khai) nha:`,
           ],
         };
       }
@@ -550,8 +538,7 @@ export async function collectMessengerCheckoutInput(params: {
           kind,
           partialData: { targetLink: resolvedLink },
           messages: [
-            `số lượng tối thiểu gói này là ${minForFloor.toLocaleString("vi-VN")} ${unitLabel} (tổng đơn từ 1.000đ) sếp ơi`,
-            `sếp nhắn lại số lượng từ ${minForFloor.toLocaleString("vi-VN")} trở lên${resolvedLink ? "" : " kèm link"} giúp e nha`,
+            `Số lượng tối thiểu là ${minForFloor.toLocaleString("vi-VN")} ${unitLabel} (từ 1.000đ) — nhắn lại số lượng${resolvedLink ? "" : " kèm link"} nha:`,
           ],
         };
       }
@@ -561,8 +548,7 @@ export async function collectMessengerCheckoutInput(params: {
           kind,
           partialData: { targetLink: resolvedLink },
           messages: [
-            `gói này tối đa ${product.maxQuantity.toLocaleString("vi-VN")} ${unitLabel} / đơn sếp ơi`,
-            `sếp giảm số lượng xuống dưới ${product.maxQuantity.toLocaleString("vi-VN")} giúp e nha`,
+            `Gói này tối đa ${product.maxQuantity.toLocaleString("vi-VN")} ${unitLabel}/đơn — nhắn số nhỏ hơn giúp e nha:`,
           ],
         };
       }
@@ -575,9 +561,8 @@ export async function collectMessengerCheckoutInput(params: {
         kind,
         messages: [
           isFollowUp
-            ? `e chưa thấy link vs số lượng cần buff sếp ơi`
-            : `oke sếp chốt ${product.title} (${formatVnd(product.price)}/${unitLabel}, tối thiểu ${minForFloor.toLocaleString("vi-VN")} ${unitLabel}) nha`,
-          `sếp gửi e ${linkMeta.label.toLowerCase()} (nhớ bật công khai) + số lượng muốn buff (vd: ${linkMeta.placeholder} ${suggestedQty}) để e tính tiền vs gửi mã qr nha`,
+            ? `Chưa thấy link & số lượng — gửi: ${linkMeta.placeholder} ${suggestedQty} (bật công khai) nha:`
+            : `Chốt ${product.title} (${formatVnd(product.price)}/${unitLabel}, tối thiểu ${minForFloor.toLocaleString("vi-VN")}).\nGửi ${linkMeta.label.toLowerCase()} + số lượng (vd: ${linkMeta.placeholder} ${suggestedQty}):`,
         ],
       };
     }
@@ -589,11 +574,8 @@ export async function collectMessengerCheckoutInput(params: {
         partialData: { quantity: resolvedQty },
         messages: [
           needsCustomQty && resolvedQty
-            ? `oke sếp e note ${resolvedQty.toLocaleString("vi-VN")} ${unitLabel} (${formatVnd(product.price * resolvedQty)}) rồi nha`
-            : isFollowUp
-            ? `e chưa thấy link hợp lệ sếp ơi`
-            : `oke sếp chốt ${product.title} (${formatVnd(product.price)}) nha`,
-          `sếp dán ${linkMeta.label.toLowerCase()} (vd ${linkMeta.placeholder}, nhớ bật công khai) vào đây để e lên đơn gửi mã qr nha`,
+            ? `Đã nhận ${resolvedQty.toLocaleString("vi-VN")} ${unitLabel} (${formatVnd(product.price * resolvedQty)}) — dán ${linkMeta.label.toLowerCase()} (bật công khai) để tạo QR:`
+            : `Dán ${linkMeta.label.toLowerCase()} (vd ${linkMeta.placeholder}, bật công khai) để tạo QR:`,
         ],
       };
     }
@@ -604,8 +586,7 @@ export async function collectMessengerCheckoutInput(params: {
         kind,
         partialData: { targetLink: resolvedLink },
         messages: [
-          `e nhận link rồi nha sếp`,
-          `sếp muốn buff bao nhiêu ${unitLabel} á (tối thiểu ${minForFloor.toLocaleString("vi-VN")} ${unitLabel}, giá ${formatVnd(product.price)}/${unitLabel}) nhắn số vào đây e lên mã qr luôn nha`,
+          `Đã nhận link — nhắn số lượng ${unitLabel} muốn buff (tối thiểu ${minForFloor.toLocaleString("vi-VN")}, ${formatVnd(product.price)}/${unitLabel}):`,
         ],
       };
     }
@@ -634,8 +615,7 @@ export async function collectMessengerCheckoutInput(params: {
           status: "invalid",
           kind,
           messages: [
-            `api key này k hợp lệ hoặc bị vô hiệu hóa r sếp ơi (${verifyRes.error || "k tìm thấy trên hệ thống"})`,
-            `sếp check lại đúng mã sk-... hoặc nhắn 'tạo mới' để hệ thống cấp key mới luôn nha`,
+            `API Key không hợp lệ (${verifyRes.error || "k tìm thấy"}) — dán lại key sk-... đúng hoặc nhắn 'tạo mới':`,
           ],
         };
       }
@@ -674,8 +654,7 @@ export async function collectMessengerCheckoutInput(params: {
         status: "need_input",
         kind,
         messages: [
-          `oke sếp chốt ${product.title} (${formatVnd(product.price)}) nha`,
-          `sếp muốn cấp key mới hay nạp vào key sk-... đang dùng á — nhắn 'tạo mới' hoặc dán mã sk-... vào đây để e lên đơn gửi mã qr nha`,
+          `Chốt ${product.title} (${formatVnd(product.price)}) — nhắn 'tạo mới' để cấp key mới, hoặc dán key sk-... muốn nạp thêm:`,
         ],
       };
     }
@@ -684,8 +663,7 @@ export async function collectMessengerCheckoutInput(params: {
       status: "invalid",
       kind,
       messages: [
-        `e chưa rõ sếp muốn tạo key mới hay nạp key cũ á`,
-        `sếp nhắn 'tạo mới' (hệ thống tự cấp key mới) hoặc dán mã sk-... đang dùng để e nạp thêm quota nha`,
+        `Nhắn 'tạo mới' (cấp key mới) hoặc dán mã sk-... đang dùng để e tạo QR:`,
       ],
     };
   }

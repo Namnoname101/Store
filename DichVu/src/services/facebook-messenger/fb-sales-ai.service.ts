@@ -21,12 +21,15 @@ import {
 } from "./fb-messenger-client";
 import {
   appendConversationTurn,
+  disableSupportChatMode,
+  enableSupportChatMode,
   FbOwnerStyleSample,
   FbPersonaStyle,
   getConversationHistory,
   getCustomerSession,
   getEffectiveFbConfig,
   isAiPausedForCustomer,
+  isSupportChatActive,
   pauseAiForCustomer,
   registerMessengerOrderOwner,
   upsertCustomerSession,
@@ -87,6 +90,9 @@ export type FbButtonMode =
   | "pick_2"
   | "pick_3"
   | "payment"
+  | "input_cancel"
+  | "support"
+  | "delivered"
   | "oos"
   | "none";
 
@@ -1070,32 +1076,67 @@ function isCancelCheckoutIntent(text: string): boolean {
 
 function resolveQuickButtonShortcut(
   rawText: string
-): { type: "category"; catKey: string } | { type: "menu" } | { type: "notify_restock" } | null {
+):
+  | { type: "category"; catKey: string }
+  | { type: "menu" }
+  | { type: "notify_restock" }
+  | { type: "support" }
+  | { type: "delivered_guide" }
+  | null {
   const clean = stripVietnameseAccents(rawText)
     .toLowerCase()
     .replace(/[^a-z0-9\s/]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (!clean || clean.length > 42) return null;
+  if (!clean || clean.length > 48) return null;
   if (/^(ai\s*\(?chatgpt\s*\/\s*gemini\)?|chatgpt\s*\/\s*ai|xem goi ai|xem goi ai khac|goi ai)$/.test(clean)) {
     return { type: "category", catKey: "AI" };
   }
-  if (/^(canva\s*\/\s*capcut|canva\s*\/\s*thiet ke|thiet ke|canva capcut)$/.test(clean)) {
+  if (/^(canva\s*\/\s*capcut|canva\s*\/\s*thiet ke|thiet ke|canva capcut|thiet ke hoc tap)$/.test(clean)) {
     return { type: "category", catKey: "DESIGN" };
   }
   if (/^(netflix\s*\/\s*spotify|netflix\s*\/\s*nhac|giai tri\s*\/\s*phim|giai tri)$/.test(clean)) {
     return { type: "category", catKey: "ENTERTAINMENT" };
   }
-  if (/^(locket gold|locket)$/.test(clean)) {
+  if (/^(locket gold|locket gold vip|locket)$/.test(clean)) {
     return { type: "category", catKey: "LOCKET" };
   }
-  if (/^(xem goi khac|menu|xem menu|danh muc|xem tat ca)$/.test(clean)) {
+  if (
+    /^(xem goi khac|menu|xem menu|menu chinh|menu mua nhanh|quay lai menu|quay lai menu mua|mua them|danh muc|xem tat ca)$/.test(
+      clean
+    )
+  ) {
     return { type: "menu" };
   }
   if (/^(bao khi ve hang|nhac khi ve hang|bao hang ve)$/.test(clean)) {
     return { type: "notify_restock" };
   }
+  if (/^(cham soc ho tro|cham soc & ho tro|cham soc va ho tro|ho tro|tu van|chat ho tro)$/.test(clean)) {
+    return { type: "support" };
+  }
+  if (/^(xem huong dan|huong dan cai|huong dan dung|huong dan su dung)$/.test(clean)) {
+    return { type: "delivered_guide" };
+  }
   return null;
+}
+
+function formatCleanGuideSteps(steps: Array<string | { text: string }>, maxSteps: number = 3): string {
+  return steps
+    .slice(0, maxSteps)
+    .map((s, i) => {
+      const raw = typeof s === "string" ? s : s.text;
+      // Strip duplicate leading step numbering like "1. " or "2) " so we never print "2. 1. ..."
+      const cleaned = raw.replace(/^\s*\d+\s*[.):\-]\s*/, "").trim();
+      return `${i + 1}. ${cleaned}`;
+    })
+    .join("\n");
+}
+
+function formatCompactPriceStrip(items: LiveCatalogSummaryItem[]): string {
+  return items
+    .slice(0, 3)
+    .map((p, i) => `(${i + 1}) ${p.title.slice(0, 42)} — ${formatVnd(p.price)}`)
+    .join("\n");
 }
 
 function pickModeForCount(count: number): FbButtonMode {
@@ -1323,7 +1364,7 @@ async function createInMessengerOrder(params: {
     return {
       text: collected.messages.join("\n\n"),
       messages: collected.messages,
-      buttonMode: "none",
+      buttonMode: "input_cancel",
       matchedProductsCount: 1,
     };
   }
@@ -1370,31 +1411,17 @@ async function createInMessengerOrder(params: {
 
     const bank = getBankTransferInfo();
     const headerLine = confirmedSummary
-      ? `oke sếp e xác nhận ${confirmedSummary} — lên đơn ${created.orderCode} gói ${product.title} (${formatVnd(created.totalAmount)}) nha`
-      : `oke sếp e lên đơn ${created.orderCode} gói ${product.title} (${formatVnd(created.totalAmount)}) nha`;
+      ? `Đơn ${created.orderCode} • ${product.title} (${formatVnd(created.totalAmount)}) • ${confirmedSummary}`
+      : `Đơn ${created.orderCode} • ${product.title} • ${formatVnd(created.totalAmount)}`;
 
-    const wrongInfoHint =
-      kind === "locket_dns"
-        ? ` (nhầm nick bấm Hủy / Đổi gói nha)`
-        : kind === "youtube_family" || kind === "slot_email_invite"
-        ? ` (nhầm mail bấm Hủy / Đổi gói nha)`
-        : kind === "smm_buff"
-        ? ` (nhớ để bài/nick công khai nha)`
-        : "";
+    const extraHint =
+      kind === "smm_buff" ? " (nhớ để công khai)" : "";
 
-    const actionHint =
-      kind === "locket_dns"
-        ? `tiền về 5-30s e tự kích hoạt + gửi link cài DNS ngay tại đây luôn`
-        : kind === "smm_buff"
-        ? `tiền về 5-30s hệ thống tự chạy buff + báo ngay tại đây luôn`
-        : `tiền về 5-30s e tự giao hàng ngay tại đây luôn`;
-
-    // Single self-contained bubble + pre-warmed VietQR PNG (only 2 Graph API calls total instead of 6,
-    // AND includes full plain-text bank info so customer can transfer immediately even if image lags).
+    // Compact 3-line summary paired with VietQR PNG + 3 permanent payment buttons (zero text wall)
     const singleBubble =
       `${headerLine}\n` +
-      `CK ${bank.bankShortName} ${bank.accountNo} (${bank.accountName}) | ND: ${created.orderCode}\n` +
-      `sếp quét QR dưới hoặc ck đúng nội dung, ${actionHint}${wrongInfoHint}`;
+      `${bank.bankShortName} ${bank.accountNo} (${bank.accountName}) • ND: ${created.orderCode}\n` +
+      `Quét QR trên — tiền về 5-30s tự giao ngay${extraHint}!`;
 
     return {
       text: singleBubble,
@@ -1417,21 +1444,19 @@ async function createInMessengerOrder(params: {
         lastProductSlug: product.slug,
         lastPresentedSlugs: [product.slug],
       });
-      const b1 = `thông tin chưa hợp lệ sếp ơi: ${errMsg}`;
-      const b2 = `sếp kiểm tra lại rồi nhắn lại vào đây để e lên đơn nha`;
+      const b1 = `Thông tin chưa hợp lệ: ${errMsg} — sếp nhắn lại giúp e nha:`;
       return {
-        text: `${b1}\n\n${b2}`,
-        messages: [b1, b2],
-        buttonMode: "none",
+        text: b1,
+        messages: [b1],
+        buttonMode: "input_cancel",
         matchedProductsCount: 1,
       };
     }
 
-    const b1 = `gói ${product.title} vừa hết hàng kho tự động r sếp ơi`;
-    const b2 = `sếp xem sang gói khác hay bấm gặp chủ shop để e giữ suất cho sếp nha`;
+    const b1 = `Gói ${product.title} tạm hết kho tự động — chọn nút dưới:`;
     return {
-      text: `${b1}\n\n${b2}`,
-      messages: [b1, b2],
+      text: b1,
+      messages: [b1],
       buttonMode: "oos",
       matchedProductsCount: 0,
     };
@@ -1455,7 +1480,7 @@ async function handleResendPaymentQr(params: {
 
   if (!order) {
     upsertCustomerSession(psid, { pendingOrderCode: undefined });
-    const b1 = `đơn ${orderCode} k còn trên hệ thống r sếp ơi, sếp nhắn tên gói e lên lại mã mới cho nha`;
+    const b1 = `Không tìm thấy đơn ${orderCode} — chọn danh mục dưới để đặt lại:`;
     return {
       text: b1,
       messages: [b1],
@@ -1474,7 +1499,7 @@ async function handleResendPaymentQr(params: {
 
   if (order.status === OrderStatus.EXPIRED || order.status === OrderStatus.CANCELLED) {
     upsertCustomerSession(psid, { pendingOrderCode: undefined });
-    const b1 = `đơn ${order.orderCode} hết hạn r sếp ơi — sếp nhắn lại tên gói (hoặc bấm chọn dưới) e lên đơn mới vs gửi mã qr liền nha`;
+    const b1 = `Đơn ${order.orderCode} đã hết hạn — chọn gói dưới để tạo mã mới:`;
     return {
       text: b1,
       messages: [b1],
@@ -1492,9 +1517,9 @@ async function handleResendPaymentQr(params: {
   const bank = getBankTransferInfo();
   const itemTitle = order.orderItems[0]?.product?.title || "gói đã chọn";
   const singleBubble =
-    `mã thanh toán đơn ${order.orderCode} (${itemTitle} — ${formatVnd(order.totalAmount)}) của sếp đây nha\n` +
-    `CK ${bank.bankShortName} ${bank.accountNo} (${bank.accountName}) | ND: ${order.orderCode}\n` +
-    `sếp quét QR dưới hoặc ck đúng nội dung rồi bấm Đã chuyển khoản e giao liền nha`;
+    `Đơn ${order.orderCode} • ${itemTitle} • ${formatVnd(order.totalAmount)}\n` +
+    `${bank.bankShortName} ${bank.accountNo} (${bank.accountName}) • ND: ${order.orderCode}\n` +
+    `Quét QR trên — tiền về 5-30s tự giao ngay!`;
 
   return {
     text: singleBubble,
@@ -1541,36 +1566,21 @@ async function handleOwnerOrderPaymentCheck(params: {
     if (deliveredSecrets.length > 0) {
       upsertCustomerSession(psid, {
         pendingOrderCode: undefined,
+        lastDeliveredOrderCode: orderCode,
         deliveredOrderCodes: nextDelivered,
       });
 
+      const itemTitle = firstProd?.title || "Sản phẩm";
       const itemsBlock = deliveredSecrets
         .map((s, idx) => (deliveredSecrets.length > 1 ? `${idx + 1}. ${s}` : s))
         .join("\n");
-      const secretAlreadyHasGuide = deliveredSecrets.some((s) =>
-        /hướng dẫn nhanh\s*:/i.test(s)
-      );
-      const topSteps =
-        !secretAlreadyHasGuide && guide
-          ? guide.steps
-              .slice(0, 3)
-              .map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.text}`)
-              .join("\n")
-          : "";
-      const warrantyLine =
-        !secretAlreadyHasGuide && guide?.note
-          ? `\nLưu ý: ${compactProductNote(guide.note, 110)}`
-          : "";
 
-      const b1 = `e nhận đc tiền đơn ${orderCode} rồi nha cảm ơn sếp nhiều`;
-      const b2 = `thông tin bàn giao của sếp đây nha:\n${itemsBlock}`;
-      const b3 = topSteps
-        ? `hướng dẫn nhanh:\n${topSteps}${warrantyLine}\nnào cần j sếp cứ hú em nha eheheh`
-        : `oke sếp cài xong có cần hỗ trợ j cứ hú em nha eheheh`;
-
+      // Ultra-clean 1-bubble handover (buyer taps [📖 Xem hướng dẫn] only if needed)
+      const b1 = `✅ Bàn giao đơn ${orderCode} (${itemTitle}):\n${itemsBlock}`;
       return {
-        text: [b1, b2, b3].join("\n\n"),
-        messages: [b1, b2, b3],
+        text: b1,
+        messages: [b1],
+        buttonMode: "delivered",
         matchedOrderCode: orderCode,
         deliveredOrderCode: orderCode,
       };
@@ -1584,14 +1594,14 @@ async function handleOwnerOrderPaymentCheck(params: {
         pendingOrderCode: undefined,
         deliveredOrderCodes: nextDelivered,
       });
-      const b1 = `e nhận đc tiền đơn ${orderCode} rồi nha sếp`;
-      const b2 =
+      const b1 =
         details.upstreamStatus === "PENDING_MANUAL"
-          ? `đơn nâng cấp chính chủ e đẩy sang kỹ thuật làm luôn rồi tầm 5-15 phút xong e nhắn báo sếp liền nha`
-          : `hệ thống đang xử lý cấp đơn cho sếp tầm vài phút nữa xong e nhắn báo sếp liền nha`;
+          ? `✅ Đã nhận tiền đơn ${orderCode} — đang nâng cấp (5-15p), xong e tự giao tại đây!`
+          : `✅ Đã nhận tiền đơn ${orderCode} — hệ thống đang cấp đơn, vài phút nữa e tự gửi tại đây!`;
       return {
-        text: `${b1}\n\n${b2}`,
-        messages: [b1, b2],
+        text: b1,
+        messages: [b1],
+        buttonMode: "menu",
         matchedOrderCode: orderCode,
         deliveredOrderCode: orderCode,
       };
@@ -1605,35 +1615,67 @@ async function handleOwnerOrderPaymentCheck(params: {
       matchedOrderCode: orderCode,
     }).catch(() => {});
 
-    const b1 = `e thấy tiền đơn ${orderCode} về rồi nha sếp`;
-    const b2 = `kho tự động đang hơi nghẽn xíu nên e báo chủ shop gửi hàng tay cho sếp trong 2-3 phút nữa nha đợi e xíu`;
+    const b1 = `✅ Đã nhận tiền đơn ${orderCode} — e báo chủ shop gửi hàng tay trong 2-3 phút nha!`;
     return {
-      text: `${b1}\n\n${b2}`,
-      messages: [b1, b2],
+      text: b1,
+      messages: [b1],
+      buttonMode: "support",
       matchedOrderCode: orderCode,
     };
   }
 
   if (details.status === OrderStatus.EXPIRED || details.status === OrderStatus.CANCELLED) {
     upsertCustomerSession(psid, { pendingOrderCode: undefined });
-    const b1 = `đơn ${orderCode} quá 10 phút nên mã qr cũ tự hủy rồi sếp ơi`;
-    const b2 = `chưa ck thì sếp nhắn tên gói e lên mã mới nha còn lỡ ck rồi thì bấm gặp chủ shop gửi bill e cấp bù liền`;
+    const b1 = `Đơn ${orderCode} quá 10 phút đã hủy — chọn gói mới dưới hoặc bấm Hỗ trợ nếu lỡ chuyển khoản:`;
     return {
-      text: `${b1}\n\n${b2}`,
-      messages: [b1, b2],
+      text: b1,
+      messages: [b1],
+      buttonMode: "menu",
       matchedOrderCode: orderCode,
     };
   }
 
   // Still PENDING
-  const b1 = `oke đợi e check nha sếp`;
-  const b2 = `e mới xem sao kê chưa thấy đơn ${orderCode} nổi á, ngân hàng hay trễ 10-30s sếp đợi xíu r bấm Đã chuyển khoản check lại nha`;
-  const b3 = `sếp ngó lại giúp e xem đúng ${formatVnd(details.totalAmount)} vs nội dung ${orderCode} chưa nha, có bill sếp bấm gặp chủ shop e xử lý liền`;
+  const b1 = `Chưa thấy đơn ${orderCode} (${formatVnd(details.totalAmount)}) nổi sao kê — đợi 10-30s rồi bấm Kiểm tra lại nha:`;
   return {
-    text: [b1, b2, b3].join("\n\n"),
-    messages: [b1, b2, b3],
+    text: b1,
+    messages: [b1],
     buttonMode: "payment",
     matchedOrderCode: orderCode,
+  };
+}
+
+async function handleDeliveredOrderGuide(psid: string): Promise<FbReplyPlan> {
+  const sess = getCustomerSession(psid);
+  const code =
+    sess.lastDeliveredOrderCode ||
+    sess.deliveredOrderCodes?.[sess.deliveredOrderCodes.length - 1];
+
+  if (!code) {
+    const b1 = `Chưa thấy đơn đã giao gần đây — chọn nút dưới để mua hoặc nhắn hỗ trợ:`;
+    return { text: b1, messages: [b1], buttonMode: "menu" };
+  }
+
+  const details = await getOrderDetails(code);
+  const firstProd = details?.orderItems?.[0]?.product;
+  if (!firstProd) {
+    const b1 = `Đơn ${code} không có hướng dẫn riêng — cần hỗ trợ cài đặt sếp bấm nút dưới nha:`;
+    return { text: b1, messages: [b1], buttonMode: "support", matchedOrderCode: code };
+  }
+
+  const guide = resolveProductInstruction({
+    slug: firstProd.slug || "",
+    title: firstProd.title || "Sản phẩm",
+    type: firstProd.type || "ACCOUNT",
+  });
+  const stepsText = formatCleanGuideSteps(guide.steps, 4);
+  const noteLine = guide.note ? `\nLưu ý: ${compactProductNote(guide.note, 110)}` : "";
+  const b1 = `📖 Hướng dẫn ${guide.title} (${code}):\n${stepsText}${noteLine}`;
+  return {
+    text: b1,
+    messages: [b1],
+    buttonMode: "support",
+    matchedOrderCode: code,
   };
 }
 
@@ -1983,23 +2025,40 @@ export async function buildFbCustomerReplyPlan(params: {
 
   // 2. Get Started button
   if (rawPayload === "FB_GET_STARTED") {
-    const b1 = `nghe sếp`;
-    const b2 = `sếp đang tìm gói nào bên Kho DEE á bấm chọn dưới hoặc nhắn e check cho nha`;
+    disableSupportChatMode(params.psid);
+    const b1 = `nghe sếp — chọn danh mục mua nhanh dưới, cần nhắn tư vấn bấm [💬 Chăm sóc & Hỗ trợ]:`;
     return {
-      text: [b1, b2].join("\n\n"),
-      messages: [b1, b2],
+      text: b1,
+      messages: [b1],
       buttonMode: "menu",
       quickReplies: DEFAULT_QUICK_REPLIES,
     };
   }
 
-  // 3. Payment Confirmation, Cancel Order & Direct In-Messenger Auto-Delivery
-  if (rawPayload === "FB_TRACK_PROMPT") {
-    const b1 = `sếp nhắn mã đơn (kiểu ORD123456) hoặc nhắn đã chuyển ngay đây để e check vs giao hàng nha`;
+  // 2B. Explicit "💬 Chăm sóc & Hỗ trợ" button -> unlocks normal free-text chatting for 20 minutes
+  if (rawPayload === "FB_SUPPORT_MODE") {
+    enableSupportChatMode(params.psid, 20);
+    const b1 = `Đã mở Chăm sóc & Hỗ trợ — sếp cứ nhắn bình thường, e tư vấn liền nha!`;
     return {
       text: b1,
       messages: [b1],
-      buttonMode: "none",
+      buttonMode: "support",
+      quickReplies: LIGHT_CHAT_QUICK_REPLIES,
+    };
+  }
+
+  // 2C. On-demand setup guide button for the latest delivered order
+  if (rawPayload === "FB_DELIVERED_GUIDE") {
+    return handleDeliveredOrderGuide(params.psid);
+  }
+
+  // 3. Payment Confirmation, Cancel Order & Direct In-Messenger Auto-Delivery
+  if (rawPayload === "FB_TRACK_PROMPT") {
+    const b1 = `Nhắn mã đơn (vd ORD123456) để kiểm tra & nhận hàng ngay:`;
+    return {
+      text: b1,
+      messages: [b1],
+      buttonMode: "input_cancel",
       quickReplies: DEFAULT_QUICK_REPLIES,
     };
   }
@@ -2029,11 +2088,10 @@ export async function buildFbCustomerReplyPlan(params: {
       awaitingInputForSlug: undefined,
       awaitingCheckoutData: undefined,
     });
-    const b1 = `oke sếp e hủy đơn vừa rồi nha`;
-    const b2 = `sếp muốn xem sang gói khác bấm chọn dưới hoặc nhắn e nha`;
+    const b1 = `Đã hủy đơn vừa rồi — chọn danh mục dưới để xem gói khác:`;
     return {
-      text: `${b1}\n\n${b2}`,
-      messages: [b1, b2],
+      text: b1,
+      messages: [b1],
       buttonMode: "menu",
       quickReplies: DEFAULT_QUICK_REPLIES,
     };
@@ -2047,7 +2105,7 @@ export async function buildFbCustomerReplyPlan(params: {
         orderCode: session.pendingOrderCode,
       });
     }
-    const b1 = `sếp nhắn mã đơn (kiểu ORD123456) để e check vs giao hàng nha`;
+    const b1 = `Nhắn mã đơn (vd ORD123456) để kiểm tra đơn hoặc chọn danh mục mới dưới:`;
     return {
       text: b1,
       messages: [b1],
@@ -2092,15 +2150,11 @@ export async function buildFbCustomerReplyPlan(params: {
         title: prod.title,
         type: prod.type,
       });
-      const stepLines = guide.steps
-        .slice(0, 4)
-        .map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.text}`)
-        .join("\n");
+      const stepLines = formatCleanGuideSteps(guide.steps, 4);
       const b1 = `${guide.title} — ${formatVnd(prod.price)}\n${stepLines}${guide.note ? `\nLưu ý: ${compactProductNote(guide.note, 110)}` : ""}`;
-      const b2 = `ưng gói này thì sếp bấm Chốt gói 1 e lên đơn gửi mã qr luôn nha`;
       return {
-        text: [b1, b2].join("\n\n"),
-        messages: [b1, b2],
+        text: b1,
+        messages: [b1],
         imageUrl: buildProductCardImageUrl([prod.slug]),
         buttonMode: "pick_1",
         quickReplies: LIGHT_CHAT_QUICK_REPLIES,
@@ -2110,18 +2164,31 @@ export async function buildFbCustomerReplyPlan(params: {
 
   const { inStock: liveCatalog, outOfStock: outOfStockCatalog } = await fetchLiveCatalogSplit();
 
-  // 5. Category Browse Postback OR Quick Reply Shortcut Tap
+  // 5. Category Browse Postback OR Button Shortcut Tap
   const shortcut = !rawPayload && rawText ? resolveQuickButtonShortcut(rawText) : null;
+  if (shortcut?.type === "support") {
+    enableSupportChatMode(params.psid, 20);
+    const b1 = `Đã mở Chăm sóc & Hỗ trợ — sếp cứ nhắn bình thường, e tư vấn liền nha!`;
+    return {
+      text: b1,
+      messages: [b1],
+      buttonMode: "support",
+      quickReplies: LIGHT_CHAT_QUICK_REPLIES,
+    };
+  }
+  if (shortcut?.type === "delivered_guide") {
+    return handleDeliveredOrderGuide(params.psid);
+  }
   if (rawPayload === "FB_MENU" || shortcut?.type === "menu") {
+    disableSupportChatMode(params.psid);
     upsertCustomerSession(params.psid, {
       awaitingInputForSlug: undefined,
       awaitingCheckoutData: undefined,
     });
-    const b1 = `dạ bên e có đủ mấy nhóm dưới nha sếp`;
-    const b2 = `sếp bấm chọn nhóm hoặc nhắn tên gói e check giá cho nha`;
+    const b1 = `Chọn danh mục mua nhanh bên dưới — cần nhắn tư vấn bấm [💬 Chăm sóc & Hỗ trợ]:`;
     return {
-      text: `${b1}\n\n${b2}`,
-      messages: [b1, b2],
+      text: b1,
+      messages: [b1],
       buttonMode: "menu",
       quickReplies: DEFAULT_QUICK_REPLIES,
       matchedProductsCount: 0,
@@ -2137,11 +2204,10 @@ export async function buildFbCustomerReplyPlan(params: {
       customerName: params.customerName,
       messageText: `Khách bấm nút [🔔 Báo khi về hàng] (tin trước: ${session.lastProductSlug || "N/A"})`,
     }).catch(() => {});
-    const b1 = `oke sếp e note lại rồi đang cập nhật hàng có e nhắn lại sếp nhé`;
-    const b2 = `lúc chờ sếp muốn xem thử mấy nhóm khác k bấm chọn dưới nha`;
+    const b1 = `Đã lưu yêu cầu báo khi về hàng — sếp xem tạm danh mục khác dưới nha:`;
     return {
-      text: `${b1}\n\n${b2}`,
-      messages: [b1, b2],
+      text: b1,
+      messages: [b1],
       buttonMode: "menu",
       quickReplies: DEFAULT_QUICK_REPLIES,
       matchedProductsCount: 0,
@@ -2155,6 +2221,7 @@ export async function buildFbCustomerReplyPlan(params: {
     : null;
 
   if (activeCatKey) {
+    disableSupportChatMode(params.psid);
     upsertCustomerSession(params.psid, {
       awaitingInputForSlug: undefined,
       awaitingCheckoutData: undefined,
@@ -2168,11 +2235,10 @@ export async function buildFbCustomerReplyPlan(params: {
     };
 
     if (catItems.length === 0) {
-      const b1 = `nhóm này hiện chưa có hàng sếp ơi`;
-      const b2 = `đang cập nhật lại kho sếp bấm Báo khi về hàng có e nhắn lại sếp nhé`;
+      const b1 = `Nhóm này tạm hết hàng — bấm Báo khi về hàng hoặc xem danh mục khác:`;
       return {
-        text: `${b1}\n\n${b2}`,
-        messages: [b1, b2],
+        text: b1,
+        messages: [b1],
         buttonMode: "oos",
         quickReplies: DEFAULT_QUICK_REPLIES,
       };
@@ -2186,15 +2252,10 @@ export async function buildFbCustomerReplyPlan(params: {
       lastImageSentAt: Date.now(),
     });
 
-    const lines = catItems
-      .map((p, i) => `(${i + 1}) ${p.title} — ${formatVnd(p.price)}`)
-      .join("\n");
-
-    const b1 = `dạ nhóm ${catTitles[activeCatKey] || "này"} bên e đang còn ${catItems.length} gói nè sếp\n${lines}`;
-    const b2 = `e gửi kèm ảnh dưới á sếp ưng gói nào bấm chọn e lên đơn vs gửi mã qr nha`;
+    const compactCardPrompt = `${catTitles[activeCatKey] || "Kho DEE"} (${catItems.length} gói) — bấm chọn dưới:\n${formatCompactPriceStrip(catItems)}`;
     return {
-      text: [b1, b2].join("\n\n"),
-      messages: [b1, b2],
+      text: compactCardPrompt,
+      messages: [compactCardPrompt],
       imageUrl: buildProductCardImageUrl(slugs),
       buttonMode: pickModeForCount(catItems.length),
       carousel: buildProductCarouselElements(catItems),
@@ -2210,11 +2271,10 @@ export async function buildFbCustomerReplyPlan(params: {
         awaitingInputForSlug: undefined,
         awaitingCheckoutData: undefined,
       });
-      const b1 = `oke sếp e hủy gói vừa rồi nha`;
-      const b2 = `sếp muốn xem gói khác bấm chọn dưới hoặc nhắn e nha`;
+      const b1 = `Đã hủy gói vừa rồi — chọn danh mục dưới để xem gói khác:`;
       return {
-        text: `${b1}\n\n${b2}`,
-        messages: [b1, b2],
+        text: b1,
+        messages: [b1],
         buttonMode: "menu",
       };
     }
@@ -2315,14 +2375,10 @@ export async function buildFbCustomerReplyPlan(params: {
         lastProductSlug: optSlugs[0],
         lastPresentedSlugs: optSlugs,
       });
-      const optLines = opts
-        .map((p, i) => `(${i + 1}) ${p.title} — ${formatVnd(p.price)}`)
-        .join("\n");
-      const b1 = `dạ bên e còn mấy gói này sếp chốt gói số mấy á\n${optLines}`;
-      const b2 = `sếp bấm chọn dưới hoặc nhắn gói 1 / 2 e lên đơn gửi mã qr nha`;
+      const b1 = `Chọn gói bên dưới để lên đơn:\n${formatCompactPriceStrip(opts)}`;
       return {
-        text: [b1, b2].join("\n\n"),
-        messages: [b1, b2],
+        text: b1,
+        messages: [b1],
         imageUrl: buildProductCardImageUrl(optSlugs),
         buttonMode: pickModeForCount(opts.length),
         matchedProductsCount: opts.length,
@@ -2330,7 +2386,8 @@ export async function buildFbCustomerReplyPlan(params: {
     }
   }
 
-  // 8. Natural Language Gen Z / Soulful Consulting (Live In-Stock + Out-of-Stock Variant Awareness + Multi-Bubble + PNG Card)
+  // 8. Button-First Shop Gate vs Explicit "💬 Chăm sóc & Hỗ trợ" Free-Text Chat Mode
+  const inSupportChat = isSupportChatActive(params.psid);
   const isGreeting = !rawPayload && isGreetingOnly(rawText);
   const rawMatchedProducts = isGreeting ? [] : searchLiveCatalogForQuery(liveCatalog, rawText, 4);
   const { prioritizedMatches, variantGap: directVariantGap } = isGreeting
@@ -2398,15 +2455,66 @@ export async function buildFbCustomerReplyPlan(params: {
     });
   }
 
-  const resolvedButtonMode: FbButtonMode = isGreeting
-    ? "menu"
-    : variantGap?.type === "brand_oos"
-    ? "oos"
-    : matchedProducts.length > 0
-    ? pickModeForCount(matchedProducts.length)
-    : contextProducts.length > 0
-    ? pickModeForCount(contextProducts.length)
-    : "menu";
+  // DEFAULT BUTTON-FIRST MODE: normal free-text AI chat is ONLY enabled after customer taps [💬 Chăm sóc & Hỗ trợ]!
+  if (!inSupportChat) {
+    if (variantGap?.type === "brand_oos") {
+      const b1 = `${variantGap.shortSubject} hiện chưa có hàng — bấm Báo khi về hàng nhé:`;
+      return {
+        text: b1,
+        messages: [b1],
+        buttonMode: "oos",
+        quickReplies: DEFAULT_QUICK_REPLIES,
+        matchedProductsCount: 0,
+      };
+    }
+
+    if (matchedProducts.length > 0) {
+      const top3 = matchedProducts.slice(0, 3);
+      const priceStrip = formatCompactPriceStrip(top3);
+      if (variantGap?.type === "variant_oos") {
+        const b1 = `${variantGap.shortSubject} hiện chưa có hàng sếp ơi`;
+        const b2 = `Gói sẵn kho thay thế — bấm chọn dưới:\n${priceStrip}`;
+        return {
+          text: [b1, b2].join("\n\n"),
+          messages: [b1, b2],
+          imageUrl: cardImageUrl,
+          buttonMode: pickModeForCount(top3.length),
+          carousel: buildProductCarouselElements(top3),
+          quickReplies: LIGHT_CHAT_QUICK_REPLIES,
+          matchedProductsCount: top3.length,
+        };
+      }
+      const b1 = `Bấm chọn gói bên dưới để lên đơn:\n${priceStrip}`;
+      return {
+        text: b1,
+        messages: [b1],
+        imageUrl: cardImageUrl,
+        buttonMode: pickModeForCount(top3.length),
+        carousel: buildProductCarouselElements(top3),
+        quickReplies: LIGHT_CHAT_QUICK_REPLIES,
+        matchedProductsCount: top3.length,
+      };
+    }
+
+    const menuText = `nghe sếp — chọn danh mục mua nhanh dưới, cần nhắn tư vấn bấm [💬 Chăm sóc & Hỗ trợ]:`;
+    return {
+      text: menuText,
+      messages: [menuText],
+      buttonMode: "menu",
+      quickReplies: DEFAULT_QUICK_REPLIES,
+      matchedProductsCount: 0,
+    };
+  }
+
+  // SUPPORT CHAT MODE ACTIVE (customer tapped [💬 Chăm sóc & Hỗ trợ]) -> refresh 20m window & run concise Gemini chat
+  enableSupportChatMode(params.psid, 20);
+
+  const resolvedButtonMode: FbButtonMode =
+    variantGap?.type === "brand_oos"
+      ? "oos"
+      : matchedProducts.length > 0
+      ? pickModeForCount(matchedProducts.length)
+      : "support";
 
   const aiBubbles = await generateGeminiSalesReply({
     customerName: params.customerName,
@@ -2429,11 +2537,10 @@ export async function buildFbCustomerReplyPlan(params: {
     );
 
   if (aiBubbles && aiBubbles.length > 0 && !hallucinatedOrderOrQr) {
-    // Keep image turns to at most 2 text bubbles + 1 image (reduces Meta Graph API call bursts by 50%)
     const finalAiBubbles =
       cardImageUrl && aiBubbles.length > 2
         ? [aiBubbles[0], aiBubbles.slice(1).join("\n")]
-        : aiBubbles;
+        : aiBubbles.slice(0, 2);
     return {
       text: finalAiBubbles.join("\n\n"),
       messages: finalAiBubbles,
@@ -2448,25 +2555,11 @@ export async function buildFbCustomerReplyPlan(params: {
     };
   }
 
-  // Deterministic ultra-short owner-cloned "e - sếp" fallbacks (zero AI-tell emoji spam)
-  if (isGreeting) {
-    const b1 = `nghe sếp`;
-    const b2 = `sếp đang tìm gói nào á bấm chọn dưới hoặc nhắn e check cho nha`;
-    return {
-      text: [b1, b2].join("\n\n"),
-      messages: [b1, b2],
-      buttonMode: "menu",
-      quickReplies: DEFAULT_QUICK_REPLIES,
-      matchedProductsCount: 0,
-    };
-  }
-
   if (variantGap?.type === "brand_oos") {
-    const b1 = `${variantGap.shortSubject} hiện chưa có hàng sếp ơi`;
-    const b2 = `đang cập nhật hàng sếp bấm Báo khi về hàng có e nhắn lại sếp nhé`;
+    const b1 = `${variantGap.shortSubject} hiện chưa có hàng — bấm Báo khi về hàng nhé:`;
     return {
-      text: `${b1}\n\n${b2}`,
-      messages: [b1, b2],
+      text: b1,
+      messages: [b1],
       buttonMode: "oos",
       quickReplies: DEFAULT_QUICK_REPLIES,
       matchedProductsCount: 0,
@@ -2475,34 +2568,14 @@ export async function buildFbCustomerReplyPlan(params: {
 
   if (matchedProducts.length > 0) {
     const top3 = matchedProducts.slice(0, 3);
-    const lines = top3
-      .map((p, i) => `(${i + 1}) ${p.title} — ${formatVnd(p.price)}`)
-      .join("\n");
-    const firstGuide = resolveProductInstruction({
-      slug: top3[0].slug,
-      title: top3[0].title,
-      type: top3[0].type,
-    });
-    const shortNote = compactProductNote(firstGuide.note || "", 88);
-    const noteLine = shortNote
-      ? `Lưu ý: ${shortNote}`
-      : `Giao tự động 5-30s sau khi ck nha sếp`;
-
+    const priceStrip = formatCompactPriceStrip(top3);
     const b1 =
       variantGap?.type === "variant_oos"
-        ? `${variantGap.shortSubject} hiện chưa có hàng sếp ơi`
-        : `dạ bên e đang còn ${top3.length} gói này nha sếp\n${lines}\n${noteLine}`;
-    const closingLine = cardImageUrl
-      ? `e gửi kèm ảnh dưới á sếp ưng gói nào bấm chọn e lên đơn gửi mã qr nha`
-      : `sếp ưng gói nào nhắn e lên đơn gửi mã qr nha`;
-    const b2 =
-      variantGap?.type === "variant_oos"
-        ? `còn gói khác sẵn kho sếp tham khảo thử nha\n${lines}\n${noteLine}\n${closingLine}`
-        : closingLine;
-
+        ? `${variantGap.shortSubject} hiện chưa có hàng — xem gói sẵn kho dưới:\n${priceStrip}`
+        : `Sẵn kho ${top3.length} gói — bấm chọn bên dưới:\n${priceStrip}`;
     return {
-      text: [b1, b2].join("\n\n"),
-      messages: [b1, b2],
+      text: b1,
+      messages: [b1],
       imageUrl: cardImageUrl,
       buttonMode: pickModeForCount(top3.length),
       carousel: buildProductCarouselElements(top3),
@@ -2511,12 +2584,11 @@ export async function buildFbCustomerReplyPlan(params: {
     };
   }
 
-  const fb1 = `nghe sếp`;
-  const fb2 = `sếp đang tìm gói nào á bấm chọn dưới hoặc nhắn tên gói e check cho nha`;
+  const fb1 = `nghe sếp — sếp cần tư vấn gói nào cứ nhắn e hỗ trợ ngay, hoặc bấm Menu để mua nhanh nha!`;
   return {
-    text: [fb1, fb2].join("\n\n"),
-    messages: [fb1, fb2],
-    buttonMode: "menu",
+    text: fb1,
+    messages: [fb1],
+    buttonMode: "support",
     quickReplies: DEFAULT_QUICK_REPLIES,
     matchedProductsCount: 0,
   };

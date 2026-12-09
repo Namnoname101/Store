@@ -333,12 +333,12 @@ async function handleBridge(req: NextRequest) {
     });
   }
 
-  // Zero-downtime Smax.ai Quick Reply handoff:
-  // When qr=1 is enabled AND no image is attached AND btnMode != "none",
-  // move the final text bubble into btn_text so Smax.ai attaches Quick Replies directly to that final bubble with zero duplicate text.
+  // Button-First Smax.ai handoff:
+  // When qr=1 is enabled AND btnMode != "none", move the final text bubble into btn_text
+  // so Smax.ai attaches permanent Messenger Buttons directly to that card (both text-only AND image+button cards) with zero duplicate text!
   const outBubbles = [...bubbles];
   let btnText = "";
-  if (input.qrMode && !imageUrl && btnMode !== "none" && outBubbles.length > 0) {
+  if (input.qrMode && btnMode !== "none" && outBubbles.length > 0) {
     btnText = outBubbles.pop() || "";
   }
 

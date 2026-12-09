@@ -45,6 +45,7 @@ export interface FbCustomerSession {
   lastMessageAt: number;
   messageCount?: number;
   humanPausedUntil?: number;
+  supportChatUntil?: number;
   lastEscalatedAt?: number;
   lastProductSlug?: string;
   lastPresentedSlugs?: string[];
@@ -56,6 +57,7 @@ export interface FbCustomerSession {
     quantity?: number;
   };
   pendingOrderCode?: string;
+  lastDeliveredOrderCode?: string;
   deliveredOrderCodes?: string[];
   autoPushStages?: Record<string, FbAutoPushStage>;
   history?: FbChatTurn[];
@@ -371,9 +373,31 @@ export function setOrderAutoPushStage(
   upsertCustomerSession(psid, {
     pendingOrderCode:
       sess.pendingOrderCode?.toUpperCase() === code ? undefined : sess.pendingOrderCode,
+    lastDeliveredOrderCode: stage === "delivered" ? code : sess.lastDeliveredOrderCode,
     deliveredOrderCodes: nextDelivered,
     autoPushStages: trimmedStages,
   });
+}
+
+export function isSupportChatActive(psid: string): boolean {
+  const session = getCustomerSession(psid);
+  return Boolean(session.supportChatUntil && session.supportChatUntil > Date.now());
+}
+
+export function enableSupportChatMode(
+  psid: string,
+  durationMinutes: number = 20
+): FbCustomerSession {
+  const until = Date.now() + Math.max(1, durationMinutes) * 60 * 1000;
+  return upsertCustomerSession(psid, {
+    supportChatUntil: until,
+    awaitingInputForSlug: undefined,
+    awaitingCheckoutData: undefined,
+  });
+}
+
+export function disableSupportChatMode(psid: string): FbCustomerSession {
+  return upsertCustomerSession(psid, { supportChatUntil: 0 });
 }
 
 export function markMessageIdProcessed(mid?: string | null): boolean {

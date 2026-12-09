@@ -1,5 +1,4 @@
 import { OrderStatus } from "@/lib/prisma";
-import { resolveProductInstruction } from "@/lib/product-guides";
 import { getOrderDetails } from "@/services/order.service";
 import { notifyFacebookCustomerEscalation } from "@/services/telegram-assistant/notification-dispatcher";
 import { sendFbTextMessage } from "./fb-messenger-client";
@@ -20,16 +19,6 @@ export interface MessengerPushResult {
   orderCode: string;
   reason?: string;
   error?: string;
-}
-
-function compactNote(rawNote: string, maxLen: number = 110): string {
-  const clean = String(rawNote || "").replace(/\s+/g, " ").trim();
-  if (!clean) return "";
-  const firstSentence = clean.split(/(?<=[.!?])\s+/)[0] || clean;
-  if (firstSentence.length <= maxLen) return firstSentence;
-  const sliced = firstSentence.slice(0, maxLen);
-  const lastSpace = sliced.lastIndexOf(" ");
-  return `${(lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced).trim()}…`;
 }
 
 function stripFbPrefix(id: string): string {
@@ -59,8 +48,8 @@ async function callSmaxTriggerOnce(params: {
     { name: "ai_has_r3", value: bubbles[2] ? "yes" : "no" },
     { name: "ai_has_image", value: "no" },
     { name: "ai_image_url", value: "" },
-    { name: "ai_btn_mode", value: "none" },
-    { name: "ai_btn_text", value: "" },
+    { name: "ai_btn_mode", value: "delivered" },
+    { name: "ai_btn_text", value: bubbles[0] || "" },
     { name: "ai_payload", value: "" },
   ];
 
@@ -215,37 +204,14 @@ export async function pushMessengerOrderAutoDelivery(
     }
 
     const firstProd = details.orderItems[0]?.product;
-    const guide = firstProd
-      ? resolveProductInstruction({
-          slug: firstProd.slug || "",
-          title: firstProd.title || "Sản phẩm",
-          type: firstProd.type || "ACCOUNT",
-        })
-      : null;
-
+    const itemTitle = firstProd?.title || "Sản phẩm";
     const itemsBlock = deliveredSecrets
       .map((s, idx) => (deliveredSecrets.length > 1 ? `${idx + 1}. ${s}` : s))
       .join("\n");
-    const secretAlreadyHasGuide = deliveredSecrets.some((s) =>
-      /hướng dẫn nhanh\s*:/i.test(s)
-    );
-    const topSteps =
-      !secretAlreadyHasGuide && guide
-        ? guide.steps
-            .slice(0, 3)
-            .map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.text}`)
-            .join("\n")
-        : "";
-    const warrantyLine =
-      !secretAlreadyHasGuide && guide?.note
-        ? `\nLưu ý: ${compactNote(guide.note, 110)}`
-        : "";
 
-    const b1 = `e nhận đc tiền đơn ${code} rồi nha cảm ơn sếp nhiều\nthông tin bàn giao của sếp đây nha:\n${itemsBlock}`;
-    const b2 = topSteps
-      ? `hướng dẫn nhanh:\n${topSteps}${warrantyLine}\nnào cần j sếp cứ hú em nha eheheh`
-      : `oke sếp cài xong có cần hỗ trợ j cứ hú em nha eheheh`;
-    bubbles = [b1, b2];
+    // Ultra-clean 1-bubble handover (0 setup-guide wall of text; buyer taps [📖 Xem hướng dẫn] only if needed!)
+    const b1 = `✅ Bàn giao đơn ${code} (${itemTitle}):\n${itemsBlock}`;
+    bubbles = [b1];
   } else if (
     details.upstreamStatus === "PENDING_MANUAL" ||
     details.upstreamStatus === "AWAITING_SUPPLIER_PAYMENT"
@@ -263,8 +229,8 @@ export async function pushMessengerOrderAutoDelivery(
 
     const b1 =
       details.upstreamStatus === "PENDING_MANUAL"
-        ? `e nhận đc tiền đơn ${code} rồi nha sếp — đơn nâng cấp/dịch vụ e đẩy sang kỹ thuật làm luôn rồi tầm 5-15 phút xong e nhắn giao ngay tại đây nha`
-        : `e nhận đc tiền đơn ${code} rồi nha sếp — hệ thống đang xử lý cấp đơn tầm vài phút nữa xong e nhắn giao ngay tại đây nha`;
+        ? `✅ Đã nhận tiền đơn ${code} — đang xử lý nâng cấp (5-15p), xong e tự giao ngay tại đây!`
+        : `✅ Đã nhận tiền đơn ${code} — hệ thống đang cấp đơn, vài phút nữa e tự gửi tại đây!`;
     bubbles = [b1];
   } else {
     targetStage = "pending_manual";
@@ -286,7 +252,7 @@ export async function pushMessengerOrderAutoDelivery(
     }).catch(() => {});
 
     bubbles = [
-      `e nhận đc tiền đơn ${code} rồi nha sếp — kho tự động đang hơi nghẽn xíu nên e báo chủ shop gửi hàng tay cho sếp trong 2-3 phút nữa nha`,
+      `✅ Đã nhận tiền đơn ${code} — e báo chủ shop gửi hàng tay trong 2-3 phút nha!`,
     ];
   }
 

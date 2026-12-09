@@ -476,7 +476,6 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     expect(okJson.ok).toBe(true);
     expect(okJson.paused).toBe(false);
     expect(okJson.has_r1).toBe("yes");
-    expect(okJson.has_r2).toBe("yes");
     expect(okJson.has_image).toBe("yes");
     expect(okJson.reply).toContain("189.000đ");
     expect(okJson.reply).not.toContain("daitruongstore.fly.dev");
@@ -660,8 +659,8 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       const deliverJson = await deliverRes.json();
       expect(deliverJson.delivered_order).toBe(lockJson.pending_order);
       expect(deliverJson.reply_1).toContain(lockJson.pending_order);
-      expect(deliverJson.reply_2.toLowerCase()).toContain("thông tin bàn giao");
-      expect(deliverJson.has_r3).toBe("yes");
+      expect(deliverJson.reply_1.toLowerCase()).toContain("bàn giao");
+      expect(deliverJson.btn_mode).toBe("delivered");
       expect(deliverJson.has_image).toBe("no");
       expect(deliverJson.reply).not.toContain("daitruongstore.fly.dev");
     } finally {
@@ -794,11 +793,11 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     expect(greetRes.status).toBe(200);
     const greetJson = await greetRes.json();
     expect(greetJson.btn_mode).toBe("menu");
-    expect(greetJson.has_r1).toBe("yes");
+    expect(greetJson.has_r1).toBe("no");
     expect(greetJson.has_r2).toBe("no");
-    expect(greetJson.btn_text.length).toBeGreaterThan(10);
+    expect(greetJson.btn_text.toLowerCase()).toContain("nghe sếp");
+    expect(greetJson.btn_text).toContain("Chăm sóc & Hỗ trợ");
     expect(greetJson.btn_text.length).toBeLessThan(120);
-    expect(greetJson.reply_1).not.toBe(greetJson.btn_text);
 
     // Quick Reply button tap: "🔄 Xem gói khác" -> returns menu mode
     const menuRes = await fbBridgePost(
@@ -1150,7 +1149,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
         text: "nick_khong_ton_tai_999",
       });
       expect(locketMiss.createdOrderCode).toBeUndefined();
-      expect(locketMiss.text.toLowerCase()).toContain("k thấy nick locket @nick_khong_ton_tai_999");
+      expect(locketMiss.text.toLowerCase()).toContain("nick locket @nick_khong_ton_tai_999");
 
       const locketOk = await buildFbCustomerReplyPlan({
         psid: psidLocket,
@@ -1538,7 +1537,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       });
       const r1 = sentBody.attrs.find((a: any) => a.name === "ai_reply_1")?.value || "";
       expect(r1).toContain(orderCode);
-      expect(r1.toLowerCase()).toContain("thông tin bàn giao");
+      expect(r1.toLowerCase()).toContain("bàn giao");
       expect(r1).toMatch(/AutoPass999!|topsecretpass/);
 
       // 3. Re-calling pushMessengerOrderAutoDelivery without force is idempotent (0 duplicate Smax pushes)
@@ -1563,5 +1562,87 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       }
       await prisma.productItem.deleteMany({ where: { id: stockItem.id } }).catch(() => {});
     }
+  });
+
+  it("16. Button-First Shop Gate blocks unrequested AI chat until FB_SUPPORT_MODE is tapped, delivers zero-clutter image+button cards, and serves on-demand guides", async () => {
+    const psid = "PSID_BUTTON_FIRST_16";
+
+    // 1. Default mode: casual chat returns 1-line button menu (NO free-text AI chat, has_r1 = no under qr=1)
+    const freeTextRes = await fbBridgeGet(
+      new NextRequest(
+        `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}&qr=1&psid=${psid}&name=Khach&text=${encodeURIComponent("shop tư vấn giúp mình nên mua gì đi")}`,
+        { method: "GET" }
+      )
+    );
+    const freeTextJson = await freeTextRes.json();
+    expect(freeTextJson.btn_mode).toBe("menu");
+    expect(freeTextJson.has_r1).toBe("no");
+    expect(freeTextJson.has_image).toBe("no");
+    expect(freeTextJson.btn_text).toContain("Chăm sóc & Hỗ trợ");
+
+    // 2. Category tap (FB_CAT:AI) under qr=1 -> zero pre-image text (has_r1 = no), PNG image + compact btn_text for permanent Pick Buttons
+    const catRes = await fbBridgeGet(
+      new NextRequest(
+        `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}&qr=1&psid=${psid}&name=Khach&payload=FB_CAT:AI&text=stale`,
+        { method: "GET" }
+      )
+    );
+    const catJson = await catRes.json();
+    expect(catJson.has_r1).toBe("no");
+    expect(catJson.has_image).toBe("yes");
+    expect(catJson.btn_mode).toMatch(/^pick_[123]$/);
+    expect(catJson.btn_text.length).toBeGreaterThan(10);
+
+    // 3. Tapping [💬 Chăm sóc & Hỗ trợ] (FB_SUPPORT_MODE) unlocks normal chatting (buttonMode = support)
+    const supTapRes = await fbBridgeGet(
+      new NextRequest(
+        `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}&qr=1&psid=${psid}&name=Khach&payload=FB_SUPPORT_MODE&text=stale`,
+        { method: "GET" }
+      )
+    );
+    const supTapJson = await supTapRes.json();
+    expect(supTapJson.btn_mode).toBe("support");
+    expect(supTapJson.btn_text).toContain("Chăm sóc & Hỗ trợ");
+
+    // 4. While in support mode, general message gets support reply (stays in support mode, NOT forced back to menu)
+    const chatRes = await fbBridgeGet(
+      new NextRequest(
+        `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}&qr=1&psid=${psid}&name=Khach&text=${encodeURIComponent("mình muốn hỏi thêm về chính sách đổi gói")}`,
+        { method: "GET" }
+      )
+    );
+    const chatJson = await chatRes.json();
+    expect(chatJson.btn_mode).toBe("support");
+
+    // 5. Tapping [🛒 Menu mua nhanh] (FB_MENU) locks back to Button Shop mode
+    const menuBack = await fbBridgeGet(
+      new NextRequest(
+        `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}&qr=1&psid=${psid}&name=Khach&payload=FB_MENU&text=stale`,
+        { method: "GET" }
+      )
+    );
+    expect((await menuBack.json()).btn_mode).toBe("menu");
+
+    const afterMenu = await fbBridgeGet(
+      new NextRequest(
+        `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}&qr=1&psid=${psid}&name=Khach&text=${encodeURIComponent("cho mình hỏi xíu")}`,
+        { method: "GET" }
+      )
+    );
+    expect((await afterMenu.json()).btn_mode).toBe("menu");
+
+    // 6. On-demand [📖 Xem hướng dẫn] (FB_DELIVERED_GUIDE) serves clean numbered steps without duplicate "2. 1." prefixes
+    upsertCustomerSession(psid, { lastDeliveredOrderCode: ORDER_CODE, deliveredOrderCodes: [ORDER_CODE] });
+    const guideRes = await fbBridgeGet(
+      new NextRequest(
+        `https://daitruongstore.fly.dev/api/webhooks/facebook/bridge?key=${TEST_VERIFY}&qr=1&psid=${psid}&name=Khach&payload=FB_DELIVERED_GUIDE&text=stale`,
+        { method: "GET" }
+      )
+    );
+    const guideJson = await guideRes.json();
+    expect(guideJson.btn_mode).toBe("support");
+    expect(guideJson.btn_text).toContain("Hướng dẫn");
+    expect(guideJson.btn_text).toContain(ORDER_CODE);
+    expect(guideJson.btn_text).not.toMatch(/\b2\.\s*1\./);
   });
 });
