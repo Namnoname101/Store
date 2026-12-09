@@ -222,7 +222,9 @@ async function handleBridge(req: NextRequest) {
   }
 
   // Deduplicate rapid identical retries from Smax.ai / bridge within 6 seconds
-  if (input.text && isDuplicateBridgeCall(input.psid, input.text)) {
+  // Prefer explicit payload over text so fresh Quick Reply taps are never falsely deduped by stale last_content_by_user
+  const dedupKey = input.payload ? `payload:${input.payload}` : input.text;
+  if (dedupKey && isDuplicateBridgeCall(input.psid, dedupKey)) {
     return NextResponse.json(
       {
         ok: true,
@@ -306,7 +308,9 @@ async function handleBridge(req: NextRequest) {
     .filter(Boolean)
     .slice(0, 3);
 
-  if (input.text) {
+  if (input.payload) {
+    appendConversationTurn(input.psid, "user", `[Button:${input.payload}]`);
+  } else if (input.text) {
     appendConversationTurn(input.psid, "user", input.text);
   }
   if (bubbles.length > 0) {
@@ -341,7 +345,7 @@ async function handleBridge(req: NextRequest) {
   const elapsedMs = Date.now() - startedAt;
   if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
     console.log(
-      `[FbBridge] psid=${input.psid} ms=${elapsedMs} qr=${input.qrMode ? 1 : 0} r=${outBubbles.length} img=${imageUrl ? 1 : 0} btn=${btnMode} order=${plan.createdOrderCode || "-"} text=${JSON.stringify(input.text.slice(0, 60))}`
+      `[FbBridge] psid=${input.psid} ms=${elapsedMs} qr=${input.qrMode ? 1 : 0} r=${outBubbles.length} img=${imageUrl ? 1 : 0} btn=${btnMode} order=${plan.createdOrderCode || "-"} payload=${JSON.stringify(input.payload.slice(0, 40))} text=${JSON.stringify(input.text.slice(0, 60))}`
     );
   }
 

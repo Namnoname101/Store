@@ -1405,7 +1405,58 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       createdOrderCodes.push(directBuy.createdOrderCode!);
       expect(directBuy.imageUrl).toContain("/api/webhooks/facebook/vietqr?order=");
       expect(directBuy.buttonMode).toBe("payment");
+      expect(directBuy.messages).toHaveLength(1);
       expect(directBuy.text).toContain(directBuy.createdOrderCode!);
+      expect(directBuy.text).toContain("93320022006");
+      expect(directBuy.text).toContain("TRUONG CONG QUANG DAI");
+
+      // J. Resend QR intent ("oke mã đâu" / "qr đâu" / "stk đâu") immediately re-sends VietQR + bank details for pending order!
+      const resendQr = await buildFbCustomerReplyPlan({
+        psid: "PSID_TEST_DIRECT_CLAUDE_30",
+        customerName: "Sếp Claude",
+        text: "oke mã đâu",
+      });
+      expect(resendQr.matchedOrderCode).toBe(directBuy.createdOrderCode);
+      expect(resendQr.imageUrl).toContain(directBuy.createdOrderCode!);
+      expect(resendQr.buttonMode).toBe("payment");
+      expect(resendQr.messages).toHaveLength(1);
+      expect(resendQr.text).toContain("93320022006");
+
+      // K. Explicit Quick Reply payloads (FB_CAT:LOCKET, FB_PICK:1, FB_PAY_CANCEL) override stale last_content_by_user ("hú")
+      await prisma.productItem.create({
+        data: { productId: locketProd.id, secretContent: "LOCKET_PLACEHOLDER_2", status: "AVAILABLE" },
+      });
+      const psidPayload = "PSID_TEST_STALE_TEXT_PAYLOAD";
+      const catTap = await buildFbCustomerReplyPlan({
+        psid: psidPayload,
+        customerName: "Sếp Button",
+        payload: "FB_CAT:LOCKET",
+        text: "hú",
+        mode: "bridge",
+      });
+      expect(catTap.matchedProductsCount).toBeGreaterThanOrEqual(1);
+      expect(catTap.messages!.length).toBeLessThanOrEqual(2);
+      expect(catTap.imageUrl).toContain("locket");
+
+      const pickTap = await buildFbCustomerReplyPlan({
+        psid: psidPayload,
+        customerName: "Sếp Button",
+        payload: "FB_PICK:1",
+        text: "hú",
+        mode: "bridge",
+      });
+      expect(pickTap.createdOrderCode).toBeUndefined();
+      expect(pickTap.text.toLowerCase()).toContain("locket");
+
+      const cancelTap = await buildFbCustomerReplyPlan({
+        psid: psidPayload,
+        customerName: "Sếp Button",
+        payload: "FB_PAY_CANCEL",
+        text: "hú",
+        mode: "bridge",
+      });
+      expect(cancelTap.buttonMode).toBe("menu");
+      expect(cancelTap.text.toLowerCase()).toContain("hủy");
     } finally {
       await cleanup();
     }

@@ -9,6 +9,7 @@ import {
   resolveMessengerCheckoutKind,
   type PendingCheckoutData,
 } from "./fb-checkout-input";
+import { getBankTransferInfo, prewarmVietQrPng } from "./vietqr-png.service";
 import {
   FbCarouselElement,
   FbQuickReply,
@@ -1048,6 +1049,13 @@ function isPaymentCheckIntent(text: string): boolean {
   );
 }
 
+function isResendPaymentQrIntent(text: string): boolean {
+  const norm = stripVietnameseAccents(text).toLowerCase().trim();
+  return /\b(ma dau|qr dau|ma qr dau|gui lai ma|gui ma lai|gui lai qr|gui qr lai|xin lai ma|xin lai qr|xin ma qr|stk dau|cho stk|xin stk|so tai khoan|chuyen khoan sao|ck sao|ck kieu gi|k thay ma|ko thay ma|khong thay ma|chua thay ma|k thay qr|ko thay qr|khong thay qr|chua thay qr|gui lai stk|lai ma qr|lai qr)\b/.test(
+    norm
+  );
+}
+
 function isCancelCheckoutIntent(text: string): boolean {
   const norm = stripVietnameseAccents(text)
     .toLowerCase()
@@ -1339,6 +1347,10 @@ async function createInMessengerOrder(params: {
 
     // Genuine PNG VietQR proxy (Facebook Messenger & Smax.ai require real PNG, not img.vietqr.io SVG)
     const qrPngUrl = `${STORE_BASE_URL}/api/webhooks/facebook/vietqr?order=${encodeURIComponent(created.orderCode)}`;
+    await prewarmVietQrPng({
+      orderCode: created.orderCode,
+      totalAmount: created.totalAmount,
+    });
 
     upsertCustomerSession(psid, {
       name: customerName,
@@ -1349,30 +1361,37 @@ async function createInMessengerOrder(params: {
       lastPresentedSlugs: [product.slug],
     });
 
-    const b1 = confirmedSummary
-      ? `oke sếp e xác nhận ${confirmedSummary} rồi nha — lên đơn ${created.orderCode} gói ${product.title} (${formatVnd(created.totalAmount)}) vs gửi mã qr sếp nha`
-      : `oke sếp e lên đơn ${created.orderCode} gói ${product.title} (${formatVnd(created.totalAmount)}) vs gửi mã qr sếp nha`;
+    const bank = getBankTransferInfo();
+    const headerLine = confirmedSummary
+      ? `oke sếp e xác nhận ${confirmedSummary} — lên đơn ${created.orderCode} gói ${product.title} (${formatVnd(created.totalAmount)}) nha`
+      : `oke sếp e lên đơn ${created.orderCode} gói ${product.title} (${formatVnd(created.totalAmount)}) nha`;
 
     const wrongInfoHint =
       kind === "locket_dns"
-        ? ` (nếu nhầm nick sếp bấm Hủy / Đổi gói nha)`
+        ? ` (nhầm nick bấm Hủy / Đổi gói nha)`
         : kind === "youtube_family" || kind === "slot_email_invite"
-        ? ` (nếu nhầm mail sếp bấm Hủy / Đổi gói nha)`
+        ? ` (nhầm mail bấm Hủy / Đổi gói nha)`
         : kind === "smm_buff"
-        ? ` (nhớ giữ bài/nick chế độ công khai nha)`
+        ? ` (nhớ để bài/nick công khai nha)`
         : "";
-    const b2 = `sếp quét mã dưới nha nhớ giữ nguyên nội dung ${created.orderCode} để hệ thống tự duyệt${wrongInfoHint}`;
 
-    const deliveryPhrase =
+    const actionHint =
       kind === "locket_dns"
-        ? `ck xong tầm 10-30s sếp bấm Đã chuyển khoản hoặc nhắn e check là e kích hoạt vs gửi link cài DNS luôn nha`
+        ? `ck xong 10-30s bấm Đã chuyển khoản là e kích hoạt + gửi link cài DNS luôn`
         : kind === "smm_buff"
-        ? `ck xong tầm 10-30s sếp bấm Đã chuyển khoản hoặc nhắn e check là hệ thống chạy buff luôn nha`
-        : `ck xong tầm 10-30s sếp bấm Đã chuyển khoản hoặc nhắn e check là e giao luôn nha`;
+        ? `ck xong 10-30s bấm Đã chuyển khoản là hệ thống chạy buff luôn`
+        : `ck xong 10-30s bấm Đã chuyển khoản là e giao luôn`;
+
+    // Single self-contained bubble + pre-warmed VietQR PNG (only 2 Graph API calls total instead of 6,
+    // AND includes full plain-text bank info so customer can transfer immediately even if image lags).
+    const singleBubble =
+      `${headerLine}\n` +
+      `CK ${bank.bankShortName} ${bank.accountNo} (${bank.accountName}) | ND: ${created.orderCode}\n` +
+      `sếp quét QR dưới hoặc ck đúng nội dung rồi ${actionHint}${wrongInfoHint}`;
 
     return {
-      text: [b1, b2, deliveryPhrase].join("\n\n"),
-      messages: [b1, b2, deliveryPhrase],
+      text: singleBubble,
+      messages: [singleBubble],
       imageUrl: qrPngUrl,
       buttonMode: "payment",
       createdOrderCode: created.orderCode,
@@ -1410,6 +1429,74 @@ async function createInMessengerOrder(params: {
       matchedProductsCount: 0,
     };
   }
+}
+
+async function handleResendPaymentQr(params: {
+  psid: string;
+  customerName: string;
+  orderCode: string;
+}): Promise<FbReplyPlan> {
+  const { psid, customerName, orderCode } = params;
+  const order = await prisma.order.findUnique({
+    where: { orderCode: orderCode.toUpperCase() },
+    include: {
+      orderItems: {
+        include: { product: { select: { title: true } } },
+      },
+    },
+  });
+
+  if (!order) {
+    upsertCustomerSession(psid, { pendingOrderCode: undefined });
+    const b1 = `đơn ${orderCode} k còn trên hệ thống r sếp ơi, sếp nhắn tên gói e lên lại mã mới cho nha`;
+    return {
+      text: b1,
+      messages: [b1],
+      buttonMode: "menu",
+      matchedOrderCode: orderCode,
+    };
+  }
+
+  if (order.status === OrderStatus.PAID) {
+    return handleOwnerOrderPaymentCheck({
+      psid,
+      customerName,
+      orderCode: order.orderCode,
+    });
+  }
+
+  if (order.status === OrderStatus.EXPIRED || order.status === OrderStatus.CANCELLED) {
+    upsertCustomerSession(psid, { pendingOrderCode: undefined });
+    const b1 = `đơn ${order.orderCode} hết hạn r sếp ơi — sếp nhắn lại tên gói (hoặc bấm chọn dưới) e lên đơn mới vs gửi mã qr liền nha`;
+    return {
+      text: b1,
+      messages: [b1],
+      buttonMode: "menu",
+      matchedOrderCode: order.orderCode,
+    };
+  }
+
+  const qrPngUrl = `${STORE_BASE_URL}/api/webhooks/facebook/vietqr?order=${encodeURIComponent(order.orderCode)}`;
+  await prewarmVietQrPng({
+    orderCode: order.orderCode,
+    totalAmount: order.totalAmount,
+  });
+
+  const bank = getBankTransferInfo();
+  const itemTitle = order.orderItems[0]?.product?.title || "gói đã chọn";
+  const singleBubble =
+    `mã thanh toán đơn ${order.orderCode} (${itemTitle} — ${formatVnd(order.totalAmount)}) của sếp đây nha\n` +
+    `CK ${bank.bankShortName} ${bank.accountNo} (${bank.accountName}) | ND: ${order.orderCode}\n` +
+    `sếp quét QR dưới hoặc ck đúng nội dung rồi bấm Đã chuyển khoản e giao liền nha`;
+
+  return {
+    text: singleBubble,
+    messages: [singleBubble],
+    imageUrl: qrPngUrl,
+    buttonMode: "payment",
+    matchedOrderCode: order.orderCode,
+    matchedProductsCount: 1,
+  };
 }
 
 async function handleOwnerOrderPaymentCheck(params: {
@@ -1652,7 +1739,7 @@ export function buildSoulfulSystemPrompt(params: {
   const lines = [
     `Bán tài khoản số TRỰC TIẾP 100% TRONG MESSENGER Kho DEE (${hour}h VN, ${params.isReturningCustomer ? "đang nhắn tiếp, KHÔNG chào giới thiệu lại cả shop" : "tin mới"}).`,
     personaGuide[params.personaStyle] || personaGuide.playful,
-    `QUY TẮC: Tách 2-3 bong bóng SIÊU NGẮN bằng ||. CẤM nhắc web/link web (daitruongstore.fly.dev). CẤM Markdown (**/#). CẤM nhắc nguồn cung (White-Label 100%). CHỈ báo đúng giá & kho LIVE. CẤM TUYỆT ĐỐI bịa "e lên đơn", "quét mã ck", "ck xong" hay "gửi mã qr" vì bước này CHỈ tư vấn báo giá (chưa tạo đơn ORD thật, ảnh đính kèm CHỈ là ảnh sản phẩm). ${params.hasImageAttached ? "Có gửi kèm ảnh bảng giá sản phẩm dưới: bong bóng cuối nhắc gọn có ảnh dưới + ưng gói mấy nhắn e lên đơn." : "KHÔNG có ảnh mới lượt này: chỉ trả lời 2 bong bóng ngắn đúng trọng tâm, KHÔNG nhắc ảnh dưới."}`,
+    `QUY TẮC: Tách ${params.hasImageAttached ? "ĐÚNG 2 bong bóng NGẮN" : "2-3 bong bóng SIÊU NGẮN"} bằng ||. CẤM nhắc web/link web (daitruongstore.fly.dev). CẤM Markdown (**/#). CẤM nhắc nguồn cung (White-Label 100%). CHỈ báo đúng giá & kho LIVE. CẤM TUYỆT ĐỐI bịa "e lên đơn", "quét mã ck", "ck xong" hay "gửi mã qr" vì bước này CHỈ tư vấn báo giá (chưa tạo đơn ORD thật, ảnh đính kèm CHỈ là ảnh sản phẩm). ${params.hasImageAttached ? "Có gửi kèm ảnh bảng giá sản phẩm dưới: bong bóng 1 mở đầu + báo giá ngắn gọn, bong bóng 2 nhắc có ảnh dưới + ưng gói mấy bấm chọn e lên đơn." : "KHÔNG có ảnh mới lượt này: chỉ trả lời 2 bong bóng ngắn đúng trọng tâm, KHÔNG nhắc ảnh dưới."}`,
     styleExamplesBlock,
     variantGapBlock,
     "=== GÓI KHỚP KHO LIVE ===",
@@ -1858,7 +1945,7 @@ export async function buildFbCustomerReplyPlan(params: {
   const isBridgeMode = params.mode === "bridge";
 
   // 1. Explicit Human Escalation
-  if (rawPayload === "FB_HUMAN_HANDOFF" || (rawText && needsHumanEscalation(rawText))) {
+  if (rawPayload === "FB_HUMAN_HANDOFF" || (!rawPayload && rawText && needsHumanEscalation(rawText))) {
     const orderCode = extractOrderCode(rawText);
     pauseAiForCustomer(params.psid, 30);
     upsertCustomerSession(params.psid, {
@@ -1910,7 +1997,7 @@ export async function buildFbCustomerReplyPlan(params: {
     };
   }
 
-  const explicitOrderCode = extractOrderCode(rawText);
+  const explicitOrderCode = !rawPayload ? extractOrderCode(rawText) : null;
   if (explicitOrderCode) {
     const ownsOrder =
       session.pendingOrderCode === explicitOrderCode ||
@@ -1926,7 +2013,10 @@ export async function buildFbCustomerReplyPlan(params: {
     return lookupOrderSummaryForCustomer(explicitOrderCode);
   }
 
-  if (session.pendingOrderCode && rawText && isCancelCheckoutIntent(rawText)) {
+  if (
+    rawPayload === "FB_PAY_CANCEL" ||
+    (!rawPayload && session.pendingOrderCode && rawText && isCancelCheckoutIntent(rawText))
+  ) {
     upsertCustomerSession(params.psid, {
       pendingOrderCode: undefined,
       awaitingInputForSlug: undefined,
@@ -1942,7 +2032,35 @@ export async function buildFbCustomerReplyPlan(params: {
     };
   }
 
-  if (session.pendingOrderCode && rawText && isPaymentCheckIntent(rawText)) {
+  if (rawPayload === "FB_PAY_CHECK") {
+    if (session.pendingOrderCode) {
+      return handleOwnerOrderPaymentCheck({
+        psid: params.psid,
+        customerName: params.customerName,
+        orderCode: session.pendingOrderCode,
+      });
+    }
+    const b1 = `sếp nhắn mã đơn (kiểu ORD123456) để e check vs giao hàng nha`;
+    return {
+      text: b1,
+      messages: [b1],
+      buttonMode: "menu",
+      quickReplies: DEFAULT_QUICK_REPLIES,
+    };
+  }
+
+  if (
+    session.pendingOrderCode &&
+    (rawPayload === "FB_PAY_QR" || (!rawPayload && rawText && isResendPaymentQrIntent(rawText)))
+  ) {
+    return handleResendPaymentQr({
+      psid: params.psid,
+      customerName: params.customerName,
+      orderCode: session.pendingOrderCode,
+    });
+  }
+
+  if (!rawPayload && session.pendingOrderCode && rawText && isPaymentCheckIntent(rawText)) {
     return handleOwnerOrderPaymentCheck({
       psid: params.psid,
       customerName: params.customerName,
@@ -1971,12 +2089,11 @@ export async function buildFbCustomerReplyPlan(params: {
         .slice(0, 4)
         .map((s, i) => `${i + 1}. ${typeof s === "string" ? s : s.text}`)
         .join("\n");
-      const b1 = `${guide.title} — ${formatVnd(prod.price)}`;
-      const b2 = `${stepLines}${guide.note ? `\nLưu ý: ${compactProductNote(guide.note, 110)}` : ""}`;
-      const b3 = `ưng gói này thì sếp bấm Chốt gói 1 e lên đơn gửi mã qr luôn nha`;
+      const b1 = `${guide.title} — ${formatVnd(prod.price)}\n${stepLines}${guide.note ? `\nLưu ý: ${compactProductNote(guide.note, 110)}` : ""}`;
+      const b2 = `ưng gói này thì sếp bấm Chốt gói 1 e lên đơn gửi mã qr luôn nha`;
       return {
-        text: [b1, b2, b3].join("\n\n"),
-        messages: [b1, b2, b3],
+        text: [b1, b2].join("\n\n"),
+        messages: [b1, b2],
         imageUrl: buildProductCardImageUrl([prod.slug]),
         buttonMode: "pick_1",
         quickReplies: LIGHT_CHAT_QUICK_REPLIES,
@@ -1988,7 +2105,7 @@ export async function buildFbCustomerReplyPlan(params: {
 
   // 5. Category Browse Postback OR Quick Reply Shortcut Tap
   const shortcut = !rawPayload && rawText ? resolveQuickButtonShortcut(rawText) : null;
-  if (shortcut?.type === "menu") {
+  if (rawPayload === "FB_MENU" || shortcut?.type === "menu") {
     upsertCustomerSession(params.psid, {
       awaitingInputForSlug: undefined,
       awaitingCheckoutData: undefined,
@@ -2003,7 +2120,7 @@ export async function buildFbCustomerReplyPlan(params: {
       matchedProductsCount: 0,
     };
   }
-  if (shortcut?.type === "notify_restock") {
+  if (rawPayload === "FB_RESTOCK" || shortcut?.type === "notify_restock") {
     upsertCustomerSession(params.psid, {
       awaitingInputForSlug: undefined,
       awaitingCheckoutData: undefined,
@@ -2066,12 +2183,11 @@ export async function buildFbCustomerReplyPlan(params: {
       .map((p, i) => `(${i + 1}) ${p.title} — ${formatVnd(p.price)}`)
       .join("\n");
 
-    const b1 = `dạ nhóm ${catTitles[activeCatKey] || "này"} bên e đang còn ${catItems.length} gói nè sếp`;
-    const b2 = lines;
-    const b3 = `e gửi kèm ảnh dưới á sếp ưng gói nào bấm chọn e lên đơn vs gửi mã qr nha`;
+    const b1 = `dạ nhóm ${catTitles[activeCatKey] || "này"} bên e đang còn ${catItems.length} gói nè sếp\n${lines}`;
+    const b2 = `e gửi kèm ảnh dưới á sếp ưng gói nào bấm chọn e lên đơn vs gửi mã qr nha`;
     return {
-      text: [b1, b2, b3].join("\n\n"),
-      messages: [b1, b2, b3],
+      text: [b1, b2].join("\n\n"),
+      messages: [b1, b2],
       imageUrl: buildProductCardImageUrl(slugs),
       buttonMode: pickModeForCount(catItems.length),
       carousel: buildProductCarouselElements(catItems),
@@ -2081,7 +2197,7 @@ export async function buildFbCustomerReplyPlan(params: {
   }
 
   // 6. Customer Providing Required Input (Locket Username / Gmail / Slot Email / 2FA / SMM Link+Qty / Codex Key) for Pending In-Messenger Checkout
-  if (session.awaitingInputForSlug && rawText) {
+  if (!rawPayload && session.awaitingInputForSlug && rawText) {
     if (isCancelCheckoutIntent(rawText)) {
       upsertCustomerSession(params.psid, {
         awaitingInputForSlug: undefined,
@@ -2145,13 +2261,35 @@ export async function buildFbCustomerReplyPlan(params: {
     }
   }
 
-  // 7. Direct In-Messenger Checkout Intent ("chốt gói 1", "lấy gói 189k", "chốt đơn", "gửi mã qr")
+  // 7. Direct In-Messenger Checkout Intent ("chốt gói 1", "lấy gói 189k", "chốt đơn", "gửi mã qr", or explicit FB_PICK:1..3 payload)
   const presentedSlugs =
     session.lastPresentedSlugs && session.lastPresentedSlugs.length > 0
       ? session.lastPresentedSlugs
       : session.lastProductSlug
       ? [session.lastProductSlug]
       : [];
+
+  const explicitPickMatch = rawPayload.match(/^FB_PICK:([123])$/i);
+  if (explicitPickMatch) {
+    const pickIdx = Number(explicitPickMatch[1]) - 1;
+    const pickedSlug = presentedSlugs[pickIdx];
+    const pickedProd = pickedSlug ? liveCatalog.find((p) => p.slug === pickedSlug) : undefined;
+    if (pickedProd) {
+      return createInMessengerOrder({
+        psid: params.psid,
+        customerName: params.customerName,
+        product: pickedProd,
+        rawInputText: `chốt gói ${explicitPickMatch[1]}`,
+      });
+    }
+    const b1 = `sếp nhắn tên gói muốn mua hoặc chọn nhóm dưới để e lên đơn nha`;
+    return {
+      text: b1,
+      messages: [b1],
+      buttonMode: "menu",
+      quickReplies: DEFAULT_QUICK_REPLIES,
+    };
+  }
 
   if (!rawPayload && rawText && isCheckoutIntent(rawText, presentedSlugs.length > 0)) {
     const resolved = resolveCheckoutProduct(liveCatalog, rawText, presentedSlugs);
@@ -2173,12 +2311,11 @@ export async function buildFbCustomerReplyPlan(params: {
       const optLines = opts
         .map((p, i) => `(${i + 1}) ${p.title} — ${formatVnd(p.price)}`)
         .join("\n");
-      const b1 = `dạ bên e còn mấy gói này sếp chốt gói số mấy á`;
-      const b2 = optLines;
-      const b3 = `sếp bấm chọn dưới hoặc nhắn gói 1 / 2 e lên đơn gửi mã qr nha`;
+      const b1 = `dạ bên e còn mấy gói này sếp chốt gói số mấy á\n${optLines}`;
+      const b2 = `sếp bấm chọn dưới hoặc nhắn gói 1 / 2 e lên đơn gửi mã qr nha`;
       return {
-        text: [b1, b2, b3].join("\n\n"),
-        messages: [b1, b2, b3],
+        text: [b1, b2].join("\n\n"),
+        messages: [b1, b2],
         imageUrl: buildProductCardImageUrl(optSlugs),
         buttonMode: pickModeForCount(opts.length),
         matchedProductsCount: opts.length,
@@ -2285,9 +2422,14 @@ export async function buildFbCustomerReplyPlan(params: {
     );
 
   if (aiBubbles && aiBubbles.length > 0 && !hallucinatedOrderOrQr) {
+    // Keep image turns to at most 2 text bubbles + 1 image (reduces Meta Graph API call bursts by 50%)
+    const finalAiBubbles =
+      cardImageUrl && aiBubbles.length > 2
+        ? [aiBubbles[0], aiBubbles.slice(1).join("\n")]
+        : aiBubbles;
     return {
-      text: aiBubbles.join("\n\n"),
-      messages: aiBubbles,
+      text: finalAiBubbles.join("\n\n"),
+      messages: finalAiBubbles,
       imageUrl: cardImageUrl,
       buttonMode: resolvedButtonMode,
       carousel:
@@ -2342,18 +2484,18 @@ export async function buildFbCustomerReplyPlan(params: {
     const b1 =
       variantGap?.type === "variant_oos"
         ? `${variantGap.shortSubject} hiện chưa có hàng sếp ơi`
-        : `dạ bên e đang còn ${top3.length} gói này nha sếp`;
-    const b2 =
-      variantGap?.type === "variant_oos"
-        ? `còn gói khác sẵn kho sếp tham khảo thử nha\n${lines}\n${noteLine}`
-        : `${lines}\n${noteLine}`;
-    const b3 = cardImageUrl
+        : `dạ bên e đang còn ${top3.length} gói này nha sếp\n${lines}\n${noteLine}`;
+    const closingLine = cardImageUrl
       ? `e gửi kèm ảnh dưới á sếp ưng gói nào bấm chọn e lên đơn gửi mã qr nha`
       : `sếp ưng gói nào nhắn e lên đơn gửi mã qr nha`;
+    const b2 =
+      variantGap?.type === "variant_oos"
+        ? `còn gói khác sẵn kho sếp tham khảo thử nha\n${lines}\n${noteLine}\n${closingLine}`
+        : closingLine;
 
     return {
-      text: [b1, b2, b3].join("\n\n"),
-      messages: [b1, b2, b3],
+      text: [b1, b2].join("\n\n"),
+      messages: [b1, b2],
       imageUrl: cardImageUrl,
       buttonMode: pickModeForCount(top3.length),
       carousel: buildProductCarouselElements(top3),
