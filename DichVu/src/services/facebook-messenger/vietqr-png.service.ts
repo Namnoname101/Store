@@ -101,8 +101,8 @@ export async function getOrGenerateVietQrPng(params: {
 }
 
 /**
- * Starts warming the VietQR PNG cache immediately upon order creation and waits up to `maxWaitMs`
- * so Facebook Messenger CDN hits RAM cache (~10ms) instead of waiting 3-10s for api.vietqr.io.
+ * Starts warming the VietQR PNG cache immediately upon order creation in the background (non-blocking by default)
+ * so the bridge JSON returns in ~20ms while api.vietqr.io finishes in parallel before Facebook CDN fetches the PNG.
  */
 export async function prewarmVietQrPng(params: {
   orderCode: string;
@@ -124,8 +124,14 @@ export async function prewarmVietQrPng(params: {
     timeoutMs: 8000,
   }).catch(() => null);
 
+  const waitMs = params.maxWaitMs ?? 0;
+  if (waitMs <= 0) {
+    void warmPromise;
+    return;
+  }
+
   await Promise.race([
     warmPromise,
-    new Promise<void>((resolve) => setTimeout(resolve, params.maxWaitMs ?? 2400)),
+    new Promise<void>((resolve) => setTimeout(resolve, waitMs)),
   ]);
 }

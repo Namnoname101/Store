@@ -189,10 +189,62 @@ function extractOrderCode(text: string): string | null {
   return m ? m[1].toUpperCase() : null;
 }
 
+let cachedLiveCatalogSplit:
+  | { inStock: LiveCatalogSummaryItem[]; outOfStock: LiveCatalogSummaryItem[]; expiresAt: number }
+  | null = null;
+let lastCategoryCardPrewarmAt = 0;
+
+export function invalidateLiveCatalogCache(): void {
+  cachedLiveCatalogSplit = null;
+}
+
+function triggerBackgroundCategoryCardPrewarm(): void {
+  if (
+    process.env.NODE_ENV === "test" ||
+    process.env.VITEST ||
+    process.env.CI ||
+    process.env.JEST_WORKER_ID !== undefined
+  ) {
+    return;
+  }
+  const now = Date.now();
+  if (now - lastCategoryCardPrewarmAt < 25 * 60 * 1000) return;
+  lastCategoryCardPrewarmAt = now;
+
+  void (async () => {
+    try {
+      const { inStock } = await fetchLiveCatalogSplit();
+      const port = process.env.PORT || "3000";
+      const catKeys = ["LOCKET", "AI", "ENTERTAINMENT", "DESIGN"];
+      for (const key of catKeys) {
+        const slugs = filterCatalogByCategoryKey(inStock, key)
+          .slice(0, 3)
+          .map((p) => p.slug);
+        if (slugs.length === 0) continue;
+        const localUrl = `http://127.0.0.1:${port}/api/webhooks/facebook/product-card?slugs=v2:${encodeURIComponent(slugs.join(","))}`;
+        await fetch(localUrl, { signal: AbortSignal.timeout(5000) }).catch(() => {});
+      }
+    } catch {
+      // non-fatal background prewarm
+    }
+  })();
+}
+
 async function fetchLiveCatalogSplit(): Promise<{
   inStock: LiveCatalogSummaryItem[];
   outOfStock: LiveCatalogSummaryItem[];
 }> {
+  const isTest =
+    process.env.NODE_ENV === "test" ||
+    Boolean(process.env.VITEST) ||
+    process.env.JEST_WORKER_ID !== undefined;
+  if (!isTest && cachedLiveCatalogSplit && cachedLiveCatalogSplit.expiresAt > Date.now()) {
+    return {
+      inStock: cachedLiveCatalogSplit.inStock,
+      outOfStock: cachedLiveCatalogSplit.outOfStock,
+    };
+  }
+
   const products = await prisma.product.findMany({
     where: {
       isActive: true,
@@ -246,6 +298,13 @@ async function fetchLiveCatalogSplit(): Promise<{
     } else {
       outOfStock.push(item);
     }
+  }
+  if (!isTest) {
+    cachedLiveCatalogSplit = {
+      inStock,
+      outOfStock,
+      expiresAt: Date.now() + 20 * 1000,
+    };
   }
   return { inStock, outOfStock };
 }
@@ -1388,8 +1447,9 @@ async function createInMessengerOrder(params: {
     });
 
     // Genuine PNG VietQR proxy (Facebook Messenger & Smax.ai require real PNG, not img.vietqr.io SVG)
+    invalidateLiveCatalogCache();
     const qrPngUrl = `${STORE_BASE_URL}/api/webhooks/facebook/vietqr?order=${encodeURIComponent(created.orderCode)}`;
-    await prewarmVietQrPng({
+    void prewarmVietQrPng({
       orderCode: created.orderCode,
       totalAmount: created.totalAmount,
     });
@@ -1421,7 +1481,7 @@ async function createInMessengerOrder(params: {
     const singleBubble =
       `${headerLine}\n` +
       `${bank.bankShortName} ${bank.accountNo} (${bank.accountName}) • ND: ${created.orderCode}\n` +
-      `Quét QR trên — tiền về 5-30s tự giao ngay${extraHint}!`;
+      `Quét QR dưới — tiền về 5-30s tự giao ngay${extraHint}!`;
 
     return {
       text: singleBubble,
@@ -1519,7 +1579,7 @@ async function handleResendPaymentQr(params: {
   const singleBubble =
     `Đơn ${order.orderCode} • ${itemTitle} • ${formatVnd(order.totalAmount)}\n` +
     `${bank.bankShortName} ${bank.accountNo} (${bank.accountName}) • ND: ${order.orderCode}\n` +
-    `Quét QR trên — tiền về 5-30s tự giao ngay!`;
+    `Quét QR dưới — tiền về 5-30s tự giao ngay!`;
 
   return {
     text: singleBubble,
@@ -2026,6 +2086,7 @@ export async function buildFbCustomerReplyPlan(params: {
   // 2. Get Started button
   if (rawPayload === "FB_GET_STARTED") {
     disableSupportChatMode(params.psid);
+    triggerBackgroundCategoryCardPrewarm();
     const b1 = `nghe sếp — chọn danh mục mua nhanh dưới, cần nhắn tư vấn bấm [💬 Chăm sóc & Hỗ trợ]:`;
     return {
       text: b1,
@@ -2162,9 +2223,7 @@ export async function buildFbCustomerReplyPlan(params: {
     }
   }
 
-  const { inStock: liveCatalog, outOfStock: outOfStockCatalog } = await fetchLiveCatalogSplit();
-
-  // 5. Category Browse Postback OR Button Shortcut Tap
+  // 5A. Zero-DB Fast-Path Button Shortcuts (Menu / Support / Delivered Guide / Restock -> ~2ms!)
   const shortcut = !rawPayload && rawText ? resolveQuickButtonShortcut(rawText) : null;
   if (shortcut?.type === "support") {
     enableSupportChatMode(params.psid, 20);
@@ -2181,6 +2240,7 @@ export async function buildFbCustomerReplyPlan(params: {
   }
   if (rawPayload === "FB_MENU" || shortcut?.type === "menu") {
     disableSupportChatMode(params.psid);
+    triggerBackgroundCategoryCardPrewarm();
     upsertCustomerSession(params.psid, {
       awaitingInputForSlug: undefined,
       awaitingCheckoutData: undefined,
@@ -2213,6 +2273,10 @@ export async function buildFbCustomerReplyPlan(params: {
       matchedProductsCount: 0,
     };
   }
+
+  const { inStock: liveCatalog, outOfStock: outOfStockCatalog } = await fetchLiveCatalogSplit();
+
+  // 5B. Category Browse Postback OR Button Shortcut Tap
 
   const activeCatKey = rawPayload.startsWith("FB_CAT:")
     ? rawPayload.slice("FB_CAT:".length).trim()

@@ -32,18 +32,18 @@ async function renderBufferedPng(
   });
   const buf = Buffer.from(await imgRes.arrayBuffer());
   if (cacheKey) {
-    if (cardPngCache.size > 60) {
+    if (cardPngCache.size > 100) {
       const oldest = cardPngCache.keys().next().value;
       if (oldest) cardPngCache.delete(oldest);
     }
-    cardPngCache.set(cacheKey, { buf, expiresAt: Date.now() + 5 * 60 * 1000 });
+    cardPngCache.set(cacheKey, { buf, expiresAt: Date.now() + 60 * 60 * 1000 });
   }
   return new NextResponse(new Uint8Array(buf), {
     status: 200,
     headers: {
       "Content-Type": "image/png",
       "Content-Length": String(buf.length),
-      "Cache-Control": "public, max-age=300",
+      "Cache-Control": "public, max-age=1800",
     },
   });
 }

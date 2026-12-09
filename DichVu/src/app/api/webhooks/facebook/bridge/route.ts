@@ -204,6 +204,8 @@ async function handleBridge(req: NextRequest) {
       {
         ok: true,
         paused: false,
+        clear_payload: "",
+        route: "none",
         reply: "",
         reply_1: "",
         reply_2: "",
@@ -230,6 +232,8 @@ async function handleBridge(req: NextRequest) {
         ok: true,
         deduped: true,
         paused: false,
+        clear_payload: "",
+        route: "none",
         reply: "",
         reply_1: "",
         reply_2: "",
@@ -269,6 +273,8 @@ async function handleBridge(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       paused: true,
+      clear_payload: "",
+      route: "none",
       reply: "",
       reply_1: "",
       reply_2: "",
@@ -343,9 +349,39 @@ async function handleBridge(req: NextRequest) {
   }
 
   const elapsedMs = Date.now() - startedAt;
+
+  // Single flat route key so Smax.ai AI KhoDee can jump in 1 direct hop without middleman router blocks (AI_Send_Img / AI_Btn_Router)
+  const route = outBubbles[0]
+    ? "text"
+    : imageUrl
+    ? btnMode === "payment"
+      ? "img_pay"
+      : btnMode === "pick_1"
+      ? "img_pick1"
+      : btnMode === "pick_2"
+      ? "img_pick2"
+      : btnMode === "pick_3"
+      ? "img_pick3"
+      : "img_plain"
+    : btnMode === "input_cancel"
+    ? "input"
+    : btnMode === "menu"
+    ? "menu"
+    : btnMode === "support"
+    ? "support"
+    : btnMode === "payment"
+    ? "pay"
+    : btnMode === "delivered"
+    ? "delivered"
+    : btnMode === "oos"
+    ? "oos"
+    : btnMode === "pick_1" || btnMode === "pick_2" || btnMode === "pick_3"
+    ? "pick"
+    : "none";
+
   if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
     console.log(
-      `[FbBridge] psid=${input.psid} ms=${elapsedMs} qr=${input.qrMode ? 1 : 0} r=${outBubbles.length} img=${imageUrl ? 1 : 0} btn=${btnMode} order=${plan.createdOrderCode || "-"} payload=${JSON.stringify(input.payload.slice(0, 40))} text=${JSON.stringify(input.text.slice(0, 60))}`
+      `[FbBridge] psid=${input.psid} ms=${elapsedMs} qr=${input.qrMode ? 1 : 0} route=${route} r=${outBubbles.length} img=${imageUrl ? 1 : 0} btn=${btnMode} order=${plan.createdOrderCode || "-"} payload=${JSON.stringify(input.payload.slice(0, 40))} text=${JSON.stringify(input.text.slice(0, 60))}`
     );
   }
 
@@ -357,6 +393,8 @@ async function handleBridge(req: NextRequest) {
     pending_order: plan.createdOrderCode || "",
     delivered_order: plan.deliveredOrderCode || "",
     matched_count: plan.matchedProductsCount || 0,
+    clear_payload: "",
+    route,
     reply: bubbles.join("\n\n"),
     reply_1: outBubbles[0] || "",
     reply_2: outBubbles[1] || "",

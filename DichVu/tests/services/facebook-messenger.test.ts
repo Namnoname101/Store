@@ -1576,6 +1576,8 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     );
     const freeTextJson = await freeTextRes.json();
     expect(freeTextJson.btn_mode).toBe("menu");
+    expect(freeTextJson.route).toBe("menu");
+    expect(freeTextJson.clear_payload).toBe("");
     expect(freeTextJson.has_r1).toBe("no");
     expect(freeTextJson.has_image).toBe("no");
     expect(freeTextJson.btn_text).toContain("Chăm sóc & Hỗ trợ");
@@ -1591,6 +1593,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
     expect(catJson.has_r1).toBe("no");
     expect(catJson.has_image).toBe("yes");
     expect(catJson.btn_mode).toMatch(/^pick_[123]$/);
+    expect(catJson.route).toMatch(/^img_pick[123]$/);
     expect(catJson.btn_text.length).toBeGreaterThan(10);
 
     // 3. Tapping [💬 Chăm sóc & Hỗ trợ] (FB_SUPPORT_MODE) unlocks normal chatting (buttonMode = support)
