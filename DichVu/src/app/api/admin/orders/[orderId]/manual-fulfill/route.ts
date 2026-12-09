@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, ItemStatus, UpstreamStatus, OrderStatus } from "@/lib/prisma";
 import { normalizeDeliveredItemStrings } from "@/services/suppliers/secret-parser";
+import { pushMessengerOrderAutoDelivery } from "@/services/facebook-messenger/fb-auto-deliver.service";
 
 interface RouteParams {
   params: {
@@ -120,7 +121,12 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         .catch(() => {});
     });
 
-    // 4. Fetch refreshed order with newly delivered items
+    // 4. Push newly fulfilled credentials straight to Messenger if this order originated in Messenger
+    await pushMessengerOrderAutoDelivery(order.orderCode).catch((err) =>
+      console.error(`[FbAutoDeliver] manual-fulfill push error for ${order.orderCode}:`, err)
+    );
+
+    // 5. Fetch refreshed order with newly delivered items
     const refreshedOrder = await prisma.order.findUnique({
       where: { id: order.id },
       include: {

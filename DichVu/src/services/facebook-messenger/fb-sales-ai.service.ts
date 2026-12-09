@@ -28,6 +28,7 @@ import {
   getEffectiveFbConfig,
   isAiPausedForCustomer,
   pauseAiForCustomer,
+  registerMessengerOrderOwner,
   upsertCustomerSession,
 } from "./fb-messenger-state.service";
 
@@ -1352,6 +1353,12 @@ async function createInMessengerOrder(params: {
       totalAmount: created.totalAmount,
     });
 
+    registerMessengerOrderOwner({
+      orderCode: created.orderCode,
+      psid,
+      customerName,
+    });
+
     upsertCustomerSession(psid, {
       name: customerName,
       pendingOrderCode: created.orderCode,
@@ -1377,17 +1384,17 @@ async function createInMessengerOrder(params: {
 
     const actionHint =
       kind === "locket_dns"
-        ? `ck xong 10-30s bấm Đã chuyển khoản là e kích hoạt + gửi link cài DNS luôn`
+        ? `tiền về 5-30s e tự kích hoạt + gửi link cài DNS ngay tại đây luôn`
         : kind === "smm_buff"
-        ? `ck xong 10-30s bấm Đã chuyển khoản là hệ thống chạy buff luôn`
-        : `ck xong 10-30s bấm Đã chuyển khoản là e giao luôn`;
+        ? `tiền về 5-30s hệ thống tự chạy buff + báo ngay tại đây luôn`
+        : `tiền về 5-30s e tự giao hàng ngay tại đây luôn`;
 
     // Single self-contained bubble + pre-warmed VietQR PNG (only 2 Graph API calls total instead of 6,
     // AND includes full plain-text bank info so customer can transfer immediately even if image lags).
     const singleBubble =
       `${headerLine}\n` +
       `CK ${bank.bankShortName} ${bank.accountNo} (${bank.accountName}) | ND: ${created.orderCode}\n` +
-      `sếp quét QR dưới hoặc ck đúng nội dung rồi ${actionHint}${wrongInfoHint}`;
+      `sếp quét QR dưới hoặc ck đúng nội dung, ${actionHint}${wrongInfoHint}`;
 
     return {
       text: singleBubble,

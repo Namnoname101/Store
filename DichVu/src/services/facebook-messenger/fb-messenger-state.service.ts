@@ -15,6 +15,9 @@ export interface FbMessengerConfig {
   appSecret: string;
   pageId?: string;
   pageName?: string;
+  smaxTriggerUrl?: string;
+  smaxTriggerToken?: string;
+  smaxPagePid?: string;
   personaStyle: FbPersonaStyle;
   customPersonaPrompt?: string;
   ownerStyleSamples?: FbOwnerStyleSample[];
@@ -25,6 +28,15 @@ export interface FbChatTurn {
   role: "user" | "model";
   text: string;
   ts: number;
+}
+
+export type FbAutoPushStage = "pending_manual" | "delivered";
+
+export interface FbOrderOwnerRecord {
+  psid: string;
+  name?: string;
+  pagePid?: string;
+  createdAt: number;
 }
 
 export interface FbCustomerSession {
@@ -45,11 +57,13 @@ export interface FbCustomerSession {
   };
   pendingOrderCode?: string;
   deliveredOrderCodes?: string[];
+  autoPushStages?: Record<string, FbAutoPushStage>;
   history?: FbChatTurn[];
 }
 
 interface PersistedFbState {
   sessions: Record<string, FbCustomerSession>;
+  orderOwners?: Record<string, FbOrderOwnerRecord>;
   updatedAt: string;
 }
 
@@ -122,6 +136,18 @@ export function saveStoredFbConfig(patch: Partial<FbMessengerConfig>): FbMesseng
         : (current.appSecret || "").trim(),
     pageId: patch.pageId !== undefined ? patch.pageId : current.pageId,
     pageName: patch.pageName !== undefined ? patch.pageName : current.pageName,
+    smaxTriggerUrl:
+      patch.smaxTriggerUrl !== undefined
+        ? patch.smaxTriggerUrl.trim()
+        : (current.smaxTriggerUrl || "").trim(),
+    smaxTriggerToken:
+      patch.smaxTriggerToken !== undefined
+        ? patch.smaxTriggerToken.trim()
+        : (current.smaxTriggerToken || "").trim(),
+    smaxPagePid:
+      patch.smaxPagePid !== undefined
+        ? patch.smaxPagePid.trim()
+        : (current.smaxPagePid || "").trim(),
     personaStyle: normalizePersonaStyle(
       patch.personaStyle !== undefined ? patch.personaStyle : current.personaStyle
     ),
@@ -191,6 +217,21 @@ export function getEffectiveFbConfig(): FbMessengerConfig {
     ).trim(),
     pageId: stored.pageId || process.env.FB_PAGE_ID || undefined,
     pageName: stored.pageName || undefined,
+    smaxTriggerUrl: (
+      stored.smaxTriggerUrl ||
+      process.env.SMAX_TRIGGER_URL ||
+      ""
+    ).trim() || undefined,
+    smaxTriggerToken: (
+      stored.smaxTriggerToken ||
+      process.env.SMAX_TRIGGER_TOKEN ||
+      ""
+    ).trim() || undefined,
+    smaxPagePid: (
+      stored.smaxPagePid ||
+      process.env.SMAX_PAGE_PID ||
+      "fb1507082899155497"
+    ).trim(),
     personaStyle: normalizePersonaStyle(stored.personaStyle || process.env.FB_PERSONA_STYLE),
     customPersonaPrompt: (stored.customPersonaPrompt || "").trim() || undefined,
     ownerStyleSamples: Array.isArray(stored.ownerStyleSamples)
@@ -204,15 +245,17 @@ function readState(): PersistedFbState {
   const filePath = getFbStateFilePath();
   try {
     if (!fs.existsSync(filePath)) {
-      return { sessions: {}, updatedAt: new Date(0).toISOString() };
+      return { sessions: {}, orderOwners: {}, updatedAt: new Date(0).toISOString() };
     }
     const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
     return {
       sessions: parsed?.sessions && typeof parsed.sessions === "object" ? parsed.sessions : {},
+      orderOwners:
+        parsed?.orderOwners && typeof parsed.orderOwners === "object" ? parsed.orderOwners : {},
       updatedAt: parsed?.updatedAt || new Date().toISOString(),
     };
   } catch {
-    return { sessions: {}, updatedAt: new Date(0).toISOString() };
+    return { sessions: {}, orderOwners: {}, updatedAt: new Date(0).toISOString() };
   }
 }
 
@@ -221,12 +264,16 @@ function writeState(state: PersistedFbState): void {
   try {
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    // Cap persisted sessions to 300 most recent customers
+    // Cap persisted sessions to 300 most recent customers and orderOwners to 500 most recent orders
     const entries = Object.entries(state.sessions)
       .sort((a, b) => (b[1].lastMessageAt || 0) - (a[1].lastMessageAt || 0))
       .slice(0, 300);
+    const ownerEntries = Object.entries(state.orderOwners || {})
+      .sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0))
+      .slice(0, 500);
     const trimmed: PersistedFbState = {
       sessions: Object.fromEntries(entries),
+      orderOwners: Object.fromEntries(ownerEntries),
       updatedAt: new Date().toISOString(),
     };
     const tmp = `${filePath}.tmp`;
@@ -235,6 +282,98 @@ function writeState(state: PersistedFbState): void {
   } catch (err: any) {
     console.warn("[FbMessengerState] Failed to persist state:", err?.message || err);
   }
+}
+
+export function registerMessengerOrderOwner(params: {
+  orderCode: string;
+  psid: string;
+  customerName?: string;
+  pagePid?: string;
+}): void {
+  const code = params.orderCode.trim().toUpperCase();
+  const psid = params.psid.trim();
+  if (!code || !psid) return;
+  const state = readState();
+  state.orderOwners = state.orderOwners || {};
+  state.orderOwners[code] = {
+    psid,
+    name: params.customerName?.trim() || undefined,
+    pagePid: params.pagePid?.trim() || undefined,
+    createdAt: Date.now(),
+  };
+  writeState(state);
+}
+
+export function findMessengerOwnerForOrder(
+  orderCode: string,
+  customerNote?: string | null
+): FbOrderOwnerRecord | null {
+  const code = orderCode.trim().toUpperCase();
+  if (!code) return null;
+  const state = readState();
+
+  // 1. Direct persistent orderCode -> psid mapping (covers ALL product types)
+  const direct = state.orderOwners?.[code];
+  if (direct?.psid) return direct;
+
+  // 2. Scan existing customer sessions (covers orders created prior to orderOwners, e.g. ORD974968)
+  for (const sess of Object.values(state.sessions)) {
+    if (
+      sess.pendingOrderCode?.toUpperCase() === code ||
+      sess.deliveredOrderCodes?.some((c) => c.toUpperCase() === code)
+    ) {
+      return {
+        psid: sess.psid,
+        name: sess.name,
+        createdAt: sess.lastMessageAt || Date.now(),
+      };
+    }
+  }
+
+  // 3. Fallback: parse PSID embedded in Order.customerNote
+  if (customerNote) {
+    const m = String(customerNote).match(/PSID:\s*([a-zA-Z0-9_\-]+)/i);
+    if (m?.[1]) {
+      return {
+        psid: m[1].trim(),
+        createdAt: Date.now(),
+      };
+    }
+  }
+
+  return null;
+}
+
+export function getOrderAutoPushStage(
+  psid: string,
+  orderCode: string
+): FbAutoPushStage | undefined {
+  const code = orderCode.trim().toUpperCase();
+  const sess = getCustomerSession(psid);
+  return sess.autoPushStages?.[code];
+}
+
+export function setOrderAutoPushStage(
+  psid: string,
+  orderCode: string,
+  stage: FbAutoPushStage
+): void {
+  const code = orderCode.trim().toUpperCase();
+  const sess = getCustomerSession(psid);
+  const nextStages: Record<string, FbAutoPushStage> = {
+    ...(sess.autoPushStages || {}),
+    [code]: stage,
+  };
+  const trimmedStages = Object.fromEntries(Object.entries(nextStages).slice(-30));
+  const nextDelivered = Array.from(
+    new Set([...(sess.deliveredOrderCodes || []), code])
+  ).slice(-15);
+  upsertCustomerSession(psid, {
+    pendingOrderCode:
+      sess.pendingOrderCode?.toUpperCase() === code ? undefined : sess.pendingOrderCode,
+    deliveredOrderCodes: nextDelivered,
+    autoPushStages: trimmedStages,
+  });
 }
 
 export function markMessageIdProcessed(mid?: string | null): boolean {

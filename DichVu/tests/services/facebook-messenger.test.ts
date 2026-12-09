@@ -3,6 +3,8 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vites
 import { NextRequest } from "next/server";
 import { prisma, FulfillmentType, OrderStatus } from "@/lib/prisma";
 import { createOrder } from "@/services/order.service";
+import { handleIncomingTransaction } from "@/services/payment.service";
+import { pushMessengerOrderAutoDelivery } from "@/services/facebook-messenger/fb-auto-deliver.service";
 import { clearLocketVerifyCache } from "@/services/locket-verify.service";
 import { GET as fbWebhookGet, POST as fbWebhookPost } from "@/app/api/webhooks/facebook/route";
 import {
@@ -1461,4 +1463,105 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       await cleanup();
     }
   }, 30000);
+
+  it("15. Proactive SePay payment webhook auto-delivers credentials to Messenger via Smax.ai Bot API Trigger (idempotent & non-Messenger safe)", async () => {
+    const buyerPsid = "fb29398324586455984";
+    const mockTriggerUrl = "https://api.smax.ai/public/bizs/khodee/triggers/test_trigger_123";
+    const mockTriggerToken = "test_jwt_token_abc";
+    let createdOrderId = "";
+
+    saveStoredFbConfig({
+      verifyToken: TEST_VERIFY,
+      appSecret: TEST_APP_SECRET,
+      pageAccessToken: "",
+      smaxTriggerUrl: mockTriggerUrl,
+      smaxTriggerToken: mockTriggerToken,
+      smaxPagePid: "fb1507082899155497",
+    });
+
+    const stockItem = await prisma.productItem.create({
+      data: {
+        productId: prodId,
+        secretContent: "auto_delivered_key@khodee.test|AutoPass999!",
+        status: "AVAILABLE",
+      },
+    });
+
+    const fetchCalls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("https://api.smax.ai/")) {
+        fetchCalls.push({ url, init: init || {} });
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    try {
+      // 1. Customer creates order in Messenger
+      upsertCustomerSession(buyerPsid, { lastPresentedSlugs: [PROD_SLUG] });
+      const lockPlan = await buildFbCustomerReplyPlan({
+        psid: buyerPsid,
+        customerName: "Hung Huy",
+        text: "chốt gói 1",
+        mode: "bridge",
+      });
+      expect(lockPlan.createdOrderCode).toMatch(/^ORD\d{6}$/);
+      const orderCode = lockPlan.createdOrderCode!;
+
+      const orderRec = await prisma.order.findUnique({ where: { orderCode } });
+      expect(orderRec).toBeTruthy();
+      createdOrderId = orderRec!.id;
+
+      // 2. SePay webhook fires handleIncomingTransaction -> marks PAID, commits stock, and PROACTIVELY calls Smax.ai Trigger!
+      const payRes = await handleIncomingTransaction({
+        transactionId: `SEPAY_AUTODELIVER_${Date.now()}`,
+        amount: orderRec!.totalAmount,
+        content: `CHUYEN KHOAN ${orderCode}`,
+        bankCode: "TPB",
+      });
+      expect(payRes.success).toBe(true);
+      expect(payRes.status).toBe(OrderStatus.PAID);
+
+      expect(fetchCalls).toHaveLength(1);
+      expect(fetchCalls[0].url).toBe(mockTriggerUrl);
+      const authHeader = (fetchCalls[0].init.headers as Record<string, string>)?.Authorization;
+      expect(authHeader).toBe(`Bearer ${mockTriggerToken}`);
+
+      const sentBody = JSON.parse(String(fetchCalls[0].init.body || "{}"));
+      expect(sentBody.customer).toEqual({
+        id: "29398324586455984",
+        page_id: "1507082899155497",
+      });
+      const r1 = sentBody.attrs.find((a: any) => a.name === "ai_reply_1")?.value || "";
+      expect(r1).toContain(orderCode);
+      expect(r1.toLowerCase()).toContain("thông tin bàn giao");
+      expect(r1).toMatch(/AutoPass999!|topsecretpass/);
+
+      // 3. Re-calling pushMessengerOrderAutoDelivery without force is idempotent (0 duplicate Smax pushes)
+      const secondPush = await pushMessengerOrderAutoDelivery(orderCode);
+      expect(secondPush.pushed).toBe(false);
+      expect(secondPush.reason).toBe("already_delivered");
+      expect(fetchCalls).toHaveLength(1);
+
+      // 4. Non-Messenger website order (ORDFB998877) is strictly a no-op (never calls Smax)
+      const webPush = await pushMessengerOrderAutoDelivery(ORDER_CODE);
+      expect(webPush.pushed).toBe(false);
+      expect(webPush.reason).toBe("not_messenger_order");
+      expect(fetchCalls).toHaveLength(1);
+    } finally {
+      fetchSpy.mockRestore();
+      if (createdOrderId) {
+        await prisma.paymentTransaction.deleteMany({ where: { orderId: createdOrderId } }).catch(() => {});
+        await prisma.paymentIntent.deleteMany({ where: { orderId: createdOrderId } }).catch(() => {});
+        await prisma.productItem.updateMany({ where: { orderId: createdOrderId }, data: { orderId: null, status: "AVAILABLE" } }).catch(() => {});
+        await prisma.orderItem.deleteMany({ where: { orderId: createdOrderId } }).catch(() => {});
+        await prisma.order.deleteMany({ where: { id: createdOrderId } }).catch(() => {});
+      }
+      await prisma.productItem.deleteMany({ where: { id: stockItem.id } }).catch(() => {});
+    }
+  });
 });

@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, UpstreamStatus } from "@/lib/prisma";
 import { retryUpstreamFulfillment } from "@/services/upstream-fulfillment.service";
+import { pushMessengerOrderAutoDelivery } from "@/services/facebook-messenger/fb-auto-deliver.service";
 
 interface RouteParams {
   params: {
@@ -60,6 +61,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       }
       return NextResponse.json(result, { status: 400 });
     }
+
+    await pushMessengerOrderAutoDelivery(order.orderCode).catch((err) =>
+      console.error(`[FbAutoDeliver] retry-upstream push error for ${order.orderCode}:`, err)
+    );
 
     return NextResponse.json(result, { status: 200 });
   } catch (error: any) {

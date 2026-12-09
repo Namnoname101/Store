@@ -16,6 +16,7 @@ import { parseOrderCodeFromMemo, parseDepositCodeFromMemo } from "@/lib/vietqr";
 import { fulfillOrderViaUpstream } from "@/services/upstream-fulfillment.service";
 import { fulfillCodexCreditOrder, isCodexProduct } from "@/services/codex-fulfillment.service";
 import { processAffiliateCommission } from "@/services/affiliate.service";
+import { pushMessengerOrderAutoDelivery } from "@/services/facebook-messenger/fb-auto-deliver.service";
 
 export interface BankTransactionPayload {
   transactionId: string;
@@ -638,6 +639,13 @@ export async function handleIncomingTransaction(
       await processAffiliateCommission(order.id);
     } catch (commErr) {
       console.error(`[Affiliate Commission Error]: Order ${order.id}:`, commErr);
+    }
+
+    // Proactively push instant auto-delivery to Facebook Messenger if this order originated in Messenger
+    try {
+      await pushMessengerOrderAutoDelivery(order.orderCode);
+    } catch (fbDeliverErr) {
+      console.error(`[FbAutoDeliver Error]: Order ${order.orderCode}:`, fbDeliverErr);
     }
 
     return {

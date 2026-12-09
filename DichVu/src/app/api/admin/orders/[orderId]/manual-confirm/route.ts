@@ -12,6 +12,7 @@ import {
 import { commitReservedItemsToSold, reserveItemsForOrder } from "@/services/inventory.service";
 import { fulfillOrderViaUpstream } from "@/services/upstream-fulfillment.service";
 import { notifyOrderPaid } from "@/services/telegram-assistant/notification-dispatcher";
+import { pushMessengerOrderAutoDelivery } from "@/services/facebook-messenger/fb-auto-deliver.service";
 
 interface RouteParams {
   params: {
@@ -154,6 +155,11 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         console.error("Manual confirm upstream fulfillment error:", err);
       }
     }
+
+    // 7. Proactively push auto-delivery to Messenger if order originated in Facebook Messenger
+    await pushMessengerOrderAutoDelivery(order.orderCode).catch((err) =>
+      console.error(`[FbAutoDeliver] manual-confirm push error for ${order.orderCode}:`, err)
+    );
 
     return NextResponse.json({
       success: true,
