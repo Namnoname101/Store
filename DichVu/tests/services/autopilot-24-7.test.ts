@@ -9,6 +9,7 @@ import {
 } from "@/lib/prisma";
 import {
   AUTO_HIDE_OOS_THRESHOLD,
+  AUTO_HIDE_OOS_DURATION_MS,
   computeSafeMinRetailPrice,
   syncProductFromSupplier,
 } from "@/services/pricing.service";
@@ -252,26 +253,55 @@ describe("Auto-Pilot 24/7 Supplier Automation Suite", () => {
     expect(rDead.autoPilotEvents?.some((e) => e.type === "DEAD_SKU_HIDDEN")).toBe(true);
   });
 
-  it("2. Smart Auto-Hide & Instant Auto-Restore respects grace period, local stock, and manual admin hides", async () => {
+  it("2. Smart Auto-Hide & Instant Auto-Restore keeps OOS items visible for 2-3 days before hiding, respects local stock & manual hides", async () => {
+    expect(AUTO_HIDE_OOS_THRESHOLD).toBe(240);
+    expect(AUTO_HIDE_OOS_DURATION_MS).toBe(60 * 60 * 60 * 1000);
+
     primaryAdapter.setProduct("SPOTIFY_STREAK_SKU", {
       name: "Spotify Live",
       price: 90000,
       inStock: 0,
     });
 
-    // Cycles 1 & 2: remain active during grace period
-    for (let i = 1; i < AUTO_HIDE_OOS_THRESHOLD; i++) {
+    // Cycles 1-5 (< 2-3 days grace): remain visible ("Tạm hết hàng") instead of hiding after 45m
+    for (let i = 1; i <= 5; i++) {
       const r = await syncProductFromSupplier(autoHideMapId);
       expect(r.isActive).toBe(true);
       expect(r.isPaused).toBe(true);
     }
 
-    // Cycle 3: auto-hides with autoPausedByStock=true
+    // Premature pause recovery: if an item was auto-hidden only 6h ago (< 60h), next OOS sync un-hides it as "Tạm hết hàng"
+    await prisma.product.update({ where: { id: autoHideProdId }, data: { isActive: false } });
+    await prisma.supplierProductMapping.update({
+      where: { id: autoHideMapId },
+      data: {
+        customConfig: JSON.stringify({
+          autoPausedByStock: true,
+          autoPausedAt: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
+          outOfStockSince: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
+          outOfStockStreak: 12,
+        }),
+      },
+    });
+    const rGraceRestore = await syncProductFromSupplier(autoHideMapId);
+    expect(rGraceRestore.isActive).toBe(true);
+    expect(rGraceRestore.isPaused).toBe(true);
+
+    // After 61 hours (> 60h / 2.5 days grace window) still OOS: auto-hides with autoPausedByStock=true
+    await prisma.supplierProductMapping.update({
+      where: { id: autoHideMapId },
+      data: {
+        customConfig: JSON.stringify({
+          outOfStockSince: new Date(Date.now() - 61 * 60 * 60 * 1000).toISOString(),
+          outOfStockStreak: 20,
+        }),
+      },
+    });
     const rHide = await syncProductFromSupplier(autoHideMapId);
     expect(rHide.isActive).toBe(false);
     expect(rHide.autoPilotEvents?.some((e) => e.type === "AUTO_HIDDEN_OOS")).toBe(true);
 
-    // Restock: immediately restores isActive=true
+    // Restock: immediately restores isActive=true and clears outOfStockSince
     primaryAdapter.setProduct("SPOTIFY_STREAK_SKU", {
       name: "Spotify Live",
       price: 90000,
@@ -281,8 +311,12 @@ describe("Auto-Pilot 24/7 Supplier Automation Suite", () => {
     expect(rRestore.isActive).toBe(true);
     expect(rRestore.inStock).toBe(12);
     expect(rRestore.autoPilotEvents?.some((e) => e.type === "AUTO_RESTORED")).toBe(true);
+    const restoredMap = await prisma.supplierProductMapping.findUnique({ where: { id: autoHideMapId } });
+    const restoredCfg = JSON.parse(restoredMap?.customConfig || "{}");
+    expect(restoredCfg.outOfStockSince).toBeUndefined();
+    expect(restoredCfg.outOfStockStreak).toBe(0);
 
-    // Local stock safeguard: even if supplier stock = 0 for 3 cycles, local AVAILABLE item prevents auto-hide
+    // Local stock safeguard: even if supplier stock = 0 past 61h, local AVAILABLE item prevents auto-hide
     const localItem = await prisma.productItem.create({
       data: {
         productId: autoHideProdId,
@@ -290,11 +324,18 @@ describe("Auto-Pilot 24/7 Supplier Automation Suite", () => {
         status: ItemStatus.AVAILABLE,
       },
     });
+    await prisma.supplierProductMapping.update({
+      where: { id: autoHideMapId },
+      data: {
+        customConfig: JSON.stringify({
+          outOfStockSince: new Date(Date.now() - 61 * 60 * 60 * 1000).toISOString(),
+          outOfStockStreak: 250,
+        }),
+      },
+    });
     primaryAdapter.setProduct("SPOTIFY_STREAK_SKU", { name: "Spotify Live", price: 90000, inStock: 0 });
-    for (let i = 0; i < AUTO_HIDE_OOS_THRESHOLD + 1; i++) {
-      const rLocal = await syncProductFromSupplier(autoHideMapId);
-      expect(rLocal.isActive).toBe(true);
-    }
+    const rLocal = await syncProductFromSupplier(autoHideMapId);
+    expect(rLocal.isActive).toBe(true);
     await prisma.productItem.delete({ where: { id: localItem.id } });
 
     // Manual admin hide: never auto-restored even when supplier has stock

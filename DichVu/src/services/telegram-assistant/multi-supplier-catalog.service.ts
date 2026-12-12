@@ -17,6 +17,9 @@ export interface SupplierCatalogEntry {
   supplierType: string;
   supplierProductCode: string;
   rawName: string;
+  rawDescription?: string;
+  supplierProductType?: string;
+  requiresCustomerAccount?: boolean;
   categoryName?: string;
   costVnd: number;
   inStock: number;
@@ -81,6 +84,9 @@ export interface ProductDraftPayload {
   existingProductId?: string | null;
   existingProductSlug?: string | null;
   createdAt: string;
+  supplierNotes?: string[];
+  warrantyPolicy?: string | null;
+  specialWarnings?: string[];
 }
 
 interface CatalogCacheEntry {
@@ -149,6 +155,103 @@ export function sanitizeWhiteLabelText(raw: string): string {
     .replace(/(^\s*·\s*|\s*·\s*$)/g, "")
     .replace(/\s{2,}/g, " ")
     .trim();
+}
+
+const RAW_LEAK_LINE_REGEX =
+  /^(?:mua\s*trực\s*tiếp\s*từ|web\s*:?\s*tele\.|hướng\s*dẫn\s*sử\s*dụng\s*:?\s*$)|tele\.nghimmo|@[a-z0-9_]*bot\b|https?:\/\/(?:t\.me|zalo\.me)\b/i;
+
+export function sanitizeSupplierNotes(rawDesc?: string | null): string[] {
+  if (!rawDesc || typeof rawDesc !== "string") return [];
+
+  const normalized = rawDesc
+    .normalize("NFKC")
+    .replace(/<tg-emoji[^>]*>.*?<\/tg-emoji>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+
+  const seen = new Set<string>();
+  const notes: string[] = [];
+
+  for (const rawLine of normalized.split(/\r?\n/)) {
+    let line = rawLine.trim();
+    if (!line || /^[-=_*•·\s]{2,}$/.test(line)) continue;
+    if (RAW_LEAK_LINE_REGEX.test(line)) continue;
+
+    // Strip external supplier cloud docs / bot handles / store URLs before sanitizing text
+    line = line
+      .replace(/https?:\/\/(?:docs|drive)\.google\.com\/\S+/gi, "")
+      .replace(/https?:\/\/(?:t\.me|zalo\.me|bit\.ly)\/\S+/gi, "")
+      .replace(/(?:web\s*:?\s*)?(?:https?:\/\/)?tele\.nghimmo\.com\S*/gi, "")
+      .replace(/@[a-z0-9_]*bot\b/gi, "")
+      .replace(/mua\s*trực\s*tiếp\s*từ\s*/gi, "")
+      .replace(/(?:gửi\s*tên\s*tài\s*khoản\s*và\s*)?(?:nhắn\s*(?:tin\s*)?(?:trực\s*tiếp\s*)?(?:với\s*)?|ib\s*)admin\b/gi, "liên hệ Hỗ trợ Telegram của Shop")
+      .replace(/mua\s+([a-z0-9\s]+?)\s+tại\s+shop\b/gi, "chuẩn bị $1 trước khi kích hoạt")
+      .replace(/\btại\s+shop\b/gi, "tại hệ thống")
+      .replace(/nhắn\s+tin\s+trực\s+tiếp\s+Hệ\s+Thống/gi, "liên hệ Hỗ trợ Telegram")
+      .replace(/^(?:[•\-–*▪▫◦🔑🛡️⚠️✅🎵🎧📌💘🔔✨🌎🚀👉]|\d+[️⃣.)]|\s)+/gu, "")
+      .replace(/\s*:\s*$/, "")
+      .trim();
+
+    if (!line || /^(?:hướng\s*dẫn\s*sử\s*dụng|lưu\s*ý\s*sử\s*dụng|bảo\s*hành\s*&\s*lưu\s*ý\s*sử\s*dụng)$/i.test(line)) {
+      continue;
+    }
+
+    const sanitized = sanitizeWhiteLabelText(line);
+    if (!sanitized || sanitized.length < 6) continue;
+
+    const dedupeKey = sanitized.toLowerCase();
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    notes.push(sanitized);
+
+    if (notes.length >= 12) break;
+  }
+
+  return notes;
+}
+
+function extractWarrantyPolicyFromNotes(cleanTitle: string, notes: string[]): string | null {
+  const warrantyLines = notes.filter((line) =>
+    /bảo\s*hành|\bbh\b|\bkbh\b|1\s*đổi\s*1|không\s*hủy|không\s*đổi|cancel|thiết\s*bị|hồ\s*sơ\s*thanh\s*toán|quét/i.test(line)
+  );
+  if (warrantyLines.length > 0) {
+    return warrantyLines.slice(0, 3).join(" | ").slice(0, 360);
+  }
+  const lower = cleanTitle.toLowerCase();
+  if (/\bkbh\b|không\s*bảo\s*hành/i.test(lower)) {
+    return "Gói không áp dụng bảo hành sau khi kích hoạt / bàn giao thành công.";
+  }
+  if (/bảo\s*hành\s*full|\bbhf\b/i.test(lower)) {
+    return "Bảo hành 1 đổi 1 suốt thời gian sử dụng nếu dùng đúng quy định.";
+  }
+  if (/\bbh\s*24\s*h\b|24\s*giờ/i.test(lower)) {
+    return "Bảo hành đăng nhập và kích hoạt trong 24 giờ đầu.";
+  }
+  if (/\bbh\s*(\d+)\s*(?:d|ngày)\b/i.test(lower)) {
+    const m = lower.match(/\bbh\s*(\d+)\s*(?:d|ngày)\b/i);
+    return `Bảo hành 1 đổi 1 trong ${m?.[1]} ngày đầu theo quy định gói.`;
+  }
+  return null;
+}
+
+function detectSpecialSourceWarnings(entry: SupplierCatalogEntry | null): string[] {
+  if (!entry) return [];
+  const combined = `${entry.rawName || ""}\n${entry.rawDescription || ""}`.toLowerCase();
+  const list: string[] = [];
+  if (entry.requiresCustomerAccount) {
+    list.push("Gói nâng cấp: cần khách nhập thông tin tài khoản/email khi đặt đơn.");
+  }
+  if (/\bdns\b/.test(combined) && /admin|hỗ trợ|link/.test(combined)) {
+    list.push("Có yêu cầu cài đặt/hỗ trợ DNS sau mua — kiểm tra kỹ trước khi bật tự động.");
+  }
+  if (/\bkbh\b|không\s*bảo\s*hành|ko\s*bảo\s*hành/.test(combined)) {
+    list.push("Gói KBH / miễn trừ bảo hành sau kích hoạt — đã tự chèn quy định vào mô tả.");
+  }
+  if (/\bvpn\b/.test(combined) && !/\bnord\s*vpn|surfshark|express\s*vpn|norton\s*vpn|pia\s*vpn|proton\s*vpn|hma\b/.test(combined)) {
+    list.push("Yêu cầu bật đúng VPN quốc gia chỉ định khi kích hoạt.");
+  }
+  return list;
 }
 
 function normalizeSmmTitle(rawName: string, entry: SupplierCatalogEntry): string {
@@ -518,7 +621,14 @@ export function computeProfitSafeguardAnalysis(params: {
   };
 }
 
-function buildWhiteLabelDescription(entry: SupplierCatalogEntry | null, cleanTitle: string, isSmm: boolean, minQty: number, maxQty: number | null): string {
+function buildWhiteLabelDescription(
+  entry: SupplierCatalogEntry | null,
+  cleanTitle: string,
+  isSmm: boolean,
+  minQty: number,
+  maxQty: number | null,
+  supplierNotes: string[] = []
+): string {
   if (isSmm && entry) {
     const unitHint = cleanTitle.toLowerCase().includes("follow")
       ? "follow"
@@ -539,17 +649,35 @@ function buildWhiteLabelDescription(entry: SupplierCatalogEntry | null, cleanTit
     const speedLine = speedMatch
       ? `• Tốc độ tham chiếu: Khoảng ${speedMatch[1].replace(/\s+/g, "")} (tự động xử lý 24/7).`
       : "• Tốc độ xử lý: Hệ thống tự động đẩy đơn 24/7 ngay sau khi thanh toán.";
+    const extraSmmLines =
+      supplierNotes.length > 0
+        ? ["• Lưu ý chi tiết từ server:", ...supplierNotes.slice(0, 6).map((n) => `  - ${n}`)]
+        : [];
     return [
       `• Hình thức chạy: Dán đúng link cần tăng (${cleanTitle}) và chọn số lượng muốn chạy.`,
       speedLine,
       limitLine,
       warrantyLine,
+      ...extraSmmLines,
       "• Lưu ý: Tài khoản/bài viết phải để Công khai (Public), không đổi username và không đặt chồng đơn khi đang chạy.",
     ].join("\n");
   }
 
+  const fulfillmentLead = entry?.requiresCustomerAccount
+    ? "nâng cấp / xử lý theo thông tin tài khoản bạn cung cấp khi đặt đơn."
+    : "kích hoạt và bàn giao tự động 24/7 ngay sau thanh toán.";
+
+  if (supplierNotes.length > 0) {
+    return [
+      `• Sản phẩm: ${cleanTitle} — ${fulfillmentLead}`,
+      "• Lưu ý & Quy định chi tiết của gói dịch vụ:",
+      ...supplierNotes.map((n) => `  - ${n}`),
+      "• Hướng dẫn nhận hàng: Sau khi thanh toán VietQR / Ví thành công, thông tin đơn hàng & hướng dẫn chi tiết hiển thị trực tiếp tại trang Đơn hàng.",
+    ].join("\n");
+  }
+
   return [
-    `• Sản phẩm: ${cleanTitle} — kích hoạt và bàn giao tự động 24/7 ngay sau thanh toán.`,
+    `• Sản phẩm: ${cleanTitle} — ${fulfillmentLead}`,
     "• Hướng dẫn sử dụng: Sau khi thanh toán VietQR / Ví thành công, thông tin nhận hàng hiển thị trực tiếp tại trang Đơn hàng.",
     "• Lưu ý bảo mật: Vui lòng đọc kỹ hướng dẫn kèm theo đơn và liên hệ Hỗ trợ Telegram nếu cần kiểm tra nhanh.",
   ].join("\n");
@@ -593,6 +721,7 @@ async function fetchCatalogUncached(sup: {
         supplierType: sup.type,
         supplierProductCode: String(s.service),
         rawName: String(s.name || ""),
+        rawDescription: typeof s.description === "string" ? s.description : typeof s.note === "string" ? s.note : undefined,
         categoryName: String(s.category || s.platform || ""),
         costVnd,
         inStock: 999999,
@@ -628,6 +757,9 @@ async function fetchCatalogUncached(sup: {
       supplierType: sup.type,
       supplierProductCode: String(p.productId),
       rawName: String(p.name || ""),
+      rawDescription: typeof p.description === "string" ? p.description : undefined,
+      supplierProductType: typeof p.productType === "string" ? p.productType : undefined,
+      requiresCustomerAccount: Boolean(p.purchaseRequirements?.customerAccounts),
       costVnd: Math.round(Number(p.price?.amount ?? p.price ?? 0)),
       inStock: Math.max(0, Number(p.availability?.available ?? p.available ?? 0)),
       isSmm: false,
@@ -650,6 +782,8 @@ async function fetchCatalogUncached(sup: {
       supplierType: sup.type,
       supplierProductCode: String(p.id),
       rawName: String(p.name || ""),
+      rawDescription: typeof p.description === "string" ? p.description : undefined,
+      supplierProductType: typeof p.deliveryType === "string" ? p.deliveryType : undefined,
       costVnd: Math.round(Number(p.priceVnd ?? p.price ?? 0)),
       inStock: p.inStock ? Math.max(1, Number(p.stock || 1)) : 0,
       isSmm: false,
@@ -674,6 +808,12 @@ async function fetchCatalogUncached(sup: {
         variant.available_quantity ?? p.available_quantity ?? p.stock ?? (p.in_stock ? 1 : 0)
       );
       const inStock = p.in_stock === false || stockQty <= 0 ? 0 : Math.max(0, stockQty);
+      const rawDescription =
+        typeof variant.description === "string"
+          ? variant.description
+          : typeof p.description === "string"
+          ? p.description
+          : undefined;
       return {
         supplierId: sup.id,
         supplierCode: sup.code,
@@ -681,6 +821,8 @@ async function fetchCatalogUncached(sup: {
         supplierType: sup.type,
         supplierProductCode: String(p.id),
         rawName: String(p.title || p.name || p.id),
+        rawDescription,
+        requiresCustomerAccount: Boolean(variant.manual_upgrade ?? p.manual_upgrade),
         costVnd,
         inStock,
         isSmm: false,
@@ -712,6 +854,7 @@ async function fetchCatalogUncached(sup: {
       supplierType: sup.type,
       supplierProductCode: String(p.product_id),
       rawName: String(p.name || ""),
+      rawDescription: typeof p.description === "string" ? p.description : undefined,
       costVnd: Math.round(Number(p.walletPricing ?? p.price ?? 0)),
       inStock: Math.max(0, Number(p.available ?? p.stock ?? p.inStock ?? 0)),
       isSmm: false,
@@ -734,6 +877,7 @@ async function fetchCatalogUncached(sup: {
       supplierType: sup.type,
       supplierProductCode: String(p.id),
       rawName: String(p.name || ""),
+      rawDescription: typeof p.description === "string" ? p.description : typeof p.note === "string" ? p.note : undefined,
       costVnd: Math.round(Number(p.price_vnd ?? p.price ?? 0)),
       inStock: Math.max(0, Number(p.stock ?? 0)),
       isSmm: false,
@@ -761,6 +905,7 @@ async function fetchCatalogUncached(sup: {
         supplierType: sup.type,
         supplierProductCode: String(p.id),
         rawName: qualifiedName,
+        rawDescription: typeof p.description === "string" ? p.description : undefined,
         costVnd: Math.round(Number(p.amount ?? 0)),
         inStock: p.id === "vv" ? (data?.lifetime_available === false ? 0 : 99) : 99,
         isSmm: false,
@@ -784,6 +929,8 @@ async function fetchCatalogUncached(sup: {
       supplierType: sup.type,
       supplierProductCode: String(p.id),
       rawName: String(p.name || ""),
+      rawDescription: typeof p.description === "string" ? p.description : undefined,
+      supplierProductType: p.is_preorder ? "preorder" : undefined,
       costVnd: Math.round(Number(p.discount_price ?? p.price ?? 0)),
       inStock: Math.max(0, Number(p.stock ?? 0)),
       isSmm: false,
@@ -1037,6 +1184,37 @@ export async function inspectSupplierItem(params: {
       (sup.type === "XOAINON_API" && c.supplierProductCode.toLowerCase() === `local_${targetCode.toLowerCase()}`)
   );
   if (catalogMatch) {
+    if (
+      (sup.type === "XOAINON_API" || sup.type === "XOAINON") &&
+      !catalogMatch.rawDescription
+    ) {
+      try {
+        const baseUrl = (sup.baseUrl || "https://shopxoainon.online/api/v1").replace(/\/+$/, "");
+        const detailRes = await fetch(`${baseUrl}/products/${catalogMatch.supplierProductCode}`, {
+          headers: { "Content-Type": "application/json", "x-api-key": sup.apiKey.trim() },
+          signal: AbortSignal.timeout(6000),
+        });
+        if (detailRes.ok) {
+          const detailJson = await detailRes.json().catch(() => null);
+          const dItem = detailJson?.data || detailJson;
+          const v0 = dItem?.variants?.[0] || {};
+          const rawDesc =
+            typeof v0.description === "string"
+              ? v0.description
+              : typeof dItem?.description === "string"
+              ? dItem.description
+              : undefined;
+          if (rawDesc) {
+            catalogMatch.rawDescription = rawDesc;
+          }
+          if (v0.manual_upgrade !== undefined || dItem?.manual_upgrade !== undefined) {
+            catalogMatch.requiresCustomerAccount = Boolean(v0.manual_upgrade ?? dItem?.manual_upgrade);
+          }
+        }
+      } catch {
+        // Non-fatal: proceed with catalog summary if XoaiNon detail lookup fails
+      }
+    }
     return { supplier: sup, entry: catalogMatch };
   }
 
@@ -1211,9 +1389,13 @@ export async function createProductDraft(params: {
     }
   }
 
+  const supplierNotes = sanitizeSupplierNotes(entry?.rawDescription);
+  const warrantyPolicy = extractWarrantyPolicyFromNotes(cleanTitle, supplierNotes);
+  const specialWarnings = detectSpecialSourceWarnings(entry);
+
   const description = params.customDescription?.trim()
     ? sanitizeWhiteLabelText(params.customDescription.trim())
-    : buildWhiteLabelDescription(entry, cleanTitle, isSmm, minQty, maxQuantity);
+    : buildWhiteLabelDescription(entry, cleanTitle, isSmm, minQty, maxQuantity, supplierNotes);
 
   const thumbnailUrl = pickAuthenticThumbnail(cleanTitle, finalSlug, categorySlug);
 
@@ -1250,6 +1432,9 @@ export async function createProductDraft(params: {
     existingProductId: existingProd?.id || null,
     existingProductSlug: existingProd?.slug || null,
     createdAt: new Date().toISOString(),
+    supplierNotes,
+    warrantyPolicy,
+    specialWarnings,
   };
 
   await prisma.auditLog.create({
@@ -1401,6 +1586,16 @@ export async function publishProductDraft(draftId: string): Promise<{
   let mapping: any = null;
   if (draft.mode === "SUPPLIER" && draft.supplierId && draft.supplierProductCode) {
     const markupValue = draft.price - draft.analysis.supplierCost;
+    const customConfigJson = JSON.stringify({
+      priceLock: true,
+      supplierCost: draft.analysis.supplierCost,
+      retailPrice: draft.price,
+      ...(draft.warrantyPolicy ? { warrantyPolicy: draft.warrantyPolicy } : {}),
+      ...(Array.isArray(draft.supplierNotes) && draft.supplierNotes.length > 0
+        ? { supplierNotes: draft.supplierNotes }
+        : {}),
+      addedVia: "TELEGRAM_ASSISTANT",
+    });
     mapping = await prisma.supplierProductMapping.upsert({
       where: { productId: product.id },
       update: {
@@ -1412,12 +1607,7 @@ export async function publishProductDraft(draftId: string): Promise<{
         markupValue,
         isAutoSync: true,
         lastSyncAt: new Date(),
-        customConfig: JSON.stringify({
-          priceLock: true,
-          supplierCost: draft.analysis.supplierCost,
-          retailPrice: draft.price,
-          addedVia: "TELEGRAM_ASSISTANT",
-        }),
+        customConfig: customConfigJson,
       },
       create: {
         productId: product.id,
@@ -1429,12 +1619,7 @@ export async function publishProductDraft(draftId: string): Promise<{
         markupValue,
         isAutoSync: true,
         lastSyncAt: new Date(),
-        customConfig: JSON.stringify({
-          priceLock: true,
-          supplierCost: draft.analysis.supplierCost,
-          retailPrice: draft.price,
-          addedVia: "TELEGRAM_ASSISTANT",
-        }),
+        customConfig: customConfigJson,
       },
       include: { supplier: { select: { code: true, name: true } } },
     });
@@ -1712,7 +1897,7 @@ export async function discoverNewSupplierProducts(params: {
       if (!params.includeDismissed && isSupplierSkuDismissed(sup.code, item.supplierProductCode)) {
         continue;
       }
-      if (params.safeDigestOnly && isRiskyAutoDigestProduct(item.rawName, item.costVnd)) {
+      if (params.safeDigestOnly && isRiskyAutoDigestProduct(item.rawName, item.costVnd, item.rawDescription)) {
         continue;
       }
 

@@ -8,11 +8,12 @@ import {
 } from "@/services/telegram-assistant/notification-dispatcher";
 
 /**
- * Number of consecutive OOS sync cycles (15m each => ~45m) before Auto-Pilot
- * automatically hides an out-of-stock API dropship product (autoPausedByStock: true).
- * Immediately restored on the first sync cycle where stock returns > 0.
+ * Out-of-stock auto-hide grace window: keep temporarily out-of-stock products visible
+ * on the storefront ("Tạm hết hàng") for 2-3 days (~60 hours / 240 x 15m sync cycles)
+ * before Auto-Pilot hides them (autoPausedByStock: true). Immediately restored on restock.
  */
-export const AUTO_HIDE_OOS_THRESHOLD = 3;
+export const AUTO_HIDE_OOS_THRESHOLD = 240;
+export const AUTO_HIDE_OOS_DURATION_MS = 60 * 60 * 60 * 1000; // 60 hours (~2.5 days)
 const DEAD_SKU_ALERT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 export interface SyncProductResult {
@@ -222,6 +223,7 @@ export async function syncProductFromSupplier(
     inStock: number;
   }
   let bestLiveHttpAlt: LiveAltCandidate | null = null;
+  let firstExistingHttpAlt: LiveAltCandidate | null = null;
   let anyAltSucceeded = false;
 
   // Aggregate live stock from alternative HTTP API suppliers (and Telegram fallbacks when primary is 0)
@@ -256,9 +258,21 @@ export async function syncProductFromSupplier(
           alt.supplierProductCode
         );
         anyAltSucceeded = true;
+        const altExistsOnApi =
+          altInfo.name !== "Sản phẩm không tìm thấy" &&
+          (altInfo.price > 0 || altInfo.inStock > 0);
+        const altPrice = altInfo.price > 0 ? altInfo.price : Number(alt.supplierPrice || 0);
+        if (altExistsOnApi && altSupplier.type !== "TELEGRAM_BOT" && !firstExistingHttpAlt) {
+          firstExistingHttpAlt = {
+            supplierId: altSupplier.id,
+            supplierCode: altSupplier.code,
+            supplierProductCode: altInfo.supplierProductCode || alt.supplierProductCode,
+            price: altPrice > 0 ? altPrice : mapping.supplierPrice,
+            inStock: Math.max(0, altInfo.inStock),
+          };
+        }
         if (altInfo.inStock > 0) {
           totalStock += altInfo.inStock;
-          const altPrice = altInfo.price > 0 ? altInfo.price : Number(alt.supplierPrice || 0);
           if (effectiveSupplierPrice <= 0 && altPrice > 0) {
             effectiveSupplierPrice = altPrice;
           }
@@ -285,24 +299,27 @@ export async function syncProductFromSupplier(
     throw primaryFetchError;
   }
 
-  // 1. AUTO-FAILOVER PROMOTION: If primary SKU was removed/deleted upstream and an HTTP API alternative has live stock,
-  // automatically promote that healthy alternative to primary so checkout & stock sync continue seamlessly.
-  if (primaryNotFound && bestLiveHttpAlt) {
+  // 1. AUTO-FAILOVER PROMOTION: If primary SKU was removed/deleted upstream and an HTTP API alternative exists
+  // (preferring one with live stock > 0; otherwise an existing valid SKU waiting for restock), promote it cleanly.
+  const promotedAlt = bestLiveHttpAlt || (primaryNotFound ? firstExistingHttpAlt : null);
+  if (primaryNotFound && promotedAlt) {
     const oldSourceLabel = `${mapping.supplier.code}#${mapping.supplierProductCode}`;
-    activeSupplierId = bestLiveHttpAlt.supplierId;
-    activeSupplierCode = bestLiveHttpAlt.supplierCode;
-    activeProductCode = bestLiveHttpAlt.supplierProductCode;
-    effectiveSupplierPrice = bestLiveHttpAlt.price;
-    primaryStock = bestLiveHttpAlt.inStock;
+    activeSupplierId = promotedAlt.supplierId;
+    activeSupplierCode = promotedAlt.supplierCode;
+    activeProductCode = promotedAlt.supplierProductCode;
+    if (promotedAlt.price > 0) {
+      effectiveSupplierPrice = promotedAlt.price;
+    }
+    primaryStock = promotedAlt.inStock;
     primaryNotFound = false;
 
     if (Array.isArray(nextCustomConfig.alternativeSuppliers)) {
       nextCustomConfig.alternativeSuppliers = nextCustomConfig.alternativeSuppliers.filter(
         (a: any) =>
           !(
-            (a.supplierCode === bestLiveHttpAlt!.supplierCode ||
-              a.supplierId === bestLiveHttpAlt!.supplierId) &&
-            String(a.supplierProductCode) === String(bestLiveHttpAlt!.supplierProductCode)
+            (a.supplierCode === promotedAlt.supplierCode ||
+              a.supplierId === promotedAlt.supplierId) &&
+            String(a.supplierProductCode) === String(promotedAlt.supplierProductCode)
           )
       );
     }
@@ -313,7 +330,7 @@ export async function syncProductFromSupplier(
         type: "AUTO_FAILOVER_PROMOTED",
         slug: mapping.product.slug,
         title: mapping.product.title,
-        detail: `${oldSourceLabel} đã mất -> chuyển sang ${activeSupplierCode}#${activeProductCode} (vốn ${effectiveSupplierPrice.toLocaleString("vi-VN")}đ, kho ${bestLiveHttpAlt.inStock})`,
+        detail: `${oldSourceLabel} đã mất -> chuyển sang ${activeSupplierCode}#${activeProductCode} (vốn ${effectiveSupplierPrice.toLocaleString("vi-VN")}đ, kho ${promotedAlt.inStock})`,
       });
     }
   }
@@ -412,6 +429,7 @@ export async function syncProductFromSupplier(
     shouldBeActive = false;
   } else if (effectiveAvailableTotal > 0 || manualAllowed) {
     nextCustomConfig.outOfStockStreak = 0;
+    delete nextCustomConfig.outOfStockSince;
 
     // Auto-restore ONLY products that were previously auto-paused by Auto-Pilot (never override manual admin hides)
     if (
@@ -435,9 +453,28 @@ export async function syncProductFromSupplier(
   } else {
     // Out of stock everywhere (localAvailableCount === 0 && totalStock === 0 && !manualAllowed)
     const nextStreak = (Number(parsedCustomConfig?.outOfStockStreak) || 0) + 1;
-    nextCustomConfig.outOfStockStreak = nextStreak;
+    const oosSinceIso =
+      typeof parsedCustomConfig?.outOfStockSince === "string" && parsedCustomConfig.outOfStockSince
+        ? parsedCustomConfig.outOfStockSince
+        : typeof parsedCustomConfig?.autoPausedAt === "string" && parsedCustomConfig.autoPausedAt
+        ? parsedCustomConfig.autoPausedAt
+        : new Date().toISOString();
+    const oosSinceMs = new Date(oosSinceIso).getTime();
+    const oosElapsedMs = Number.isFinite(oosSinceMs) ? Math.max(0, Date.now() - oosSinceMs) : 0;
 
-    if (mapping.product.isActive && (primaryNotFound || nextStreak >= AUTO_HIDE_OOS_THRESHOLD)) {
+    nextCustomConfig.outOfStockStreak = nextStreak;
+    nextCustomConfig.outOfStockSince = oosSinceIso;
+
+    const shouldAutoHideNow =
+      primaryNotFound ||
+      oosElapsedMs >= AUTO_HIDE_OOS_DURATION_MS ||
+      nextStreak >= AUTO_HIDE_OOS_THRESHOLD;
+
+    if (!mapping.product.isActive && parsedCustomConfig?.autoPausedByStock === true && !shouldAutoHideNow) {
+      // Un-hide items paused prematurely before the 2-3 day grace period so storefront displays "Tạm hết hàng"
+      shouldBeActive = true;
+      nextCustomConfig.autoPausedByStock = false;
+    } else if (mapping.product.isActive && shouldAutoHideNow) {
       shouldBeActive = false;
       nextCustomConfig.autoPausedByStock = true;
       nextCustomConfig.autoPausedAt = new Date().toISOString();
@@ -456,11 +493,12 @@ export async function syncProductFromSupplier(
           });
         }
       } else {
+        const elapsedHours = Math.round(oosElapsedMs / (60 * 60 * 1000));
         events.push({
           type: "AUTO_HIDDEN_OOS",
           slug: mapping.product.slug,
           title: mapping.product.title,
-          detail: `Hết kho ${nextStreak} chu kỳ liên tiếp (${mapping.supplier.code}#${mapping.supplierProductCode}) -> đã tạm ẩn, sẽ tự bật lại khi NCC có hàng`,
+          detail: `Hết kho liên tục ${elapsedHours}h / ${nextStreak} chu kỳ (${mapping.supplier.code}#${mapping.supplierProductCode}) -> đã tạm ẩn, sẽ tự bật lại khi NCC có hàng`,
         });
       }
     }

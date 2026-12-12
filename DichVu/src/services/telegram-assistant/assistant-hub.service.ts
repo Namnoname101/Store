@@ -114,6 +114,11 @@ export function formatDraftPreviewCard(draft: ProductDraftPayload): {
         : `Tồn nguồn: <b>${draft.inStock}</b>`
       : `Kho local: <i>nạp key sau khi tạo</i>`;
 
+  const notesWarningBlock =
+    Array.isArray(draft.specialWarnings) && draft.specialWarnings.length > 0
+      ? `\n\n🛡️ <b>Lưu ý đặc biệt từ nguồn NCC:</b>\n${draft.specialWarnings.map((w) => `• ${escapeHtml(w)}`).join("\n")}`
+      : "";
+
   const text =
     `${actionHeader} (Mã nháp: <code>${draft.draftId}</code>)\n\n` +
     `📌 <b>Tên hiển thị (White-label):</b>\n${escapeHtml(draft.title)}\n` +
@@ -127,6 +132,7 @@ export function formatDraftPreviewCard(draft: ProductDraftPayload): {
     (discountPct > 0 ? ` <i>(gạch ${formatVnd(draft.originalPrice)}, -${discountPct}%)</i>` : "") +
     `\n📈 Lãi gộp: <b>+${formatVnd(a.markupValue)}</b> (${a.grossMarginPct}%) | ${stockLine}\n\n` +
     `📝 <b>Mô tả sẽ đăng:</b>\n<i>${escapeHtml(draft.description)}</i>` +
+    notesWarningBlock +
     warningBlock;
 
   return {

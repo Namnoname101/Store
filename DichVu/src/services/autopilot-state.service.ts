@@ -126,11 +126,18 @@ export function clearAutoPilotTestState(): void {
  * - Manual-DNS / contact-admin / card-verification traps
  * - Trial/offer raw accounts requiring buyer VPN + international credit card
  */
-export function isRiskyAutoDigestProduct(rawName: string, costVnd: number): boolean {
+export function isRiskyAutoDigestProduct(
+  rawName: string,
+  costVnd: number,
+  rawDescription?: string
+): boolean {
   const lower = String(rawName || "").toLowerCase();
+  const combinedLower = `${rawName || ""}\n${rawDescription || ""}`.toLowerCase();
   const isNoWarranty = /\bkbh\b|không\s*bảo\s*hành|ko\s*bảo\s*hành|no\s*warranty/i.test(lower);
   if (isNoWarranty && costVnd >= 400000) return true;
-  if (/\bdns\b|nhắn\s*admin|ib\s*admin|cần\s*add\s*thẻ|tự\s*add\s*thẻ|offer\s*-?50%/i.test(lower)) return true;
+  if (/\bdns\b|nhắn\s*(?:với\s*|tin\s*)?admin|ib\s*admin|cần\s*add\s*thẻ|tự\s*add\s*thẻ|offer\s*-?50%/i.test(combinedLower)) {
+    return true;
+  }
   if (/\btrial\b/i.test(lower) && /\b(chatgpt|gpt|free|plan\s*free)\b/i.test(lower)) return true;
   return false;
 }

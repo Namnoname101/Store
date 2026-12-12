@@ -3,6 +3,7 @@ import { prisma, ItemStatus, OrderStatus, UpstreamStatus } from "@/lib/prisma";
 import {
   clearMultiSupplierCatalogCache,
   computeProfitSafeguardAnalysis,
+  sanitizeSupplierNotes,
   sanitizeWhiteLabelText,
   searchMultiSupplierCatalog,
 } from "@/services/telegram-assistant/multi-supplier-catalog.service";
@@ -353,5 +354,99 @@ describe("Multi-Supplier Versatile Telegram Assistant Hub", () => {
     expect(finishedOrd?.upstreamStatus).toBe(UpstreamStatus.COMPLETED);
     expect(finishedOrd?.deliveredItems.length).toBe(1);
     expect(finishedOrd?.deliveredItems[0].status).toBe(ItemStatus.SOLD);
+  });
+
+  it("automatically extracts and white-labels detailed supplier notes & warranty policy on draft publish", async () => {
+    const rawSupplierNotes = [
+      "Mua trực tiếp từ @hthang_storebot",
+      "web : tele.nghimmo.com",
+      "🔑 Định dạng: Mail | Pass (Giao tự động)",
+      "• Bảo hành 1 đổi 1 trong 24h đầu",
+      "• TUYỆT ĐỐI KHÔNG bấm hủy gói (Cancel Subscription) để tránh bị quét.",
+      "• Không đăng nhập trên app Cursor và Grok bot; nhắn tin trực tiếp Admin Shop Xoài Non nếu lỗi.",
+      "Hướng dẫn sử dụng: https://docs.google.com/document/d/private-supplier-doc/edit",
+    ].join("\n");
+
+    const cleanedNotes = sanitizeSupplierNotes(rawSupplierNotes);
+    expect(cleanedNotes.length).toBe(4);
+    const joined = cleanedNotes.join("\n").toLowerCase();
+    expect(joined).not.toContain("@hthang_storebot");
+    expect(joined).not.toContain("nghimmo");
+    expect(joined).not.toContain("docs.google.com");
+    expect(joined).not.toContain("xoài non");
+    expect(joined).toContain("định dạng: mail · pass");
+    expect(joined).toContain("bảo hành 1 đổi 1 trong 24h đầu");
+    expect(joined).toContain("không bấm hủy gói");
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("xoainon.example.com/api/v1/products/local_78")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              id: "local_78",
+              title: "Grok Premium 14 - 24 ngày (BH 1D)",
+              description: rawSupplierNotes,
+              in_stock: true,
+              variants: [
+                {
+                  id: "local_78",
+                  description: rawSupplierNotes,
+                  manual_upgrade: false,
+                  prices: { vnd: 149000 },
+                  available_quantity: 25,
+                },
+              ],
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("xoainon.example.com/api/v1/products")) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: "local_78",
+                title: "Grok Premium 14 - 24 ngày (BH 1D)",
+                in_stock: true,
+                variants: [
+                  {
+                    id: "local_78",
+                    prices: { vnd: 149000 },
+                    available_quantity: 25,
+                  },
+                ],
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+    });
+
+    const previewRes: any = await executeAssistantHubAction("preview_add_product", {
+      supplier_query: "TEST_HUB_XOAINON",
+      supplier_product_code: "local_78",
+      custom_slug: "grok-premium-notes-hub-test",
+    });
+    expect(previewRes.success).toBe(true);
+    expect(previewRes.draft.supplierNotes?.length).toBeGreaterThanOrEqual(3);
+    expect(previewRes.draft.description).toContain("Lưu ý & Quy định chi tiết của gói dịch vụ:");
+    expect(previewRes.draft.description).toContain("TUYỆT ĐỐI KHÔNG bấm hủy gói");
+    expect(previewRes.draft.description.toLowerCase()).not.toContain("@hthang_storebot");
+    expect(previewRes.draft.description.toLowerCase()).not.toContain("docs.google.com");
+
+    const pubRes: any = await executeAssistantHubAction("publish_draft", {
+      draft_id: previewRes.draft.draftId,
+    });
+    createdProductSlugs.push(pubRes.product.slug);
+
+    expect(pubRes.product.description).toContain("TUYỆT ĐỐI KHÔNG bấm hủy gói");
+    const savedCfg = JSON.parse(pubRes.mapping.customConfig || "{}");
+    expect(Array.isArray(savedCfg.supplierNotes)).toBe(true);
+    expect(savedCfg.supplierNotes.length).toBeGreaterThanOrEqual(3);
+    expect(savedCfg.warrantyPolicy).toContain("Bảo hành 1 đổi 1 trong 24h đầu");
   });
 });
