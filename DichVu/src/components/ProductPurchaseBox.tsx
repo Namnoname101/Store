@@ -99,6 +99,7 @@ export default function ProductPurchaseBox({
     isSlotEmailInviteProduct({ slug, title: productTitle });
 
   const isGeminiSlotInvite = isSlotEmailInvite && slugLower.includes("gemini");
+  const isIcloudSlotInvite = isSlotEmailInvite && slugLower.includes("icloud");
 
   const isLocketDns =
     !isSmmProduct &&
@@ -867,6 +868,8 @@ export default function ProductPurchaseBox({
                   <span>
                     {isYoutubeProduct
                       ? "Gmail nhận lời mời YouTube"
+                      : isIcloudSlotInvite
+                      ? "Apple ID / Email nhận mời iCloud+ 2TB"
                       : isGeminiSlotInvite
                       ? "Gmail nhận nâng cấp Slot chính chủ"
                       : "Email nhận nâng cấp Slot chính chủ"}
@@ -890,7 +893,9 @@ export default function ProductPurchaseBox({
                     if (errorMessage) setErrorMessage(null);
                   }}
                   placeholder={
-                    isGeminiSlotInvite
+                    isIcloudSlotInvite
+                      ? "Nhập Apple ID / Email nhận mời iCloud+ 2TB..."
+                      : isGeminiSlotInvite
                       ? "Nhập địa chỉ Gmail cần nâng cấp 5TB..."
                       : "Nhập Email / Gmail tài khoản cần nâng cấp..."
                   }
@@ -924,6 +929,8 @@ export default function ProductPurchaseBox({
                 <span>
                   {isYoutubeProduct
                     ? "Shop gửi thư mời Family qua Gmail này"
+                    : isIcloudSlotInvite
+                    ? "Nhập đúng Apple ID (Email) để hệ thống gửi lời mời Family Sharing"
                     : isGeminiSlotInvite
                     ? "Nhập đúng Gmail muốn nâng (không bắt buộc giống email đăng ký)"
                     : "Hệ thống tự động gửi lời mời Slot vào Email này"}

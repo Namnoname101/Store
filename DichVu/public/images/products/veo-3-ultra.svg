@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" width="1200" height="750">
+  <defs>
+    <radialGradient id="p_veo3_bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#131742"/>
+      <stop offset="100%" stop-color="#03040f"/>
+    </radialGradient>
+    <radialGradient id="p_veo3_halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#03040f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="p_veo3_corner" cx="88%" cy="88%" r="48%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#03040f" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_veo3_grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#ffffff" stroke-width="1" stroke-opacity="0.032"/>
+    </pattern>
+    <linearGradient id="p_veo3_pill" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.16"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="750" fill="url(#p_veo3_bg)"/>
+  <rect width="1200" height="750" fill="url(#p_veo3_grid)"/>
+  <rect width="1200" height="750" fill="url(#p_veo3_corner)"/>
+  <circle cx="600" cy="240" r="295" fill="url(#p_veo3_halo)"/>
+
+  <g transform="translate(600, 240)">
+    <defs><linearGradient id="p_veo_g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#38bdf8"/><stop offset="45%" stop-color="#818cf8"/><stop offset="100%" stop-color="#f472b6"/></linearGradient></defs><g transform="translate(-138, -138) scale(11.5)"><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#p_veo_g)"/></g>
+  </g>
+
+  <g transform="translate(600, 470)" text-anchor="middle">
+    <text x="0" y="0" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="56" font-weight="900" letter-spacing="1.5">VEO 3 ULTRA AI</text>
+    <g transform="translate(0, 62)">
+      <rect x="-350" y="-28" width="700" height="56" rx="28" fill="url(#p_veo3_pill)" stroke="#6366f1" stroke-opacity="0.52" stroke-width="1.75"/>
+      <text x="0" y="9" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="26" font-weight="800" letter-spacing="1">45.000 CREDITS • GOOGLE FLOW VIDEO</text>
+    </g>
+  </g>
+</svg>

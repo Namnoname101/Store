@@ -200,7 +200,14 @@ export function getProductCommissionRate(
     slug.includes("higgsfield") ||
     slug.includes("zoom") ||
     slug.includes("grammarly") ||
-    slug.includes("deepseek")
+    slug.includes("deepseek") ||
+    slug.includes("icloud") ||
+    slug.includes("discord") ||
+    slug.includes("notion") ||
+    slug.includes("surfshark") ||
+    slug.includes("expressvpn") ||
+    slug.includes("veo-3") ||
+    slug.includes("office-2016")
   ) {
     return 8.0; // 8% for high-cost accounts & AI credit/API packs
   }

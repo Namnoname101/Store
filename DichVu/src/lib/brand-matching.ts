@@ -49,8 +49,14 @@ export const BRAND_NAVIGATOR_ITEMS: BrandFilterItem[] = [
   { id: "suno", name: "Suno AI", query: "suno", iconKey: "suno", badge: "2500 CRE", hoverBorder: "hover:border-pink-500" },
   { id: "hma", name: "HMA VPN", query: "hma", iconKey: "hma", badge: "5 THIẾT BỊ", hoverBorder: "hover:border-sky-400" },
   { id: "kling", name: "Kling AI", query: "kling", iconKey: "kling", badge: "VIDEO AI", hoverBorder: "hover:border-amber-400" },
+  { id: "veo", name: "Google Veo", query: "veo", iconKey: "veo", badge: "45K CRE", hoverBorder: "hover:border-blue-500" },
   { id: "muse", name: "MUSE AI", query: "muse", iconKey: "muse", badge: "31 TỶ", hoverBorder: "hover:border-purple-400" },
   { id: "locket", name: "Locket Gold", query: "locket", iconKey: "locket", badge: "VIP DNS", hoverBorder: "hover:border-amber-400" },
+  { id: "icloud", name: "iCloud+", query: "icloud", iconKey: "icloud", badge: "2TB", hoverBorder: "hover:border-sky-400" },
+  { id: "discord", name: "Discord Nitro", query: "discord", iconKey: "discord", badge: "2 BOOST", hoverBorder: "hover:border-indigo-500" },
+  { id: "notion", name: "Notion Plus", query: "notion", iconKey: "notion", badge: "1 NĂM", hoverBorder: "hover:border-neutral-400" },
+  { id: "surfshark", name: "Surfshark", query: "surfshark", iconKey: "surfshark", badge: "UNLIMITED", hoverBorder: "hover:border-teal-400" },
+  { id: "expressvpn", name: "ExpressVPN", query: "expressvpn", iconKey: "expressvpn", badge: "VIP", hoverBorder: "hover:border-red-500" },
 ];
 
 export function matchProductBrand(
@@ -161,10 +167,22 @@ export function matchProductBrand(
       return coreTitle.includes("hma");
     case "kling":
       return coreTitle.includes("kling");
+    case "veo":
+      return coreTitle.includes("veo") || slugLower.includes("veo");
     case "muse":
       return coreTitle.includes("muse");
     case "locket":
       return coreTitle.includes("locket") || slugLower.includes("locket");
+    case "icloud":
+      return coreTitle.includes("icloud") || slugLower.includes("icloud");
+    case "discord":
+      return coreTitle.includes("discord") || slugLower.includes("discord");
+    case "notion":
+      return coreTitle.includes("notion") || slugLower.includes("notion");
+    case "surfshark":
+      return coreTitle.includes("surfshark") || slugLower.includes("surfshark");
+    case "expressvpn":
+      return coreTitle.includes("expressvpn") || slugLower.includes("expressvpn");
     default:
       return coreTitle.includes(brandId) || slugLower.includes(brandId);
   }

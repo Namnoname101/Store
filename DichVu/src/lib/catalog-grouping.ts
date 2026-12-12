@@ -31,6 +31,14 @@ export const BRAND_DEFINITIONS: BrandDef[] = [
   { key: "muse", name: "MUSE AI", keywords: ["muse"] },
   { key: "adobe", name: "Adobe", keywords: ["adobe", "photoshop", "illustrator"] },
   { key: "quizlet", name: "Quizlet", keywords: ["quizlet"] },
+  { key: "veo", name: "VEO 3 Ultra", keywords: ["veo"] },
+  { key: "icloud", name: "iCloud+", keywords: ["icloud"] },
+  { key: "discord", name: "Discord Nitro", keywords: ["discord"] },
+  { key: "notion", name: "Notion", keywords: ["notion"] },
+  { key: "surfshark", name: "Surfshark VPN", keywords: ["surfshark"] },
+  { key: "expressvpn", name: "ExpressVPN", keywords: ["expressvpn", "express vpn"] },
+  { key: "xingtu", name: "Xingtu", keywords: ["xingtu"] },
+  { key: "wink", name: "Wink VIP", keywords: ["wink"] },
 ];
 
 export const BRAND_FALLBACK_IMAGES: Record<string, string> = {
@@ -69,6 +77,14 @@ export const BRAND_FALLBACK_IMAGES: Record<string, string> = {
   linkedin: "/images/brands/linkedin.svg",
   autodesk: "/images/brands/autodesk.svg",
   nordvpn: "/images/brands/nordvpn.svg",
+  surfshark: "/images/brands/surfshark.svg",
+  expressvpn: "/images/brands/expressvpn.svg",
+  icloud: "/images/brands/icloud.svg",
+  discord: "/images/brands/discord.svg",
+  notion: "/images/brands/notion.svg",
+  veo: "/images/products/veo-3-ultra.svg",
+  xingtu: "/images/products/xingtu-vip.svg",
+  wink: "/images/products/wink-vip.svg",
   suno: "/images/brands/suno.svg",
   quizlet: "/images/brands/quizlet.svg",
 };
@@ -140,6 +156,14 @@ export function resolveProductThumbnail(
   if (combined.includes("coursera")) return "/images/brands/coursera.svg";
   if (combined.includes("linkedin")) return "/images/brands/linkedin.svg";
   if (combined.includes("autodesk") || combined.includes("autocad")) return "/images/brands/autodesk.svg";
+  if (combined.includes("surfshark")) return "/images/brands/surfshark.svg";
+  if (combined.includes("expressvpn") || combined.includes("express vpn")) return "/images/brands/expressvpn.svg";
+  if (combined.includes("icloud")) return "/images/brands/icloud.svg";
+  if (combined.includes("discord")) return "/images/brands/discord.svg";
+  if (combined.includes("notion")) return "/images/brands/notion.svg";
+  if (combined.includes("veo")) return "/images/products/veo-3-ultra.svg";
+  if (combined.includes("xingtu")) return "/images/products/xingtu-vip.svg";
+  if (combined.includes("wink")) return "/images/products/wink-vip.svg";
   if (combined.includes("nordvpn") || combined.includes("vpn")) return "/images/brands/nordvpn.svg";
   if (combined.includes("telegram")) return "/images/brands/default.svg";
 
@@ -260,7 +284,14 @@ export function isDisallowedShortTermApiPackage(product: {
     text.includes("linkedin") ||
     text.includes("autodesk") ||
     text.includes("autocad") ||
-    text.includes("deepseek")
+    text.includes("deepseek") ||
+    text.includes("veo") ||
+    text.includes("icloud") ||
+    text.includes("discord") ||
+    text.includes("notion") ||
+    text.includes("surfshark") ||
+    text.includes("expressvpn") ||
+    text.includes("express vpn")
   ) {
     return false;
   }

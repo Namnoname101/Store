@@ -31,7 +31,8 @@ export function isSlotEmailInviteProduct(params: {
       !slugLower.includes("admin") &&
       !slugLower.includes("5-slot")) ||
     slugLower.includes("autodesk") ||
-    titleLower.includes("autodesk")
+    titleLower.includes("autodesk") ||
+    (slugLower.includes("icloud") && slugLower.includes("slot"))
   );
 }
 

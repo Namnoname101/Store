@@ -163,6 +163,30 @@ describe("Short-Term API Package Filter (isDisallowedShortTermApiPackage)", () =
         slug: "dsk-0075-api-deepseek",
       })
     ).toBe(false);
+
+    expect(
+      isDisallowedShortTermApiPackage({
+        title: "Tài Khoản VEO 3 Ultra 45K Credits 1 Tháng (Bảo Hành 25 Ngày)",
+        description: "Veo 3 Flow AI - Giới hạn 1 thiết bị",
+        slug: "veo-3-ultra-45k-credits-1-thang",
+      })
+    ).toBe(false);
+
+    expect(
+      isDisallowedShortTermApiPackage({
+        title: "API Claude 100M Token 30 Ngày (BH 7D)",
+        description: "Bảo hành 7 ngày",
+        slug: "api-claude-100m-token-30-ngay",
+      })
+    ).toBe(false);
+
+    expect(
+      isDisallowedShortTermApiPackage({
+        title: "API Codex 500M Token 30 Ngày (BH 7D)",
+        description: "Bảo hành 7 ngày",
+        slug: "api-codex-500m-token-30-ngay",
+      })
+    ).toBe(false);
   });
 });
 

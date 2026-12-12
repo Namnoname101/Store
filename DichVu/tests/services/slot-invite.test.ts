@@ -54,6 +54,12 @@ describe("Slot Email Invite & Batch 1 Guide Regression Tests", () => {
         title: "Slot Adobe All Apps 1 Tháng Chính Chủ - BHF",
       })
     ).toBe(true);
+    expect(
+      isSlotEmailInviteProduct({
+        slug: "slot-icloud-2tb-3-thang-bhf",
+        title: "Slot iCloud+ 2TB Chính Chủ 3 Tháng (Family Sharing · BHF)",
+      })
+    ).toBe(true);
 
     expect(
       isSlotEmailInviteProduct({

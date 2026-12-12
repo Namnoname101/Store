@@ -158,7 +158,7 @@ export function sanitizeWhiteLabelText(raw: string): string {
 }
 
 const RAW_LEAK_LINE_REGEX =
-  /^(?:mua\s*trực\s*tiếp\s*từ|web\s*:?\s*tele\.|hướng\s*dẫn\s*sử\s*dụng\s*:?\s*$)|tele\.nghimmo|@[a-z0-9_]*bot\b|https?:\/\/(?:t\.me|zalo\.me)\b/i;
+  /^(?:mua\s*trực\s*tiếp\s*từ|web\s*:?\s*tele\.|hướng\s*dẫn\s*sử\s*dụng\s*:?\s*$|---\s*nhà\s*cung\s*cấp|nhà\s*cung\s*cấp\s*api|kênh\s*thông\s*báo|hộp\s*thư\s*hỗ\s*trợ|bấm\s*hỗ\s*trợ\s*trong\s*bot|video\s*hướng\s*dẫn\s*:)|tele\.nghimmo|@[a-z0-9_]*bot\b|https?:\/\/(?:t\.me|zalo\.me)\b/i;
 
 export function sanitizeSupplierNotes(rawDesc?: string | null): string[] {
   if (!rawDesc || typeof rawDesc !== "string") return [];
@@ -182,10 +182,14 @@ export function sanitizeSupplierNotes(rawDesc?: string | null): string[] {
     line = line
       .replace(/https?:\/\/(?:docs|drive)\.google\.com\/\S+/gi, "")
       .replace(/https?:\/\/(?:t\.me|zalo\.me|bit\.ly)\/\S+/gi, "")
-      .replace(/(?:web\s*:?\s*)?(?:https?:\/\/)?tele\.nghimmo\.com\S*/gi, "")
+      .replace(/(?:web\s*:?\s*)?(?:https?:\/\/)?(?:tele|api)\.nghimmo\.com\S*/gi, "")
+      .replace(/\b(?:tele|api)\.nghimmo\.com\S*/gi, "")
+      .replace(/nhà\s*phân\s*phối\s*api\s*all-in-one/gi, "hệ thống API đa mô hình")
+      .replace(/-?\s*đã\s*có\s*đăng\s*k[ií]\s*kinh\s*doanh\s*-*/gi, "")
       .replace(/@[a-z0-9_]*bot\b/gi, "")
       .replace(/mua\s*trực\s*tiếp\s*từ\s*/gi, "")
       .replace(/(?:gửi\s*tên\s*tài\s*khoản\s*và\s*)?(?:nhắn\s*(?:tin\s*)?(?:trực\s*tiếp\s*)?(?:với\s*)?|ib\s*)admin\b/gi, "liên hệ Hỗ trợ Telegram của Shop")
+      .replace(/bấm\s*hỗ\s*trợ\s*trong\s*bot\b/gi, "liên hệ Hỗ trợ Telegram của Shop")
       .replace(/mua\s+([a-z0-9\s]+?)\s+tại\s+shop\b/gi, "chuẩn bị $1 trước khi kích hoạt")
       .replace(/\btại\s+shop\b/gi, "tại hệ thống")
       .replace(/nhắn\s+tin\s+trực\s+tiếp\s+Hệ\s+Thống/gi, "liên hệ Hỗ trợ Telegram")
@@ -497,10 +501,16 @@ function pickAuthenticThumbnail(title: string, slug: string, categorySlug: strin
   if (lower.includes("adobe") && lower.includes("express")) return "/images/products/adobe-express.svg";
   if (lower.includes("adobe")) return "/images/products/adobe-all-apps.svg";
   if (lower.includes("windows")) return "/images/products/windows-pro.svg";
+  if (lower.includes("office") && lower.includes("2016")) return "/images/products/office-2016.svg";
   if (lower.includes("office") || lower.includes("microsoft")) return "/images/brands/microsoft.svg";
   if (lower.includes("meitu")) return "/images/brands/meitu.svg";
+  if (lower.includes("surfshark")) return "/images/products/surfshark-vpn.svg";
+  if (lower.includes("expressvpn") || lower.includes("express vpn")) return "/images/products/expressvpn.svg";
+  if (lower.includes("icloud")) return "/images/products/icloud-2tb.svg";
+  if (lower.includes("discord")) return "/images/products/discord-nitro.svg";
+  if (lower.includes("notion")) return "/images/products/notion-plus.svg";
   if (lower.includes("nordvpn") || lower.includes("nord vpn")) return "/images/brands/nordvpn.svg";
-  if (lower.includes("veo")) return "/images/products/gemini-pro.svg";
+  if (lower.includes("veo")) return "/images/products/veo-3-ultra.svg";
   if (lower.includes("quizlet")) return "/images/products/quizlet-plus.svg";
   if (lower.includes("zoom")) return "/images/products/zoom-pro.svg";
   if (lower.includes("deepseek")) return "/images/products/deepseek-api.svg";

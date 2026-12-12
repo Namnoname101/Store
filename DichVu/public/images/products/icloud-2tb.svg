@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" width="1200" height="750">
+  <defs>
+    <radialGradient id="p_icld_bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#0d2547"/>
+      <stop offset="100%" stop-color="#020814"/>
+    </radialGradient>
+    <radialGradient id="p_icld_halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3693F3" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#60a5fa" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#020814" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="p_icld_corner" cx="88%" cy="88%" r="48%">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#020814" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_icld_grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#ffffff" stroke-width="1" stroke-opacity="0.032"/>
+    </pattern>
+    <linearGradient id="p_icld_pill" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3693F3" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#60a5fa" stop-opacity="0.16"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="750" fill="url(#p_icld_bg)"/>
+  <rect width="1200" height="750" fill="url(#p_icld_grid)"/>
+  <rect width="1200" height="750" fill="url(#p_icld_corner)"/>
+  <circle cx="600" cy="240" r="295" fill="url(#p_icld_halo)"/>
+
+  <g transform="translate(600, 240)">
+    <g transform="translate(-138, -138) scale(11.5)"><path d="M13.762 4.29a6.51 6.51 0 0 0-5.669 3.332 3.571 3.571 0 0 0-1.558-.36 3.571 3.571 0 0 0-3.516 3A4.918 4.918 0 0 0 0 14.796a4.918 4.918 0 0 0 4.92 4.914 4.93 4.93 0 0 0 .617-.045h14.42c2.305-.272 4.041-2.258 4.043-4.589v-.009a4.594 4.594 0 0 0-3.727-4.508 6.51 6.51 0 0 0-6.511-6.27z" fill="#3693F3"/></g>
+  </g>
+
+  <g transform="translate(600, 470)" text-anchor="middle">
+    <text x="0" y="0" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="56" font-weight="900" letter-spacing="1.5">ICLOUD+ 2TB 3 THÁNG</text>
+    <g transform="translate(0, 62)">
+      <rect x="-350" y="-28" width="700" height="56" rx="28" fill="url(#p_icld_pill)" stroke="#3693F3" stroke-opacity="0.52" stroke-width="1.75"/>
+      <text x="0" y="9" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="26" font-weight="800" letter-spacing="1">CHÍNH CHỦ • BẢO HÀNH FULL</text>
+    </g>
+  </g>
+</svg>
