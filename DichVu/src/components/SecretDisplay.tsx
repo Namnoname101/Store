@@ -27,6 +27,7 @@ import {
   Mail,
 } from "lucide-react";
 import type { Product } from "@prisma/client";
+import { isCodexCreditTopupProduct } from "@/lib/product-types";
 import { playSuccessChime } from "@/lib/sound";
 import ClaudeApiGuideHub from "@/components/ClaudeApiGuideHub";
 import CodexApiGuideHub from "@/components/CodexApiGuideHub";
@@ -1201,17 +1202,19 @@ export default function SecretDisplay({
   const firstSecret = validDeliveredItems[0]?.secretContent || "";
   const instructions = getProductInstructions(primaryType, primaryTitle, firstSecret, primarySlug);
 
-  const isCodexProduct =
-    primarySlug.toLowerCase().includes("codex") ||
-    primaryTitle.toLowerCase().includes("codex");
+  const isCodexProduct = isCodexCreditTopupProduct({
+    slug: primarySlug,
+    title: primaryTitle,
+    type: primaryType,
+  });
 
   const isApiKeyProduct =
-    primarySlug.includes("api") ||
-    primarySlug.includes("claude") ||
-    primarySlug.includes("cursor") ||
-    primarySlug.includes("codex") ||
-    primaryTitle.toLowerCase().includes("api") ||
-    firstSecret.startsWith("sk-");
+    !isCodexProduct &&
+    (primarySlug.includes("claude") ||
+      primarySlug.includes("deepseek") ||
+      (primarySlug.includes("api") && !primarySlug.includes("codex")) ||
+      primarySlug.includes("cursor") ||
+      (primaryTitle.toLowerCase().includes("api") && !primaryTitle.toLowerCase().includes("codex")));
 
   if (isYoutubeOrder && validDeliveredItems.length > 0) {
     return (

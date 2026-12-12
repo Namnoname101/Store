@@ -695,13 +695,43 @@ export function getProductBadgeLabel(
   return catName.toUpperCase() || "DỊCH VỤ SỐ";
 }
 
+export function isCodexCreditTopupProduct(product?: {
+  slug?: string | null;
+  title?: string | null;
+  type?: string | null;
+  category?: { slug?: string | null } | null;
+} | null): boolean {
+  if (!product) return false;
+  const slug = (product.slug || "").toLowerCase();
+  const title = (product.title || "").toLowerCase();
+  const type = product.type || "";
+  const catSlug = (product.category?.slug || "").toLowerCase();
+
+  if (type === "CODEX_CREDIT" || catSlug === "codex-credit" || slug.includes("codex-credit")) {
+    return true;
+  }
+  // Third-party API dropship token/key packages (e.g. api-codex-500m-token-30-ngay, cdx-*)
+  // fulfill via their external upstream supplier, not ModelAPI topup.
+  if (type === "LICENSE_KEY" || slug.startsWith("api-codex") || slug.startsWith("cdx-")) {
+    return false;
+  }
+  return slug.includes("codex") || slug.includes("cdx") || title.includes("codex");
+}
+
 export function isAllowManualFulfillmentProduct(product?: {
   slug?: string;
   title?: string;
+  type?: string | null;
+  fulfillmentType?: string | null;
   category?: { slug?: string };
   categorySlug?: string;
 }): boolean {
   if (!product) return false;
+  if (isCodexCreditTopupProduct(product)) return true;
+  // Dropship SKUs must track real supplier stock instead of forcing hardcoded 999 availability
+  if (product.fulfillmentType === "API_DROPSHIP") {
+    return false;
+  }
   const slug = (product.slug || "").toLowerCase();
   const title = (product.title || "").toLowerCase();
   const cat = (product.categorySlug || product.category?.slug || "").toLowerCase();

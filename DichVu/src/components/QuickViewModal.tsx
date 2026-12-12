@@ -24,7 +24,7 @@ import {
   Search,
 } from "lucide-react";
 import type { ProductCardProps } from "@/components/ProductCard";
-import { formatVND, getProductTypeInfo, getSmmUnitLabel, getSmmLinkMeta, isSmmServiceTitleOrSlug } from "@/lib/product-types";
+import { formatVND, getProductTypeInfo, getSmmUnitLabel, getSmmLinkMeta, isCodexCreditTopupProduct, isSmmServiceTitleOrSlug } from "@/lib/product-types";
 import { useCart } from "@/contexts/CartContext";
 import { resolveProductThumbnail } from "@/lib/catalog-grouping";
 import AccountUpgradeInput from "@/components/AccountUpgradeInput";
@@ -66,11 +66,7 @@ export default function QuickViewModal({
       slug: product?.slug,
     });
 
-  const isCodexProduct =
-    Boolean(product) &&
-    ((product?.slug || "").toLowerCase().includes("codex") ||
-      (product?.slug || "").toLowerCase().includes("cdx") ||
-      (product?.title || "").toLowerCase().includes("codex"));
+  const isCodexProduct = Boolean(product) && isCodexCreditTopupProduct(product);
 
   const isClaudeProduct =
     Boolean(product) &&
@@ -152,9 +148,7 @@ export default function QuickViewModal({
   const allowsManualFulfillment =
     isYoutubeProduct ||
     isAccountUpgrade ||
-    isClaudeProduct ||
-    isCodexProduct ||
-    isApiKey;
+    isCodexProduct;
 
   const hideExactStock = isSMM || isApiKey || isYoutubeProduct || isAccountUpgrade || (product?.stockCount ?? 0) >= 99999;
 

@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { ItemStatus, UpstreamStatus } from "@/lib/prisma";
 import { ModelApiService } from "@/services/modelapi/modelapi.service";
 import { computeKeyFingerprint, maskApiKey } from "@/lib/key-security";
+import { isCodexCreditTopupProduct } from "@/lib/product-types";
 
 export interface CodexFulfillmentResult {
   success: boolean;
@@ -12,23 +13,15 @@ export interface CodexFulfillmentResult {
 }
 
 /**
- * Checks if a product or order is related to Codex.
+ * Checks if a product is a ModelAPI Codex Credit / Topup SKU.
  */
 export function isCodexProduct(product?: {
   slug?: string | null;
   title?: string | null;
   type?: string | null;
+  category?: { slug?: string | null } | null;
 } | null): boolean {
-  if (!product) return false;
-  const slug = (product.slug || "").toLowerCase();
-  const title = (product.title || "").toLowerCase();
-  const type = product.type || "";
-  return (
-    type === "CODEX_CREDIT" ||
-    slug.includes("codex") ||
-    slug.includes("cdx") ||
-    title.includes("codex")
-  );
+  return isCodexCreditTopupProduct(product);
 }
 
 /**

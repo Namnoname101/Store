@@ -21,7 +21,7 @@ import {
   KeyRound,
   Search,
 } from "lucide-react";
-import { formatVND, getSmmLinkMeta, isSmmServiceTitleOrSlug } from "@/lib/product-types";
+import { formatVND, getSmmLinkMeta, isCodexCreditTopupProduct, isSmmServiceTitleOrSlug } from "@/lib/product-types";
 import { useCart } from "@/contexts/CartContext";
 import AccountUpgradeInput from "@/components/AccountUpgradeInput";
 import LocketUsernameVerifier from "@/components/LocketUsernameVerifier";
@@ -136,13 +136,17 @@ export default function ProductPurchaseBox({
       slugLower.includes("100-slots") ||
       slugLower.includes("slot"));
 
+  const isCodexProduct = isCodexCreditTopupProduct({
+    slug,
+    title: productTitle,
+    type: fulfillmentType,
+    category: categorySlug ? { slug: categorySlug } : undefined,
+  });
+
   const allowsManualFulfillment =
     isYoutubeProduct ||
     isAccountUpgrade ||
-    isClaudeProduct ||
-    categorySlug === "ai-api" ||
-    (slug || "").toLowerCase().includes("api") ||
-    productTitle.toLowerCase().includes("api");
+    isCodexProduct;
 
   const [liveStock, setLiveStock] = useState<number>(stockCount);
   const [isLiveChecked, setIsLiveChecked] = useState<boolean>(false);
@@ -251,11 +255,6 @@ export default function ProductPurchaseBox({
     currentQuotaUsd: number;
   } | null>(null);
   const [keyVerifyError, setKeyVerifyError] = useState<string | null>(null);
-
-  const isCodexProduct =
-    (slug || "").toLowerCase().includes("codex") ||
-    (slug || "").toLowerCase().includes("cdx") ||
-    productTitle.toLowerCase().includes("codex");
 
   const handleVerifyCodexKey = async (
     keyInput?: string

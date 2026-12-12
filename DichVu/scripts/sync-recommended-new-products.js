@@ -47,9 +47,9 @@ const RESTOCK_UPDATES = [
     primary: { supplierCode: "DKEY_API", supplierProductCode: "6ad0f16102296012a312bc0e", defaultCost: 100000 },
     alternatives: [
       { supplierCode: "DKEY_API", supplierProductCode: "6b1aac0172c369a98d9c223e", supplierPrice: 119000 },
-      { supplierCode: "KHOMMO_API", supplierProductCode: "3076", supplierPrice: 123500 },
     ],
     priceFloor: 169000,
+    replaceAlternatives: true,
     maxQuantity: 1,
     warrantyPolicy: "Bảo hành full 3 tháng (90 ngày) lỗi tụt Family hoặc lỗi kích hoạt trên đúng Gmail đã đặt.",
     supplierNotes:
@@ -632,7 +632,9 @@ async function main() {
 
     const prevConfig = safeParseJson(existing.supplierMapping?.customConfig);
     const retailPrice = item.overridePrice || Math.max(existing.price || 0, item.priceFloor || 0);
-    const nextAlts = item.alternatives
+    const nextAlts = item.replaceAlternatives
+      ? mergeAlternatives(item.alternatives || [], [])
+      : item.alternatives
       ? mergeAlternatives(item.alternatives, prevConfig.alternativeSuppliers)
       : mergeAlternatives(
           item.prependAlternatives || [],

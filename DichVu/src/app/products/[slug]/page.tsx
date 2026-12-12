@@ -10,7 +10,7 @@ import {
 import { getProductBySlug } from "@/services/catalog.service";
 import ProductPurchaseBox from "@/components/ProductPurchaseBox";
 import ProductDetailTabs from "@/components/ProductDetailTabs";
-import { getProductTypeInfo, getSmmUnitLabel, isSmmServiceTitleOrSlug } from "@/lib/product-types";
+import { getProductTypeInfo, getSmmUnitLabel, isCodexCreditTopupProduct, isSmmServiceTitleOrSlug } from "@/lib/product-types";
 import { resolveProductInstruction } from "@/lib/product-guides";
 import { resolveProductThumbnail } from "@/lib/catalog-grouping";
 import { isSlotEmailInviteProduct } from "@/lib/slot-invite";
@@ -97,7 +97,10 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
 
   const isChatGPTFree = slugLower.includes("free-verify-phone") || titleLower.includes("free verify phone");
   const isChatGPTBusiness = slugLower.includes("business") || titleLower.includes("business");
-  const isChatGPTPlusBHF = (slugLower.includes("bhf") || titleLower.includes("bhf") || titleLower.includes("bảo hành full")) && !isChatGPTBusiness;
+  const isChatGPTPlusBHF =
+    isChatGPT &&
+    (slugLower.includes("bhf") || titleLower.includes("bhf") || titleLower.includes("bảo hành full")) &&
+    !isChatGPTBusiness;
   const isChatGPTPlus24H = isChatGPT && !isChatGPTFree && !isChatGPTBusiness && !isChatGPTPlusBHF;
 
   const isCapCut = slugLower.includes("capcut") || titleLower.includes("capcut");
@@ -105,10 +108,12 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   const isCapCut6M = isCapCut && (slugLower.includes("6-thang") || titleLower.includes("6 tháng"));
   const isCapCut30D = isCapCut && !isCapCut7D && !isCapCut6M;
 
-  const isCodex =
-    slugLower.includes("codex") ||
-    slugLower.includes("cdx") ||
-    titleLower.includes("codex");
+  const isCodex = isCodexCreditTopupProduct({
+    slug: product.slug,
+    title: product.title,
+    type: product.type,
+    category: product.category,
+  });
 
   const isClaude =
     slugLower.includes("claude") ||
@@ -304,7 +309,9 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
 
   const isExplicitBHF90D =
     slugLower.includes("youtube-premium-3-thang") ||
-    slugLower.includes("wink-vip-90-ngay");
+    slugLower.includes("wink-vip-90-ngay") ||
+    ((slugLower.includes("3-thang") || titleLower.includes("3 tháng")) &&
+      (slugLower.includes("bhf") || titleLower.includes("bhf")));
 
   const isExplicitBHF30D =
     isChatGPTBusiness ||
@@ -380,6 +387,10 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     ? "Bảo hành đăng nhập & Genjutsu 24H"
     : isExplicitBHF28D
     ? "Bảo hành Full 28 ngày (BHF)"
+    : titleLower.includes("bh 7d") || titleLower.includes("bh 7 ngày")
+    ? "Bảo hành 7 ngày"
+    : titleLower.includes("bh 25d") || titleLower.includes("bh 25 ngày")
+    ? "Bảo hành 25 ngày (1 thiết bị)"
     : isApiKeyProduct
     ? "Bảo hành chuẩn số dư Credit"
     : isChatGPTFree || isChatGPTPlus24H

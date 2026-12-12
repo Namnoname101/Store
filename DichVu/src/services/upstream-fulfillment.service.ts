@@ -60,6 +60,7 @@ function isMailUpgradeSlotProduct(product?: { slug?: string | null; title?: stri
     slug.includes("gemini-pro-5tb") ||
     slug.includes("slot-chinh-chu") ||
     slug.includes("slot-chatgpt-business") ||
+    (slug.includes("icloud") && slug.includes("slot")) ||
     slug.includes("canva-pro-edu") ||
     slug.includes("autodesk") ||
     slug.includes("up-gemini") ||

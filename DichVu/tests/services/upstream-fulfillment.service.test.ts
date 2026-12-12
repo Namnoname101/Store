@@ -18,6 +18,11 @@ import {
 } from "@/services/suppliers/adapter.registry";
 import { createOrder, getOrderDetails } from "@/services/order.service";
 import { handleIncomingTransaction } from "@/services/payment.service";
+import { isCodexProduct } from "@/services/codex-fulfillment.service";
+import {
+  isAllowManualFulfillmentProduct,
+  isCodexCreditTopupProduct,
+} from "@/lib/product-types";
 
 describe("Automated Upstream Fulfillment Pipeline", () => {
   const TEST_SUPPLIER_CODE = "TEST_UPSTREAM_SUPP";
@@ -494,6 +499,108 @@ describe("Automated Upstream Fulfillment Pipeline", () => {
       expect(details?.upstreamStatus).toBe(UpstreamStatus.COMPLETED);
       expect(details?.deliveredItems.length).toBe(1);
       expect(details?.deliveredItems[0].secretContent).toBe("WEBHOOK-KEY-12345");
+    });
+
+    it("routes third-party API_DROPSHIP Codex LICENSE_KEY to upstream supplier instead of ModelAPI topup", async () => {
+      const apiCodexSlug = `api-codex-500m-token-30-ngay-test-${Date.now()}`;
+      expect(
+        isCodexProduct({
+          slug: "api-codex-500m-token-30-ngay",
+          title: "API Codex 500M Token 30 Ngày (GPT-6 / o3 · BH 7D)",
+          type: "LICENSE_KEY",
+        })
+      ).toBe(false);
+      expect(
+        isCodexCreditTopupProduct({
+          slug: "codex-credit-10usd",
+          title: "Gói Codex 10$ Credit",
+          type: "CODEX_CREDIT",
+        })
+      ).toBe(true);
+      expect(
+        isAllowManualFulfillmentProduct({
+          slug: "api-codex-500m-token-30-ngay",
+          title: "API Codex 500M Token 30 Ngày (GPT-6 / o3 · BH 7D)",
+          type: "LICENSE_KEY",
+          fulfillmentType: "API_DROPSHIP",
+          categorySlug: "ai-api",
+        })
+      ).toBe(false);
+      expect(
+        isAllowManualFulfillmentProduct({
+          slug: "codex-credit-10usd",
+          title: "Gói Codex 10$ Credit",
+          type: "CODEX_CREDIT",
+          fulfillmentType: "API_DROPSHIP",
+        })
+      ).toBe(true);
+
+      const codexDropshipProd = await prisma.product.create({
+        data: {
+          title: "API Codex 500M Token 30 Ngày Test",
+          slug: apiCodexSlug,
+          description: "Third party Codex token package",
+          price: 629000,
+          categoryId: testCategoryId,
+          type: "LICENSE_KEY",
+          fulfillmentType: FulfillmentType.API_DROPSHIP,
+          isActive: true,
+        },
+      });
+
+      try {
+        await prisma.supplierProductMapping.create({
+          data: {
+            productId: codexDropshipProd.id,
+            supplierId: testSupplierId,
+            supplierProductCode: "MOCK_CODEX_500M",
+            supplierPrice: 399000,
+            supplierStock: 15,
+            markupType: MarkupType.FIXED_AMOUNT,
+            markupValue: 230000,
+          },
+        });
+
+        mockAdapter.setBalance(1000000);
+        mockAdapter.setProduct("MOCK_CODEX_500M", {
+          price: 399000,
+          inStock: 15,
+          keys: ["sk-upstream-codex-500m-token-key"],
+        });
+
+        const order = await createOrder({
+          customerEmail: TEST_CUSTOMER_EMAIL,
+          items: [{ productId: codexDropshipProd.id, quantity: 1 }],
+        });
+
+        await prisma.order.update({
+          where: { id: order.id },
+          data: { status: OrderStatus.PAID, paidAt: new Date() },
+        });
+
+        const result = await fulfillOrderViaUpstream(order.id);
+        expect(result.success).toBe(true);
+        expect(result.status).toBe(UpstreamStatus.COMPLETED);
+        expect(result.itemsDelivered).toBe(1);
+
+        const details = await getOrderDetails(order.orderCode);
+        expect(details?.deliveredItems[0].secretContent).toBe(
+          "sk-upstream-codex-500m-token-key"
+        );
+      } finally {
+        await prisma.productItem.deleteMany({
+          where: { productId: codexDropshipProd.id },
+        });
+        await prisma.orderItem.deleteMany({
+          where: { productId: codexDropshipProd.id },
+        });
+        await prisma.supplierProductMapping.deleteMany({
+          where: { productId: codexDropshipProd.id },
+        });
+        await prisma.product.deleteMany({
+          where: { id: codexDropshipProd.id },
+        });
+      }
     });
   });
 });
