@@ -20,6 +20,8 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { CODEX_PACKAGES, CodexPackage } from "@/lib/codex.constants";
+import { resolveCouponBeforeOrder, type AppliedCouponInfo } from "@/lib/coupon-auto";
+import CtvCouponBox, { type CouponFeedbackState } from "@/components/CtvCouponBox";
 
 interface VerifiedKeyData {
   bindingId: string;
@@ -55,6 +57,8 @@ export default function CodexTopupClient() {
   // Customer info & coupon
   const [email, setEmail] = useState("");
   const [couponCode, setCouponCode] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponInfo | null>(null);
+  const [couponFeedback, setCouponFeedback] = useState<CouponFeedbackState | null>(null);
   const [customerNote, setCustomerNote] = useState("");
 
   // Checkout states
@@ -223,6 +227,24 @@ export default function CodexTopupClient() {
     setCheckoutError(null);
 
     try {
+      const couponRes = await resolveCouponBeforeOrder(
+        couponCode,
+        appliedCoupon,
+        selectedPackage.priceVnd
+      );
+      if (!couponRes.ok) {
+        setCouponFeedback({
+          type: "error",
+          message: couponRes.error || "Mã CTV/giảm giá không hợp lệ",
+        });
+        setCheckoutError(couponRes.error || "Mã CTV/giảm giá không hợp lệ");
+        setIsSubmitting(false);
+        return;
+      }
+      if (couponRes.applied && !appliedCoupon) {
+        setAppliedCoupon(couponRes.applied);
+      }
+
       const res = await fetch("/api/codex/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -232,7 +254,7 @@ export default function CodexTopupClient() {
           bindingId: hasKeyMode === "has_key" ? targetBindingId : undefined,
           packageId: selectedPackage.id,
           email: email || undefined,
-          couponCode: couponCode || undefined,
+          couponCode: couponRes.code || undefined,
           customerNote: customerNote || undefined,
         }),
       });
@@ -546,18 +568,17 @@ export default function CodexTopupClient() {
                 />
               </div>
 
-              <div>
-                <label className="text-xs font-medium text-foreground">
-                  Mã giảm giá (nếu có):
-                </label>
-                <input
-                  type="text"
-                  placeholder="Nhập mã ưu đãi..."
-                  value={couponCode}
-                  onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                  className="mt-1 w-full min-h-[44px] rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs sm:text-sm uppercase font-mono text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
-                />
-              </div>
+              <CtvCouponBox
+                inputId="codexCouponCode"
+                couponCode={couponCode}
+                onCouponCodeChange={setCouponCode}
+                appliedCoupon={appliedCoupon}
+                onAppliedCouponChange={setAppliedCoupon}
+                feedback={couponFeedback}
+                onFeedbackChange={setCouponFeedback}
+                totalPrice={selectedPackage.priceVnd}
+                disabled={isSubmitting}
+              />
             </div>
           </div>
         </div>
@@ -594,10 +615,22 @@ export default function CodexTopupClient() {
                 </span>
               </div>
 
+              {appliedCoupon && (
+                <div className="flex justify-between pt-3 text-emerald-600 dark:text-emerald-400">
+                  <span>Giảm giá ({appliedCoupon.code}):</span>
+                  <span className="font-mono font-bold">
+                    -{appliedCoupon.discountAmount.toLocaleString("vi-VN")}đ
+                  </span>
+                </div>
+              )}
+
               <div className="flex justify-between pt-3 text-base">
                 <span className="font-bold text-foreground">Tổng thanh toán:</span>
                 <span className="font-extrabold text-primary">
-                  {selectedPackage.priceVnd.toLocaleString("vi-VN")}đ
+                  {(appliedCoupon
+                    ? Math.max(1000, selectedPackage.priceVnd - appliedCoupon.discountAmount)
+                    : selectedPackage.priceVnd
+                  ).toLocaleString("vi-VN")}đ
                 </span>
               </div>
             </div>

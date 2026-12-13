@@ -37,6 +37,8 @@ import {
 } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
 import AuthRequiredModal from "@/components/AuthRequiredModal";
+import CtvCouponBox, { type CouponFeedbackState } from "@/components/CtvCouponBox";
+import { resolveCouponBeforeOrder, type AppliedCouponInfo } from "@/lib/coupon-auto";
 import { useCart } from "@/contexts/CartContext";
 import {
   formatVND,
@@ -229,18 +231,9 @@ export default function BuffHubClient({
   // Order form state
   const [targetLink, setTargetLink] = useState<string>("");
   const [quantity, setQuantity] = useState<number>(effectiveMin);
-  const [showCouponInput, setShowCouponInput] = useState<boolean>(false);
   const [couponCode, setCouponCode] = useState<string>("");
-  const [appliedCoupon, setAppliedCoupon] = useState<{
-    code: string;
-    discountAmount: number;
-    finalTotal: number;
-  } | null>(null);
-  const [isValidatingCoupon, setIsValidatingCoupon] = useState<boolean>(false);
-  const [couponFeedback, setCouponFeedback] = useState<{
-    type: "success" | "error";
-    message: string;
-  } | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponInfo | null>(null);
+  const [couponFeedback, setCouponFeedback] = useState<CouponFeedbackState | null>(null);
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -330,44 +323,6 @@ export default function BuffHubClient({
     });
   };
 
-  const handleApplyCoupon = async () => {
-    if (!couponCode.trim()) {
-      setCouponFeedback({ type: "error", message: "Vui lòng nhập mã giảm giá." });
-      return;
-    }
-    setIsValidatingCoupon(true);
-    setCouponFeedback(null);
-    try {
-      const res = await fetch("/api/coupons/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: couponCode.trim(), cartTotal: subtotal }),
-      });
-      const data = await res.json();
-      if (data.valid) {
-        setAppliedCoupon({
-          code: data.code,
-          discountAmount: data.discountAmount,
-          finalTotal: data.finalTotal,
-        });
-        setCouponFeedback({
-          type: "success",
-          message: data.message || `Đã giảm ${formatVND(data.discountAmount)}`,
-        });
-      } else {
-        setAppliedCoupon(null);
-        setCouponFeedback({
-          type: "error",
-          message: data.message || "Mã giảm giá không hợp lệ.",
-        });
-      }
-    } catch {
-      setCouponFeedback({ type: "error", message: "Không thể kiểm tra mã lúc này." });
-    } finally {
-      setIsValidatingCoupon(false);
-    }
-  };
-
   const validateBeforeSubmit = (): string | null => {
     if (!selectedProduct) return "Vui lòng chọn server dịch vụ.";
     const linkErr = validateSmmTargetLink(
@@ -426,13 +381,31 @@ export default function BuffHubClient({
 
     setIsLoading(true);
     try {
+      const couponRes = await resolveCouponBeforeOrder(
+        couponCode,
+        appliedCoupon,
+        subtotal
+      );
+      if (!couponRes.ok) {
+        setCouponFeedback({
+          type: "error",
+          message: couponRes.error || "Mã CTV/giảm giá không hợp lệ",
+        });
+        setErrorMessage(couponRes.error || "Mã CTV/giảm giá không hợp lệ");
+        setIsLoading(false);
+        return;
+      }
+      if (couponRes.applied && !appliedCoupon) {
+        setAppliedCoupon(couponRes.applied);
+      }
+
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           customerEmail: null,
           customerNote: targetLink.trim(),
-          couponCode: appliedCoupon?.code || undefined,
+          couponCode: couponRes.code || undefined,
           items: [
             {
               productId: selectedProduct.id,
@@ -807,78 +780,19 @@ export default function BuffHubClient({
                 </div>
               </div>
 
-              {/* Coupon Accordion */}
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setShowCouponInput((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground hover:underline cursor-pointer min-h-[36px]"
-                >
-                  <Ticket className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                  <span>{appliedCoupon ? `Đã áp mã ${appliedCoupon.code}` : "Nhập mã giảm giá / CTV (-5%)"}</span>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={`h-3.5 w-3.5 transition-transform ${showCouponInput ? "rotate-180" : ""}`}
-                  />
-                </button>
-
-                {showCouponInput && (
-                  <div className="mt-2 space-y-2 rounded-xl border border-border bg-background p-2.5">
-                    {!appliedCoupon ? (
-                      <div className="flex items-center gap-2">
-                        <div className="relative flex-1">
-                          <Tag className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
-                          <input
-                            type="text"
-                            value={couponCode}
-                            onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                            placeholder="NHẬP MÃ..."
-                            aria-label="Mã giảm giá hoặc CTV"
-                            className="w-full min-h-[40px] rounded-lg border border-input bg-card pl-8 pr-2 text-xs font-mono text-foreground focus:outline-none focus:border-foreground"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleApplyCoupon}
-                          disabled={isValidatingCoupon}
-                          className="min-h-[40px] rounded-lg bg-foreground text-background px-3.5 text-xs font-semibold hover:opacity-85 cursor-pointer whitespace-nowrap"
-                        >
-                          {isValidatingCoupon ? "..." : "Áp dụng"}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-foreground font-mono">
-                          Mã {appliedCoupon.code} (-{formatVND(appliedCoupon.discountAmount)})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAppliedCoupon(null);
-                            setCouponCode("");
-                            setCouponFeedback(null);
-                          }}
-                          className="p-1.5 text-muted-foreground hover:text-foreground cursor-pointer"
-                          aria-label="Xóa mã giảm giá"
-                        >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    )}
-                    {couponFeedback && (
-                      <p
-                        className={`text-xs font-medium ${
-                          couponFeedback.type === "success"
-                            ? "text-foreground"
-                            : "text-destructive"
-                        }`}
-                      >
-                        {couponFeedback.message}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
+              {/* Always-Visible CTV / Coupon Box */}
+              <CtvCouponBox
+                compact
+                inputId="buffCouponCode"
+                couponCode={couponCode}
+                onCouponCodeChange={setCouponCode}
+                appliedCoupon={appliedCoupon}
+                onAppliedCouponChange={setAppliedCoupon}
+                feedback={couponFeedback}
+                onFeedbackChange={setCouponFeedback}
+                totalPrice={subtotal}
+                disabled={isLoading}
+              />
 
               {/* Price Summary Card */}
               <div className="rounded-xl border border-border bg-secondary/40 p-3.5 space-y-1.5">

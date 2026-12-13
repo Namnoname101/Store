@@ -133,7 +133,7 @@ export async function POST(req: NextRequest) {
 
     if (couponCode && typeof couponCode === "string" && couponCode.trim()) {
       try {
-        const validation = await validateCoupon(couponCode.trim(), subtotalAmount);
+        const validation = await validateCoupon(couponCode.trim(), subtotalAmount, userId);
         if (validation.valid && validation.coupon) {
           discountAmount = validation.discountAmount;
           couponId = validation.coupon.id;

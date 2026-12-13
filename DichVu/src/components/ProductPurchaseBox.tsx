@@ -23,7 +23,9 @@ import {
 } from "lucide-react";
 import { formatVND, getSmmLinkMeta, isCodexCreditTopupProduct, isSmmServiceTitleOrSlug } from "@/lib/product-types";
 import { TOPUP_BINDING_PREFIX } from "@/lib/codex.constants";
+import { resolveCouponBeforeOrder, type AppliedCouponInfo } from "@/lib/coupon-auto";
 import CodexSavedKeyPicker, { type SavedCodexKey } from "@/components/CodexSavedKeyPicker";
+import CtvCouponBox, { type CouponFeedbackState } from "@/components/CtvCouponBox";
 import { useCart } from "@/contexts/CartContext";
 import AccountUpgradeInput from "@/components/AccountUpgradeInput";
 import LocketUsernameVerifier from "@/components/LocketUsernameVerifier";
@@ -191,7 +193,6 @@ export default function ProductPurchaseBox({
   const [locketVerifiedProfile, setLocketVerifiedProfile] =
     useState<LocketVerifiedProfile | null>(null);
   const [isCheckingLocket, setIsCheckingLocket] = useState<boolean>(false);
-  const [showCouponInput, setShowCouponInput] = useState<boolean>(false);
 
   const handleVerifyLocket = async () => {
     setErrorMessage(null);
@@ -308,16 +309,8 @@ export default function ProductPurchaseBox({
 
   // Coupon state
   const [couponCode, setCouponCode] = useState<string>("");
-  const [appliedCoupon, setAppliedCoupon] = useState<{
-    code: string;
-    discountAmount: number;
-    finalTotal: number;
-  } | null>(null);
-  const [isValidatingCoupon, setIsValidatingCoupon] = useState<boolean>(false);
-  const [couponFeedback, setCouponFeedback] = useState<{
-    type: "success" | "error";
-    message: string;
-  } | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponInfo | null>(null);
+  const [couponFeedback, setCouponFeedback] = useState<CouponFeedbackState | null>(null);
 
   const inStock = isYoutubeProduct || isAccountUpgrade || isCustomQuantity || effectiveStock > 0;
   const canPurchase = inStock || allowsManualFulfillment;
@@ -325,53 +318,6 @@ export default function ProductPurchaseBox({
   const netTotal = appliedCoupon
     ? Math.max(1000, totalPrice - appliedCoupon.discountAmount)
     : totalPrice;
-
-  const handleApplyCoupon = async () => {
-    if (!couponCode.trim()) {
-      setCouponFeedback({ type: "error", message: "Vui lòng nhập mã giảm giá" });
-      return;
-    }
-    setIsValidatingCoupon(true);
-    setCouponFeedback(null);
-    try {
-      const res = await fetch("/api/coupons/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: couponCode.trim(), cartTotal: totalPrice }),
-      });
-      const data = await res.json();
-      if (data.valid) {
-        setAppliedCoupon({
-          code: data.code,
-          discountAmount: data.discountAmount,
-          finalTotal: data.finalTotal,
-        });
-        setCouponFeedback({
-          type: "success",
-          message: data.message || `Đã giảm ${formatVND(data.discountAmount)}`,
-        });
-      } else {
-        setAppliedCoupon(null);
-        setCouponFeedback({
-          type: "error",
-          message: data.message || "Mã giảm giá không hợp lệ",
-        });
-      }
-    } catch {
-      setCouponFeedback({
-        type: "error",
-        message: "Không thể kiểm tra mã lúc này",
-      });
-    } finally {
-      setIsValidatingCoupon(false);
-    }
-  };
-
-  const handleRemoveCoupon = () => {
-    setAppliedCoupon(null);
-    setCouponCode("");
-    setCouponFeedback(null);
-  };
 
   const {
     isTikTok,
@@ -649,6 +595,22 @@ export default function ProductPurchaseBox({
           : "CREATE_NEW_KEY"
         : undefined;
 
+      const couponResolution = isAccountUpgrade
+        ? { ok: true, code: undefined }
+        : await resolveCouponBeforeOrder(couponCode, appliedCoupon, totalPrice);
+      if (!couponResolution.ok) {
+        setCouponFeedback({
+          type: "error",
+          message: couponResolution.error || "Mã CTV/giảm giá không hợp lệ",
+        });
+        setErrorMessage(couponResolution.error || "Mã CTV/giảm giá không hợp lệ");
+        setIsLoading(false);
+        return;
+      }
+      if (couponResolution.applied && !appliedCoupon) {
+        setAppliedCoupon(couponResolution.applied);
+      }
+
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: {
@@ -657,7 +619,7 @@ export default function ProductPurchaseBox({
         body: JSON.stringify({
           customerEmail: (isYoutubeProduct || isSlotEmailInvite) && parsedYoutubeEmails.length > 0 ? parsedYoutubeEmails[0].email : null,
           customerNote: finalCustomerNote,
-          couponCode: appliedCoupon?.code || undefined,
+          couponCode: couponResolution.code || undefined,
           items: [
             {
               productId,
@@ -1205,70 +1167,19 @@ export default function ProductPurchaseBox({
             </div>
           )}
 
-          {/* 3. Collapsible Coupon Code (Progressive Disclosure) */}
+          {/* 3. Always-Visible CTV / Coupon Code Card */}
           {!isAccountUpgrade && (
-            <div>
-              {!showCouponInput && !appliedCoupon ? (
-                <button
-                  type="button"
-                  onClick={() => setShowCouponInput(true)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
-                >
-                  <Ticket className="h-3.5 w-3.5" />
-                  <span>Có mã giảm giá hoặc mã CTV?</span>
-                  <ChevronDown className="h-3 w-3" />
-                </button>
-              ) : (
-                <div className="space-y-1.5">
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        id="couponCode"
-                        type="text"
-                        placeholder="Nhập mã giảm giá..."
-                        value={couponCode}
-                        disabled={isLoading || !canPurchase || appliedCoupon !== null}
-                        onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                        className="w-full rounded-xl border border-border bg-secondary/40 py-2 pl-8 pr-3 text-xs font-mono uppercase text-foreground placeholder-muted-foreground focus:border-primary focus:bg-background focus:outline-none"
-                      />
-                      <Tag className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                    </div>
-
-                    {appliedCoupon ? (
-                      <button
-                        type="button"
-                        onClick={handleRemoveCoupon}
-                        className="px-3 py-2 rounded-xl border border-border hover:bg-secondary text-xs font-semibold text-muted-foreground flex items-center gap-1"
-                      >
-                        <CloseIcon className="h-3.5 w-3.5 text-destructive" />
-                        <span>Bỏ mã</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleApplyCoupon}
-                        disabled={isValidatingCoupon || !couponCode.trim() || !canPurchase}
-                        className="px-3.5 py-2 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground border border-border disabled:opacity-50 text-xs font-semibold transition-all"
-                      >
-                        {isValidatingCoupon ? "Đang kiểm..." : "Áp dụng"}
-                      </button>
-                    )}
-                  </div>
-
-                  {couponFeedback && (
-                    <p
-                      className={`text-xs ${
-                        couponFeedback.type === "success"
-                          ? "text-emerald-600 dark:text-emerald-400 font-medium"
-                          : "text-destructive"
-                      }`}
-                    >
-                      {couponFeedback.message}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
+            <CtvCouponBox
+              couponCode={couponCode}
+              onCouponCodeChange={setCouponCode}
+              appliedCoupon={appliedCoupon}
+              onAppliedCouponChange={setAppliedCoupon}
+              feedback={couponFeedback}
+              onFeedbackChange={setCouponFeedback}
+              totalPrice={totalPrice}
+              disabled={isLoading || !canPurchase}
+              disableAutoApply={slugLower === "up-gemini-pro-5tb-12-thang-chinh-chu-kbh"}
+            />
           )}
 
           {/* Error notification */}

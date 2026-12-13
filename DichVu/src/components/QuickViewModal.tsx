@@ -26,7 +26,9 @@ import {
 import type { ProductCardProps } from "@/components/ProductCard";
 import { formatVND, getProductTypeInfo, getSmmUnitLabel, getSmmLinkMeta, isCodexCreditTopupProduct, isSmmServiceTitleOrSlug } from "@/lib/product-types";
 import { TOPUP_BINDING_PREFIX } from "@/lib/codex.constants";
+import { resolveCouponBeforeOrder, type AppliedCouponInfo } from "@/lib/coupon-auto";
 import CodexSavedKeyPicker, { type SavedCodexKey } from "@/components/CodexSavedKeyPicker";
+import CtvCouponBox, { type CouponFeedbackState } from "@/components/CtvCouponBox";
 import { useCart } from "@/contexts/CartContext";
 import { resolveProductThumbnail } from "@/lib/catalog-grouping";
 import AccountUpgradeInput from "@/components/AccountUpgradeInput";
@@ -197,7 +199,6 @@ export default function QuickViewModal({
   const [customerApiKey, setCustomerApiKey] = useState<string>("");
   const [customerKeyUsername, setCustomerKeyUsername] = useState<string>("");
   const [showKeyNameInput, setShowKeyNameInput] = useState<boolean>(false);
-  const [showCouponInput, setShowCouponInput] = useState<boolean>(false);
 
   const [isVerifyingKey, setIsVerifyingKey] = useState<boolean>(false);
   const [verifiedKeyData, setVerifiedKeyData] = useState<{
@@ -231,16 +232,8 @@ export default function QuickViewModal({
 
   // Coupon state
   const [couponCode, setCouponCode] = useState<string>("");
-  const [appliedCoupon, setAppliedCoupon] = useState<{
-    code: string;
-    discountAmount: number;
-    finalTotal: number;
-  } | null>(null);
-  const [isValidatingCoupon, setIsValidatingCoupon] = useState<boolean>(false);
-  const [couponFeedback, setCouponFeedback] = useState<{
-    type: "success" | "error";
-    message: string;
-  } | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponInfo | null>(null);
+  const [couponFeedback, setCouponFeedback] = useState<CouponFeedbackState | null>(null);
 
   const [imgError, setImgError] = useState(false);
   const [currentUser, setCurrentUser] = useState<{ id: string; username: string; email?: string } | null>(null);
@@ -277,7 +270,6 @@ export default function QuickViewModal({
       setVerifiedKeyData(null);
       setSelectedCodexBinding(null);
       setKeyVerifyError(null);
-      setShowCouponInput(false);
       setErrorMessage(null);
       setAppliedCoupon(null);
       setCouponCode("");
@@ -420,47 +412,6 @@ export default function QuickViewModal({
       return { valid: false, error: errMsg };
     } finally {
       setIsVerifyingKey(false);
-    }
-  };
-
-  const handleApplyCoupon = async () => {
-    if (!couponCode.trim()) {
-      setCouponFeedback({ type: "error", message: "Vui lòng nhập mã giảm giá" });
-      return;
-    }
-    setIsValidatingCoupon(true);
-    setCouponFeedback(null);
-    try {
-      const res = await fetch("/api/coupons/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: couponCode.trim(), cartTotal: totalPrice }),
-      });
-      const data = await res.json();
-      if (data.valid) {
-        setAppliedCoupon({
-          code: data.code,
-          discountAmount: data.discountAmount,
-          finalTotal: data.finalTotal,
-        });
-        setCouponFeedback({
-          type: "success",
-          message: data.message || `Đã giảm ${formatVND(data.discountAmount)}`,
-        });
-      } else {
-        setAppliedCoupon(null);
-        setCouponFeedback({
-          type: "error",
-          message: data.message || "Mã giảm giá không hợp lệ",
-        });
-      }
-    } catch {
-      setCouponFeedback({
-        type: "error",
-        message: "Không thể kiểm tra mã lúc này",
-      });
-    } finally {
-      setIsValidatingCoupon(false);
     }
   };
 
@@ -692,13 +643,29 @@ export default function QuickViewModal({
           : "CREATE_NEW_KEY"
         : undefined;
 
+      const couponResolution = isAccountUpgrade
+        ? { ok: true, code: undefined }
+        : await resolveCouponBeforeOrder(couponCode, appliedCoupon, totalPrice);
+      if (!couponResolution.ok) {
+        setCouponFeedback({
+          type: "error",
+          message: couponResolution.error || "Mã CTV/giảm giá không hợp lệ",
+        });
+        setErrorMessage(couponResolution.error || "Mã CTV/giảm giá không hợp lệ");
+        setIsLoading(false);
+        return;
+      }
+      if (couponResolution.applied && !appliedCoupon) {
+        setAppliedCoupon(couponResolution.applied);
+      }
+
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           customerEmail: (isYoutubeProduct || isSlotEmailInvite) && parsedYoutubeEmails.length > 0 ? parsedYoutubeEmails[0].email : null,
           customerNote: finalCustomerNote,
-          couponCode: isAccountUpgrade ? undefined : appliedCoupon?.code || undefined,
+          couponCode: couponResolution.code || undefined,
           items: [
             {
               productId: product.id,
@@ -1264,61 +1231,21 @@ export default function QuickViewModal({
               </div>
             )}
 
-            {/* Collapsible Coupon input */}
+            {/* Always-Visible CTV / Coupon Box */}
             {!isAccountUpgrade && (
-              <div>
-                {!showCouponInput && !appliedCoupon ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowCouponInput(true)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
-                  >
-                    <Ticket className="h-3.5 w-3.5" />
-                    <span>Có mã giảm giá hoặc mã CTV?</span>
-                    <ChevronDown className="h-3 w-3" />
-                  </button>
-                ) : (
-                  <div className="space-y-1">
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="Nhập mã giảm giá..."
-                        value={couponCode}
-                        disabled={isLoading || !canPurchase || appliedCoupon !== null}
-                        onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                        className="flex-1 rounded-xl border border-border bg-secondary/40 py-2 px-3 text-xs text-foreground uppercase focus:border-primary focus:outline-none font-mono"
-                      />
-                      {appliedCoupon ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAppliedCoupon(null);
-                            setCouponCode("");
-                            setCouponFeedback(null);
-                          }}
-                          className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10"
-                        >
-                          Bỏ mã
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleApplyCoupon}
-                          disabled={isValidatingCoupon || !couponCode.trim() || !canPurchase}
-                          className="rounded-xl bg-secondary hover:bg-secondary/80 border border-border px-3.5 py-2 text-xs font-semibold text-foreground disabled:opacity-50"
-                        >
-                          {isValidatingCoupon ? "..." : "Áp dụng"}
-                        </button>
-                      )}
-                    </div>
-                    {couponFeedback && (
-                      <p className={`text-xs ${couponFeedback.type === "success" ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-destructive"}`}>
-                        {couponFeedback.message}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
+              <CtvCouponBox
+                compact
+                inputId="quickViewCouponCode"
+                couponCode={couponCode}
+                onCouponCodeChange={setCouponCode}
+                appliedCoupon={appliedCoupon}
+                onAppliedCouponChange={setAppliedCoupon}
+                feedback={couponFeedback}
+                onFeedbackChange={setCouponFeedback}
+                totalPrice={totalPrice}
+                disabled={isLoading || !canPurchase}
+                disableAutoApply={slugLower === "up-gemini-pro-5tb-12-thang-chinh-chu-kbh"}
+              />
             )}
 
             {/* Error message */}
