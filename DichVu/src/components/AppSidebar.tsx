@@ -432,6 +432,18 @@ export default function AppSidebar() {
                       </div>
                     </Link>
                   </div>
+                  <Link
+                    href="/codex"
+                    onClick={() => handleNavClick("/codex")}
+                    className={`flex items-center justify-center gap-1.5 border-t border-border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                      pathname === "/codex"
+                        ? "bg-foreground text-background"
+                        : "bg-secondary/35 text-foreground hover:bg-secondary/80"
+                    }`}
+                  >
+                    <Terminal className="w-3 h-3 shrink-0" />
+                    <span>Đã có Key? Nạp Credit (/codex)</span>
+                  </Link>
                 </div>
               )}
 
@@ -653,8 +665,20 @@ export default function AppSidebar() {
                   )}
                 </button>
 
-                {(openTrees.devGuides || pathname?.startsWith("/huong-dan/")) && (
+                {(openTrees.devGuides || pathname?.startsWith("/huong-dan/") || pathname === "/codex") && (
                   <div className="border-t border-border bg-secondary/25 px-3 py-1.5 space-y-0.5">
+                    <Link
+                      href="/codex"
+                      onClick={() => handleNavClick("/codex")}
+                      className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] transition-colors ${
+                        pathname === "/codex"
+                          ? "bg-foreground text-background font-semibold"
+                          : "text-foreground/90 hover:text-foreground hover:bg-secondary/70"
+                      }`}
+                    >
+                      <Terminal className="w-3 h-3 shrink-0" />
+                      <span>Nạp Credit API Codex</span>
+                    </Link>
                     <Link
                       href="/huong-dan/api-claude"
                       onClick={() => handleNavClick("/huong-dan/api-claude")}

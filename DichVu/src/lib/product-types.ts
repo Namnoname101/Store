@@ -707,13 +707,13 @@ export function isCodexCreditTopupProduct(product?: {
   const type = product.type || "";
   const catSlug = (product.category?.slug || "").toLowerCase();
 
+  // Third-party API token packages (e.g. api-codex-500m-token-30-ngay) are fixed token keys
+  // fulfilled via external suppliers (SHOPHXN_API), not ModelAPI Credit topup/creation.
+  if (slug.startsWith("api-codex") || slug.includes("token") || title.includes("token")) {
+    return false;
+  }
   if (type === "CODEX_CREDIT" || catSlug === "codex-credit" || slug.includes("codex-credit")) {
     return true;
-  }
-  // Third-party API dropship token/key packages (e.g. api-codex-500m-token-30-ngay, cdx-*)
-  // fulfill via their external upstream supplier, not ModelAPI topup.
-  if (type === "LICENSE_KEY" || slug.startsWith("api-codex") || slug.startsWith("cdx-")) {
-    return false;
   }
   return slug.includes("codex") || slug.includes("cdx") || title.includes("codex");
 }

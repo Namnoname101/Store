@@ -22,6 +22,8 @@ import {
   Search,
 } from "lucide-react";
 import { formatVND, getSmmLinkMeta, isCodexCreditTopupProduct, isSmmServiceTitleOrSlug } from "@/lib/product-types";
+import { TOPUP_BINDING_PREFIX } from "@/lib/codex.constants";
+import CodexSavedKeyPicker, { type SavedCodexKey } from "@/components/CodexSavedKeyPicker";
 import { useCart } from "@/contexts/CartContext";
 import AccountUpgradeInput from "@/components/AccountUpgradeInput";
 import LocketUsernameVerifier from "@/components/LocketUsernameVerifier";
@@ -254,6 +256,7 @@ export default function ProductPurchaseBox({
     keyName: string;
     currentQuotaUsd: number;
   } | null>(null);
+  const [selectedCodexBinding, setSelectedCodexBinding] = useState<SavedCodexKey | null>(null);
   const [keyVerifyError, setKeyVerifyError] = useState<string | null>(null);
 
   const handleVerifyCodexKey = async (
@@ -467,10 +470,10 @@ export default function ProductPurchaseBox({
       }
     }
 
-    if (isCodexProduct && codexMode === "topup") {
+    if (isCodexProduct && codexMode === "topup" && !selectedCodexBinding) {
       const raw = customerApiKey.trim();
       if (!raw) {
-        setErrorMessage("Vui lòng dán API Key cần nạp hoặc chuyển sang 'Tạo Key mới'.");
+        setErrorMessage("Vui lòng chọn Key đã lưu, dán API Key cần nạp hoặc chuyển sang 'Cấp Key mới'.");
         return;
       }
       if (!raw.startsWith("sk-") || raw.length < 10) {
@@ -519,8 +522,10 @@ export default function ProductPurchaseBox({
         ? parsedYoutubeEmails.map((e) => e.email).join("\n")
         : requiresLink
         ? targetLink.trim()
-        : isCodexProduct && codexMode === "topup" && customerApiKey.trim()
-        ? customerApiKey.trim()
+        : isCodexProduct && codexMode === "topup"
+        ? selectedCodexBinding
+          ? `${TOPUP_BINDING_PREFIX}${selectedCodexBinding.id}`
+          : customerApiKey.trim() || undefined
         : undefined,
       customerNote: isSlotEmailInvite && parsedYoutubeEmails[0]
         ? buildSlotInviteNote(parsedYoutubeEmails[0].email)
@@ -528,6 +533,8 @@ export default function ProductPurchaseBox({
         ? `${LOCKET_USERNAME_MARKER}\n${locketVerifiedProfile.username}`
         : isAccountUpgrade
         ? upgradeValidation?.formattedNote
+        : isCodexProduct && codexMode === "topup" && selectedCodexBinding
+        ? `${TOPUP_BINDING_PREFIX}${selectedCodexBinding.id}`
         : undefined,
     });
   };
@@ -579,10 +586,10 @@ export default function ProductPurchaseBox({
       }
     }
 
-    if (isCodexProduct && codexMode === "topup") {
+    if (isCodexProduct && codexMode === "topup" && !selectedCodexBinding) {
       const raw = customerApiKey.trim();
       if (!raw) {
-        setErrorMessage("Vui lòng dán API Key cần nạp hoặc chọn 'Tạo Key mới'.");
+        setErrorMessage("Vui lòng chọn Key đã lưu, dán API Key cần nạp hoặc chọn 'Tạo Key mới'.");
         return;
       }
       if (!raw.startsWith("sk-") || raw.length < 10) {
@@ -633,8 +640,10 @@ export default function ProductPurchaseBox({
         : requiresLink
         ? targetLink.trim()
         : isCodexProduct
-        ? codexMode === "topup" && customerApiKey.trim()
-          ? customerApiKey.trim()
+        ? codexMode === "topup"
+          ? selectedCodexBinding
+            ? `${TOPUP_BINDING_PREFIX}${selectedCodexBinding.id}`
+            : customerApiKey.trim()
           : customerKeyUsername.trim()
           ? `CREATE_NEW_KEY:${customerKeyUsername.trim()}`
           : "CREATE_NEW_KEY"
@@ -1124,7 +1133,16 @@ export default function ProductPurchaseBox({
                   )}
                 </div>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
+                  <CodexSavedKeyPicker
+                    selectedBinding={selectedCodexBinding}
+                    onSelectBinding={setSelectedCodexBinding}
+                    onClearManualKey={() => {
+                      setCustomerApiKey("");
+                      setVerifiedKeyData(null);
+                      setKeyVerifyError(null);
+                    }}
+                  />
                   <div className="relative flex items-center">
                     <input
                       id="customerApiKey"
@@ -1141,6 +1159,9 @@ export default function ProductPurchaseBox({
                       onChange={(e) => {
                         const val = e.target.value;
                         setCustomerApiKey(val);
+                        if (selectedCodexBinding && val.trim()) {
+                          setSelectedCodexBinding(null);
+                        }
                         if (verifiedKeyData && verifiedKeyData.rawKey !== val.trim()) {
                           setVerifiedKeyData(null);
                         }

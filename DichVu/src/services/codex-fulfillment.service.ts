@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { ItemStatus, UpstreamStatus } from "@/lib/prisma";
 import { ModelApiService } from "@/services/modelapi/modelapi.service";
 import { computeKeyFingerprint, maskApiKey } from "@/lib/key-security";
+import { extractTopupBindingId } from "@/lib/codex.constants";
 import { isCodexCreditTopupProduct } from "@/lib/product-types";
 
 export interface CodexFulfillmentResult {
@@ -99,11 +100,31 @@ export async function fulfillCodexCreditOrder(
     const creditUsd = totalCreditUsd > 0 ? totalCreditUsd : 10;
     const quotaUnits = ModelApiService.usdToQuota(creditUsd);
 
-    // Check if customer provided their existing API key in customerNote
+    // Check if customer selected a saved key binding or provided an existing API key in customerNote
+    const requestedBindingId = extractTopupBindingId(order.customerNote);
     const customerKeyMatch = (order.customerNote || "").match(/sk-[a-zA-Z0-9_\-]{10,}/);
     let resolvedBindingId: string | null = null;
 
-    if (customerKeyMatch) {
+    if (requestedBindingId) {
+      const ownedBinding = order.userId
+        ? await prisma.customerApiKeyBinding.findFirst({
+            where: { id: requestedBindingId, userId: order.userId },
+          })
+        : null;
+      if (!ownedBinding) {
+        const errorMsg = "API Key đã chọn không tồn tại hoặc không thuộc tài khoản của bạn.";
+        await prisma.order.update({
+          where: { id: orderId },
+          data: { upstreamStatus: UpstreamStatus.FAILED, upstreamError: errorMsg },
+        });
+        return {
+          success: false,
+          status: "FAILED",
+          error: errorMsg,
+        };
+      }
+      resolvedBindingId = ownedBinding.id;
+    } else if (customerKeyMatch) {
       const providedKey = customerKeyMatch[0].trim();
       const verifyRes = await ModelApiService.verifyCustomerKey(providedKey);
       if (verifyRes.valid && verifyRes.tokenId) {

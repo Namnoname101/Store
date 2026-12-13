@@ -114,6 +114,16 @@ export async function POST(req: NextRequest) {
           categoryId: category.id,
         },
       });
+    } else if (product.price !== selectedPkg.priceVnd) {
+      // Keep canonical /codex DB product price synced with CODEX_PACKAGES
+      product = await prisma.product.update({
+        where: { id: product.id },
+        data: {
+          title: selectedPkg.title,
+          description: selectedPkg.description,
+          price: selectedPkg.priceVnd,
+        },
+      });
     }
 
     // 5. Calculate pricing and coupons

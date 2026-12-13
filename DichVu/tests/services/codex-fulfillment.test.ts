@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import prisma from "@/lib/prisma";
 import {
   fulfillCodexCreditOrder,
+  isCodexProduct,
   retryCodexCreditOrder,
 } from "@/services/codex-fulfillment.service";
 import { ModelApiService } from "@/services/modelapi/modelapi.service";
@@ -406,6 +407,132 @@ describe("Codex Auto-Fulfillment Pipeline Tests", () => {
       await prisma.productItem.deleteMany({ where: { orderId: multiQtyOrder.id } }).catch(() => {});
       await prisma.creditTopupOrder.deleteMany({ where: { orderId: multiQtyOrder.id } }).catch(() => {});
       await prisma.order.delete({ where: { id: multiQtyOrder.id } }).catch(() => {});
+    }
+  });
+
+  it("recognizes storefront cdx-* credit packages as Codex topup products while excluding token dropship SKUs", () => {
+    expect(
+      isCodexProduct({
+        slug: "cdx-0055-api-codex-ai-toc-o-nhanh-10-credit",
+        title: "API Codex AI - tốc độ nhanh (10$ Credit)",
+        type: "LICENSE_KEY",
+      })
+    ).toBe(true);
+    expect(
+      isCodexProduct({
+        slug: "codex-credit-50usd",
+        title: "Gói Codex 50$ Credit",
+        type: "CODEX_CREDIT",
+      })
+    ).toBe(true);
+    expect(
+      isCodexProduct({
+        slug: "api-codex-500m-token-30-ngay",
+        title: "API Codex 500M Token 30 Ngày (GPT-6 / o3 · BH 7D)",
+        type: "LICENSE_KEY",
+      })
+    ).toBe(false);
+  });
+
+  it("tops up an owned saved key via TOPUP_BINDING:<id> and rejects cross-user binding IDs", async () => {
+    const owner = await prisma.user.create({
+      data: {
+        username: `cdx_owner_${Date.now()}`,
+        email: `cdx_owner_${Date.now()}@example.com`,
+        passwordHash: "hash",
+      },
+    });
+    const stranger = await prisma.user.create({
+      data: {
+        username: `cdx_stranger_${Date.now()}`,
+        email: `cdx_stranger_${Date.now()}@example.com`,
+        passwordHash: "hash",
+      },
+    });
+    const ownedBinding = await prisma.customerApiKeyBinding.create({
+      data: {
+        userId: owner.id,
+        upstreamTokenId: Math.floor(200000 + Math.random() * 700000),
+        keyFingerprint: `owned_fp_${Date.now()}_${Math.random()}`,
+        maskedKey: "sk-own...9999",
+        keyName: "Key Của Tôi",
+        status: "ACTIVE",
+      },
+    });
+    const storeProduct = await prisma.product.create({
+      data: {
+        title: "API Codex AI - tốc độ nhanh (50$ Credit)",
+        slug: `cdx-0056-test-${Date.now()}`,
+        description: "Storefront Codex package",
+        categoryId: testCategoryId,
+        price: 89000,
+        type: "LICENSE_KEY",
+        fulfillmentType: "API_DROPSHIP",
+      },
+    });
+
+    const ownedOrder = await prisma.order.create({
+      data: {
+        orderCode: `ORD_OWN_${Date.now()}`,
+        userId: owner.id,
+        totalAmount: 89000,
+        status: "PAID",
+        paidAt: new Date(),
+        customerNote: `TOPUP_BINDING:${ownedBinding.id}`,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        orderItems: {
+          create: { productId: storeProduct.id, price: 89000, quantity: 1 },
+        },
+      },
+    });
+
+    const strangerOrder = await prisma.order.create({
+      data: {
+        orderCode: `ORD_STR_${Date.now()}`,
+        userId: stranger.id,
+        totalAmount: 89000,
+        status: "PAID",
+        paidAt: new Date(),
+        customerNote: `TOPUP_BINDING:${ownedBinding.id}`,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        orderItems: {
+          create: { productId: storeProduct.id, price: 89000, quantity: 1 },
+        },
+      },
+    });
+
+    const applySpy = vi.spyOn(ModelApiService, "applyQuotaTopup").mockResolvedValue({
+      success: true,
+      quotaBefore: 0,
+      quotaAdded: 25000000,
+      quotaAfter: 25000000,
+      discrepancyDelta: 0,
+    });
+
+    try {
+      const okRes = await fulfillCodexCreditOrder(ownedOrder.id);
+      expect(okRes.success).toBe(true);
+      expect(okRes.status).toBe("COMPLETED");
+      expect(applySpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          bindingId: ownedBinding.id,
+          creditUsd: 50,
+        })
+      );
+
+      const badRes = await fulfillCodexCreditOrder(strangerOrder.id);
+      expect(badRes.success).toBe(false);
+      expect(badRes.status).toBe("FAILED");
+    } finally {
+      for (const oid of [ownedOrder.id, strangerOrder.id]) {
+        await prisma.orderItem.deleteMany({ where: { orderId: oid } }).catch(() => {});
+        await prisma.productItem.deleteMany({ where: { orderId: oid } }).catch(() => {});
+        await prisma.creditTopupOrder.deleteMany({ where: { orderId: oid } }).catch(() => {});
+        await prisma.order.delete({ where: { id: oid } }).catch(() => {});
+      }
+      await prisma.product.delete({ where: { id: storeProduct.id } }).catch(() => {});
+      await prisma.customerApiKeyBinding.delete({ where: { id: ownedBinding.id } }).catch(() => {});
+      await prisma.user.deleteMany({ where: { id: { in: [owner.id, stranger.id] } } }).catch(() => {});
     }
   });
 });

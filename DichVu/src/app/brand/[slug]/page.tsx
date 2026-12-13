@@ -189,6 +189,20 @@ export default async function BrandPage({ params, searchParams }: BrandPageProps
             </div>
           ) : (
             <div className="space-y-4">
+              {brandSlug === "codex" && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/8 px-4 py-3 text-xs">
+                  <span className="font-medium text-foreground">
+                    <strong>Đã có API Key sk-... ?</strong> Nạp thêm <strong>$10 – $500 Credit</strong> vào Key cũ đồng giá từ 19.000đ chỉ 1 bước.
+                  </span>
+                  <Link
+                    href="/codex"
+                    className="inline-flex items-center gap-1 rounded-lg bg-foreground px-3.5 py-2 text-xs font-semibold text-background hover:opacity-85 transition-opacity shrink-0"
+                  >
+                    <span>Nạp vào Key đã có (/codex)</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
               {brandSlug === "youtube" && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-xs">
                   <span className="font-medium text-foreground">

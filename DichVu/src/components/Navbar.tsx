@@ -154,6 +154,7 @@ export default function Navbar() {
   const navItems = [
     { href: "/#catalog", label: "Kho Hàng", active: pathname === "/" },
     { href: "/buff", label: "Buff MXH", active: pathname === "/buff" },
+    { href: "/codex", label: "Nạp Codex", active: pathname === "/codex" },
     { href: "/topup", label: "Nạp Ví", active: pathname === "/topup" },
     { href: "/lookup", label: "Tra Cứu", active: pathname === "/lookup" },
   ];
@@ -296,10 +297,16 @@ export default function Navbar() {
                           desc: "Kiểm tra số dư credit & trạng thái key",
                         },
                         {
-                          href: "/developer/usage",
+                          href: "/codex",
                           icon: Terminal,
+                          title: "Nạp Thêm Key API Codex",
+                          desc: "Cộng $10–$500 Credit đồng giá từ 19k (1-Click)",
+                        },
+                        {
+                          href: "/developer/usage",
+                          icon: Activity,
                           title: "Check Quota Codex & Logs",
-                          desc: "Tra cứu hạn mức Codex API & nạp thêm",
+                          desc: "Tra cứu hạn mức Codex API & lịch sử request",
                         },
                         {
                           href: "/tools",
@@ -491,6 +498,7 @@ export default function Navbar() {
                 <div className="grid grid-cols-2 gap-2 text-xs font-medium">
                   {[
                     { href: "/#catalog", label: "Kho Hàng", icon: Store },
+                    { href: "/codex", label: "Nạp API Codex", icon: Terminal },
                     { href: "/topup", label: "Nạp Ví (+5%)", icon: Wallet },
                     { href: "/buff", label: "Buff MXH 6 Kênh", icon: Share2 },
                     { href: "/lookup", label: "Tra Cứu Đơn", icon: ReceiptText },
@@ -516,6 +524,7 @@ export default function Navbar() {
                       icon: Coins,
                     },
                     { href: "/check-usage", label: "Check Quota Claude / Cursor", icon: Activity },
+                    { href: "/codex", label: "Nạp Credit Key API Codex (từ 19k)", icon: Terminal },
                     { href: "/huong-dan/codex", label: "Kích Hoạt ChatGPT / Codex (1-Click)", icon: Terminal },
                     { href: "/huong-dan/api-claude", label: "Hướng Dẫn Cấu Hình API Claude", icon: BookOpen },
                     { href: "/tools", label: "Trạm Công Cụ Sinh Viên (Miễn Phí)", icon: Sparkles },

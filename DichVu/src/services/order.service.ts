@@ -20,6 +20,7 @@ import {
   QR_EXPIRY_MINUTES,
 } from "@/services/payment-intent.service";
 import { isCodexProduct } from "@/services/codex-fulfillment.service";
+import { extractTopupBindingId } from "@/lib/codex.constants";
 import { ModelApiService } from "@/services/modelapi/modelapi.service";
 import {
   isAccountUpgradeProduct,
@@ -215,7 +216,7 @@ export async function createOrder(data: CreateOrderInput) {
     }
   }
 
-  // Validate existing Codex API key if provided by customer
+  // Validate existing Codex API key / saved key binding if provided by customer
   const hasCodexProductItem = products.some((p) => isCodexProduct(p));
   if (hasCodexProductItem) {
     const combinedNotes = [
@@ -224,14 +225,35 @@ export async function createOrder(data: CreateOrderInput) {
       ...data.items.map((i) => i.targetLink || ""),
     ].join(" ");
 
-    const keyMatch = combinedNotes.match(/sk-[a-zA-Z0-9_\-]{10,}/);
-    if (keyMatch) {
-      const candidateKey = keyMatch[0].trim();
-      const verifyRes = await ModelApiService.verifyCustomerKey(candidateKey);
-      if (!verifyRes.valid) {
+    const bindingId = extractTopupBindingId(combinedNotes);
+    if (bindingId) {
+      const binding = data.userId
+        ? await prisma.customerApiKeyBinding.findFirst({
+            where: { id: bindingId, userId: data.userId },
+            select: { id: true },
+          })
+        : null;
+      if (!binding) {
         throw new Error(
-          `API Key nạp tiền không hợp lệ trên hệ thống (${verifyRes.error || "Key không tồn tại hoặc đã bị vô hiệu hóa"}). Vui lòng kiểm tra lại chính xác API Key hoặc để trống để tạo key mới.`
+          "API Key đã lưu không hợp lệ hoặc không thuộc tài khoản hiện tại. Vui lòng chọn lại hoặc dán mã sk- trực tiếp."
         );
+      }
+      if (!data.customerNote && data.items.length === 1) {
+        data.customerNote = `TOPUP_BINDING:${bindingId}`;
+      }
+    } else {
+      const keyMatch = combinedNotes.match(/sk-[a-zA-Z0-9_\-]{10,}/);
+      if (keyMatch) {
+        const candidateKey = keyMatch[0].trim();
+        const verifyRes = await ModelApiService.verifyCustomerKey(candidateKey);
+        if (!verifyRes.valid) {
+          throw new Error(
+            `API Key nạp tiền không hợp lệ trên hệ thống (${verifyRes.error || "Key không tồn tại hoặc đã bị vô hiệu hóa"}). Vui lòng kiểm tra lại chính xác API Key hoặc để trống để tạo key mới.`
+          );
+        }
+        if (!data.customerNote && data.items.length === 1) {
+          data.customerNote = candidateKey;
+        }
       }
     }
   }

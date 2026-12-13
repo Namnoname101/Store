@@ -73,7 +73,7 @@ describe("Codex Credit Storefront & Checkout API Tests", () => {
     // Check 10 USD package: 5M quota
     const p10 = CODEX_PACKAGES.find((p) => p.creditUsd === 10);
     expect(p10?.quotaUnits).toBe(5000000);
-    expect(p10?.priceVnd).toBe(22000);
+    expect(p10?.priceVnd).toBe(19000);
   });
 
   it("should reject checkout if bindingId is missing or invalid", async () => {
@@ -127,7 +127,7 @@ describe("Codex Credit Storefront & Checkout API Tests", () => {
     expect(data.success).toBe(true);
     expect(data.orderCode).toMatch(/^ORD/);
     expect(data.vietQrUrl).toContain("https://img.vietqr.io");
-    expect(data.totalAmount).toBe(22000);
+    expect(data.totalAmount).toBe(19000);
     expect(data.creditUsd).toBe(10);
     expect(data.quotaUnits).toBe(5000000);
 
@@ -169,7 +169,7 @@ describe("Codex Credit Storefront & Checkout API Tests", () => {
     const data = await res.json();
 
     expect(data.success).toBe(true);
-    expect(data.totalAmount).toBe(44000); // 22000 * 2
+    expect(data.totalAmount).toBe(38000); // 19000 * 2
     expect(data.creditUsd).toBe(20); // 10 * 2
     expect(data.quotaUnits).toBe(10000000); // 5000000 * 2
 
@@ -187,7 +187,7 @@ describe("Codex Credit Storefront & Checkout API Tests", () => {
       expect(order.creditTopupOrder?.creditUsd).toBe(20);
       expect(order.creditTopupOrder?.quotaUnits).toBe(10000000);
       expect(order.orderItems[0].quantity).toBe(2);
-      expect(order.orderItems[0].price).toBe(22000);
+      expect(order.orderItems[0].price).toBe(19000);
     }
   });
 });

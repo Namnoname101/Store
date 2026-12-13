@@ -1801,18 +1801,30 @@ export default function SecretDisplay({
                     </button>
 
                     {secretContent.startsWith("sk-") && (
-                      <Link
-                        href={
-                          secretContent.startsWith("sk-ant")
-                            ? `/check-usage?key=${encodeURIComponent(secretContent)}`
-                            : `/developer/usage?key=${encodeURIComponent(secretContent)}`
-                        }
-                        className="min-h-[44px] flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/20 px-3.5 py-2 text-xs font-semibold text-primary transition-all shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
-                        title="Kiểm tra hạn mức quota và log request thời gian thực của Key này"
-                      >
-                        <Terminal className="h-4 w-4" />
-                        <span>Xem Quota & Logs</span>
-                      </Link>
+                      <>
+                        <Link
+                          href={
+                            secretContent.startsWith("sk-ant")
+                              ? `/check-usage?key=${encodeURIComponent(secretContent)}`
+                              : `/developer/usage?key=${encodeURIComponent(secretContent)}`
+                          }
+                          className="min-h-[44px] flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/20 px-3.5 py-2 text-xs font-semibold text-primary transition-all shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
+                          title="Kiểm tra hạn mức quota và log request thời gian thực của Key này"
+                        >
+                          <Terminal className="h-4 w-4" />
+                          <span>Xem Quota & Logs</span>
+                        </Link>
+                        {!secretContent.startsWith("sk-ant") && isCodexProduct && (
+                          <Link
+                            href="/codex"
+                            className="min-h-[44px] flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-3.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
+                            title="Nạp thêm Credit $10–$500 vào Key này đồng giá từ 19.000đ"
+                          >
+                            <Layers className="h-4 w-4" />
+                            <span>Nạp thêm Credit</span>
+                          </Link>
+                        )}
+                      </>
                     )}
 
                     <button
