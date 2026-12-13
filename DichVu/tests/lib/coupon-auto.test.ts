@@ -5,8 +5,10 @@ import CtvCouponBox from "@/components/CtvCouponBox";
 import {
   clearSavedReferralCoupon,
   getSavedReferralCoupon,
+  isTerminalInvalidCoupon,
   resolveCouponBeforeOrder,
   saveReferralCoupon,
+  verifyAndSaveReferralCoupon,
 } from "@/lib/coupon-auto";
 
 describe("CTV Coupon Box & Auto-Apply Helper", () => {
@@ -69,5 +71,53 @@ describe("CTV Coupon Box & Auto-Apply Helper", () => {
     expect(html).toContain("Giảm thêm 5%");
     expect(html).toContain("<input");
     expect(html).toContain("Áp dụng");
+  });
+
+  it("refuses to persist invalid ?ref= codes and clears stale invalid stored codes", async () => {
+    saveReferralCoupon("CTV_TEST_VERIFY");
+    expect(getSavedReferralCoupon()).toBe("CTV_TEST_VERIFY");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        json: async () => ({
+          valid: false,
+          code: "CTV_TEST_VERIFY",
+          discountAmount: 0,
+          finalTotal: 1000000,
+          reason: "NOT_FOUND",
+          message: 'Mã giảm giá "CTV_TEST_VERIFY" không tồn tại',
+        }),
+      })
+    );
+
+    const saved = await verifyAndSaveReferralCoupon("ctv_test_verify");
+    expect(saved).toBe(false);
+    expect(getSavedReferralCoupon()).toBe("");
+    expect(
+      isTerminalInvalidCoupon({
+        valid: false,
+        reason: "NOT_FOUND",
+        message: 'Mã giảm giá "CTV_TEST_VERIFY" không tồn tại',
+      })
+    ).toBe(true);
+  });
+
+  it("persists verified referral codes including MIN_ORDER coupons", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        json: async () => ({
+          valid: true,
+          code: "CTV_VIP",
+          discountAmount: 50000,
+          finalTotal: 950000,
+        }),
+      })
+    );
+
+    const saved = await verifyAndSaveReferralCoupon("ctv_vip");
+    expect(saved).toBe(true);
+    expect(getSavedReferralCoupon()).toBe("CTV_VIP");
   });
 });

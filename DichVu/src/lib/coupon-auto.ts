@@ -9,11 +9,35 @@ export interface CouponValidateResponse {
   code: string;
   discountAmount: number;
   finalTotal: number;
+  reason?: string;
   message?: string;
 }
 
 export const AUTO_COUPON_STORAGE_KEY = "khodee_auto_coupon";
 export const AFFILIATE_REF_STORAGE_KEY = "khodee_affiliate_ref";
+export const REFERRAL_SAVED_EVENT = "khodee:referral-saved";
+
+const TERMINAL_INVALID_REASONS = new Set([
+  "INVALID_INPUT",
+  "NOT_FOUND",
+  "INACTIVE",
+  "EXPIRED",
+  "EXHAUSTED",
+]);
+
+export function isTerminalInvalidCoupon(
+  res: Pick<CouponValidateResponse, "valid" | "reason" | "message">
+): boolean {
+  if (res.valid) return false;
+  if (res.reason && TERMINAL_INVALID_REASONS.has(res.reason)) return true;
+  const msg = (res.message || "").toLowerCase();
+  return (
+    msg.includes("không tồn tại") ||
+    msg.includes("tạm ngưng") ||
+    msg.includes("hết hạn") ||
+    msg.includes("hết lượt")
+  );
+}
 
 export function getSavedReferralCoupon(): string {
   if (typeof window === "undefined") return "";
@@ -35,8 +59,34 @@ export function saveReferralCoupon(rawCode: string): void {
   try {
     window.localStorage.setItem(AFFILIATE_REF_STORAGE_KEY, clean);
     window.localStorage.setItem(AUTO_COUPON_STORAGE_KEY, clean);
+    if (typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+      window.dispatchEvent(new CustomEvent(REFERRAL_SAVED_EVENT, { detail: clean }));
+    }
   } catch {
     // Ignore localStorage restrictions
+  }
+}
+
+/**
+ * Validates a URL referral/coupon param before persisting it into localStorage,
+ * so mistyped, expired, or non-existent `?ref=` params never pollute future checkouts.
+ */
+export async function verifyAndSaveReferralCoupon(rawCode: string): Promise<boolean> {
+  const clean = rawCode.trim().toUpperCase();
+  if (!clean) return false;
+  try {
+    const res = await validateCouponCodeClient(clean, 1_000_000);
+    if (res.valid || res.reason === "MIN_ORDER") {
+      saveReferralCoupon(res.code || clean);
+      return true;
+    }
+    if (isTerminalInvalidCoupon(res) && getSavedReferralCoupon() === clean) {
+      clearSavedReferralCoupon();
+    }
+    return false;
+  } catch {
+    // Do not persist unverified codes when validation fails
+    return false;
   }
 }
 
@@ -76,6 +126,7 @@ export async function validateCouponCodeClient(
     code: String(data?.code || code).trim().toUpperCase(),
     discountAmount: Number(data?.discountAmount || 0),
     finalTotal: Number(data?.finalTotal ?? cartTotal),
+    reason: typeof data?.reason === "string" ? data.reason : undefined,
     message: data?.message,
   };
 }

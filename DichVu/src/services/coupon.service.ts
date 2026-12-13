@@ -1,11 +1,21 @@
 import { prisma, CouponType } from "@/lib/prisma";
 import type { Coupon } from "@prisma/client";
 
+export type CouponInvalidReason =
+  | "INVALID_INPUT"
+  | "NOT_FOUND"
+  | "INACTIVE"
+  | "EXPIRED"
+  | "EXHAUSTED"
+  | "MIN_ORDER"
+  | "SELF_REFERRAL";
+
 export interface CouponValidationResult {
   valid: boolean;
   coupon?: Coupon;
   discountAmount: number;
   finalTotal: number;
+  reason?: CouponInvalidReason;
   message?: string;
 }
 
@@ -45,6 +55,7 @@ export async function validateCoupon(
       valid: false,
       discountAmount: 0,
       finalTotal: cartTotal,
+      reason: "INVALID_INPUT",
       message: "Vui lòng nhập mã giảm giá",
     };
   }
@@ -60,6 +71,7 @@ export async function validateCoupon(
       valid: false,
       discountAmount: 0,
       finalTotal: cartTotal,
+      reason: "NOT_FOUND",
       message: `Mã giảm giá "${code}" không tồn tại`,
     };
   }
@@ -69,6 +81,7 @@ export async function validateCoupon(
       valid: false,
       discountAmount: 0,
       finalTotal: cartTotal,
+      reason: "INACTIVE",
       message: `Mã giảm giá "${code}" hiện đang tạm ngưng sử dụng`,
     };
   }
@@ -78,6 +91,7 @@ export async function validateCoupon(
       valid: false,
       discountAmount: 0,
       finalTotal: cartTotal,
+      reason: "EXPIRED",
       message: `Mã giảm giá "${code}" đã hết hạn sử dụng`,
     };
   }
@@ -87,6 +101,7 @@ export async function validateCoupon(
       valid: false,
       discountAmount: 0,
       finalTotal: cartTotal,
+      reason: "EXHAUSTED",
       message: `Mã giảm giá "${code}" đã hết lượt sử dụng`,
     };
   }
@@ -97,6 +112,7 @@ export async function validateCoupon(
       valid: false,
       discountAmount: 0,
       finalTotal: cartTotal,
+      reason: "MIN_ORDER",
       message: `Mã "${code}" chỉ áp dụng cho đơn hàng tối thiểu từ ${formattedMin}đ`,
     };
   }
@@ -107,6 +123,7 @@ export async function validateCoupon(
       valid: false,
       discountAmount: 0,
       finalTotal: cartTotal,
+      reason: "SELF_REFERRAL",
       message: "Bạn không thể áp dụng mã giới thiệu của chính mình",
     };
   }

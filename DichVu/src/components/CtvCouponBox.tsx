@@ -6,6 +6,8 @@ import { formatVND } from "@/lib/product-types";
 import {
   clearSavedReferralCoupon,
   getSavedReferralCoupon,
+  isTerminalInvalidCoupon,
+  REFERRAL_SAVED_EVENT,
   saveReferralCoupon,
   validateCouponCodeClient,
   type AppliedCouponInfo,
@@ -85,7 +87,17 @@ export default function CtvCouponBox({
         });
       } else {
         onAppliedCouponChange(null);
-        if (!silentIfInvalid) {
+        if (silentIfInvalid) {
+          if (isTerminalInvalidCoupon(data) || data.reason === "SELF_REFERRAL") {
+            clearSavedReferralCoupon();
+            onCouponCodeChange("");
+          } else if (data.reason === "MIN_ORDER") {
+            setFeedback({
+              type: "error",
+              message: data.message || "Chưa đạt giá trị đơn tối thiểu để áp dụng mã",
+            });
+          }
+        } else {
           setFeedback({
             type: "error",
             message: data.message || "Mã CTV hoặc mã giảm giá không hợp lệ",
@@ -104,7 +116,7 @@ export default function CtvCouponBox({
     }
   };
 
-  // Auto-apply saved CTV referral coupon from URL (`?ref=...` / `?ctv=...`) once on mount
+  // Auto-apply saved CTV referral coupon from URL (`?coupon=...` / `?ref=...` / `?ctv=...`) once on mount
   useEffect(() => {
     if (disableAutoApply || autoAppliedRef.current || appliedCoupon || totalPrice <= 0) return;
     const saved = getSavedReferralCoupon();
@@ -114,6 +126,26 @@ export default function CtvCouponBox({
     void applyCode(saved, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disableAutoApply, totalPrice]);
+
+  // React immediately when a referral param finishes async verification on landing directly on a checkout page
+  useEffect(() => {
+    if (disableAutoApply || typeof window === "undefined") return;
+    const handleSaved = (evt: Event) => {
+      if (totalPrice <= 0) return;
+      const customDetail = (evt as CustomEvent<string>).detail;
+      const nextCode = (typeof customDetail === "string" ? customDetail : getSavedReferralCoupon())
+        .trim()
+        .toUpperCase();
+      if (!nextCode) return;
+      if (appliedCoupon?.code === nextCode || couponCode.trim().toUpperCase() === nextCode) return;
+      autoAppliedRef.current = true;
+      onCouponCodeChange(nextCode);
+      void applyCode(nextCode, true);
+    };
+    window.addEventListener(REFERRAL_SAVED_EVENT, handleSaved);
+    return () => window.removeEventListener(REFERRAL_SAVED_EVENT, handleSaved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disableAutoApply, totalPrice, appliedCoupon, couponCode]);
 
   // Keep discount amount synced whenever quantity / price tier changes while a coupon is active
   const prevPriceRef = useRef<number>(totalPrice);
@@ -183,7 +215,7 @@ export default function CtvCouponBox({
           <input
             id={inputId}
             type="text"
-            placeholder="Nhập mã CTV / giảm giá"
+            placeholder="Mã CTV / giảm giá"
             value={couponCode}
             disabled={disabled || appliedCoupon !== null}
             onChange={(e) => {

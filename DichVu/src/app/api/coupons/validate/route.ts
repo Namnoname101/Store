@@ -24,6 +24,7 @@ export async function POST(req: NextRequest) {
       code: result.coupon?.code || code.trim().toUpperCase(),
       discountAmount: result.discountAmount,
       finalTotal: result.finalTotal,
+      reason: result.reason,
       message: result.message,
     });
   } catch (err: any) {
