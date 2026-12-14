@@ -1408,7 +1408,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       expect(directBuy.buttonMode).toBe("payment");
       expect(directBuy.messages).toHaveLength(1);
       expect(directBuy.text).toContain(directBuy.createdOrderCode!);
-      expect(directBuy.text).toContain("93320022006");
+      expect(directBuy.text).toContain("89218698888");
       expect(directBuy.text).toContain("TRUONG CONG QUANG DAI");
 
       // J. Resend QR intent ("oke mã đâu" / "qr đâu" / "stk đâu") immediately re-sends VietQR + bank details for pending order!
@@ -1421,7 +1421,7 @@ describe("Facebook Messenger AI Sales & CSKH Bot Suite", () => {
       expect(resendQr.imageUrl).toContain(directBuy.createdOrderCode!);
       expect(resendQr.buttonMode).toBe("payment");
       expect(resendQr.messages).toHaveLength(1);
-      expect(resendQr.text).toContain("93320022006");
+      expect(resendQr.text).toContain("89218698888");
 
       // K. Explicit Quick Reply payloads (FB_CAT:LOCKET, FB_PICK:1, FB_PAY_CANCEL) override stale last_content_by_user ("hú")
       await prisma.productItem.create({

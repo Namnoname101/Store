@@ -228,7 +228,7 @@ export async function POST(req: NextRequest) {
       process.env.BANK_ACCOUNT_NO ||
       process.env.VIETQR_ACCOUNT_NO ||
       process.env.NEXT_PUBLIC_VIETQR_ACCOUNT_NO ||
-      "93320022006";
+      "89218698888";
 
     const vietQrUrl = generateVietQrUrl(
       bankId,

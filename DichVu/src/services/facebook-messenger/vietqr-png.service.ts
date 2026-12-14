@@ -18,7 +18,7 @@ export function getBankTransferInfo(): BankTransferInfo {
     bankCode: bank?.code || "TPB",
     bankShortName: bank?.shortName || "TPBank",
     bin: bank?.bin || "970423",
-    accountNo: (process.env.BANK_ACCOUNT_NO || "93320022006").trim(),
+    accountNo: (process.env.BANK_ACCOUNT_NO || "89218698888").trim(),
     accountName: (process.env.BANK_ACCOUNT_NAME || "TRUONG CONG QUANG DAI").trim(),
   };
 }

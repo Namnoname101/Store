@@ -13,7 +13,7 @@ export interface DepositBankInfo {
 export function getDepositBankInfo(): DepositBankInfo {
   return {
     bankId: process.env.BANK_ID || "TPB",
-    accountNo: process.env.BANK_ACCOUNT_NO || "93320022006",
+    accountNo: process.env.BANK_ACCOUNT_NO || "89218698888",
     accountName: process.env.BANK_ACCOUNT_NAME || "TRUONG CONG QUANG DAI",
   };
 }
