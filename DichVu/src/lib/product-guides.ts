@@ -1,3 +1,5 @@
+import { parseSecretItem, type ParsedSecretCredential } from "@/lib/secret-delivery-parser";
+
 export type GuideStep =
   | string
   | {
@@ -1457,7 +1459,157 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
 /**
  * Hàm phân giải thông minh: Tìm hướng dẫn phù hợp nhất cho sản phẩm
  */
-export function resolveProductInstruction(params: {
+function getGuideStepText(step: GuideStep): string {
+  return typeof step === "object" && step !== null ? step.text : String(step);
+}
+
+/**
+ * Dynamically adapts static product usage instructions to the exact delivery payload
+ * actually received from the supplier (`Password + Web OTP`, `Passwordless Web OTP`,
+ * `2FA`, `Full Mail`, `Profile/PIN`, `Cookie/Token`, or `Claim Link`).
+ */
+export function adaptGuideToDeliveredSecret(
+  baseGuide: InstructionGuide,
+  parsed: ParsedSecretCredential
+): InstructionGuide {
+  if (!parsed || !parsed.raw) return baseGuide;
+
+  const getCombinedText = (list: GuideStep[]) =>
+    list.map(getGuideStepText).join("\n").toLowerCase();
+
+  const initialCombined = getCombinedText(baseGuide.steps);
+
+  // Case 1: Supplier switched delivery to a direct Claim / Invite Link instead of username|password
+  if (
+    !parsed.isAccount &&
+    parsed.deliveryMode === "CLAIM_LINK" &&
+    parsed.claimUrl &&
+    !initialCombined.includes("liên kết") &&
+    !initialCombined.includes("mở link") &&
+    !initialCombined.includes("lời mời") &&
+    !initialCombined.includes("dns")
+  ) {
+    return {
+      ...baseGuide,
+      title: baseGuide.title.includes("Liên kết")
+        ? baseGuide.title
+        : "Hướng dẫn kích hoạt qua Liên kết (Tự động)",
+      steps: [
+        "Bước 1: Đăng nhập sẵn tài khoản cá nhân của bạn trên trình duyệt web.",
+        `Bước 2: Bấm nút "Mở link" ở khung bàn giao phía trên (${parsed.claimUrl}) để mở liên kết kích hoạt / lời mời.`,
+        "Bước 3: Xác nhận kích hoạt gói trên màn hình hiện ra để hoàn tất.",
+      ],
+    };
+  }
+
+  if (!parsed.isAccount) {
+    return baseGuide;
+  }
+
+  let steps: GuideStep[] = [...baseGuide.steps];
+  let note = baseGuide.note;
+
+  // Case 2: Passwordless Web OTP delivery (Email + Web OTP link, no password)
+  if (!parsed.password && parsed.webOtpUrl) {
+    steps = steps.map((step) => {
+      const txt = getGuideStepText(step);
+      const replaceStep = (nextText: string): GuideStep =>
+        typeof step === "object" && step !== null ? { ...step, text: nextText } : nextText;
+
+      if (/use password instead/i.test(txt) || /nhập mật khẩu|email \| mật khẩu/i.test(txt)) {
+        return replaceStep(
+          `Đăng nhập qua Web OTP: Nhập Email được cấp, bấm gửi mã OTP về email rồi nhấn nút "Mở Web OTP" ở khung bàn giao phía trên (${parsed.webOtpUrl}) để mở hộp thư lấy mã xác nhận (gói này đăng nhập bằng mã OTP).`
+        );
+      }
+      if (/nhập mật khẩu để hoàn tất/i.test(txt)) {
+        return replaceStep(
+          "Nhập mã OTP vừa lấy từ hộp thư Webmail để hoàn tất đăng nhập và sử dụng ngay."
+        );
+      }
+      return step;
+    });
+  }
+
+  // Case 3: Password + Web OTP delivery (e.g. Muse AI / AI accounts with Webmail OTP link attached)
+  if (parsed.password && parsed.webOtpUrl) {
+    steps = steps.map((step) => {
+      const txt = getGuideStepText(step);
+      const replaceStep = (nextText: string): GuideStep =>
+        typeof step === "object" && step !== null ? { ...step, text: nextText } : nextText;
+
+      if (/use password instead/i.test(txt)) {
+        return replaceStep(
+          `Bước 2: Nhập địa chỉ Email được cấp ở trên và bấm 'Next'. Bạn có thể bấm 'Use password instead' để đăng nhập bằng Mật khẩu được bàn giao, HOẶC bấm nút "Mở Web OTP" phía trên (${parsed.webOtpUrl}) để lấy mã OTP trực tiếp từ hộp thư.`
+        );
+      }
+      return step;
+    });
+
+    if (
+      !/web\s*otp|webmail|hộp\s*thư|liên kết otp|tool\s*lấy\s*mã/i.test(getCombinedText(steps))
+    ) {
+      steps.push(
+        `Lấy mã xác minh qua Web OTP: Khi ứng dụng gửi mã OTP về email, bấm nút "Mở Web OTP" ở khung bàn giao phía trên (${parsed.webOtpUrl}) để đọc hộp thư và lấy mã ngay.`
+      );
+    }
+
+    if (note && /bị khóa hộp thư|không nhận được email\/otp/i.test(note)) {
+      note = `${note} (Lưu ý: Đơn này đã kèm sẵn liên kết Web OTP riêng ở phía trên để bạn chủ động nhận mã khi cần.)`;
+    }
+  }
+
+  // Case 4: Dynamic 2FA addition
+  if (parsed.twoFactor && !/2fa/i.test(getCombinedText(steps))) {
+    steps.push(
+      "Xác thực bảo mật 2FA: Sao chép Mã bảo mật 2FA ở khung phía trên, mở https://2fa.live và dán vào để lấy mã OTP 6 số đăng nhập."
+    );
+  }
+
+  // Case 5: Dynamic Full Mail / Mail Password addition
+  if (
+    parsed.fullMailToken &&
+    !/dongvanfb|chuỗi đọc otp|đọc hộp thư otp/i.test(getCombinedText(steps))
+  ) {
+    steps.push(
+      'Đọc OTP hộp thư gốc tự động: Sao chép "Chuỗi đọc OTP Mail" phía trên rồi dán vào https://dongvanfb.net/read_mail_box khi cần lấy mã xác minh email.'
+    );
+  } else if (
+    parsed.mailPassword &&
+    !parsed.webOtpUrl &&
+    !/email gốc|mật khẩu mail|webmail/i.test(getCombinedText(steps))
+  ) {
+    steps.push(
+      'Đăng nhập hộp thư gốc nhận OTP: Dùng "Mật khẩu Email gốc" kèm theo ở trên nếu ứng dụng gửi mã xác minh về email.'
+    );
+  }
+
+  // Case 6: Dynamic Profile / PIN addition
+  if (
+    (parsed.profile || parsed.pin) &&
+    !/\bpin\b|\bprofile\b|hồ\s*sơ/i.test(getCombinedText(steps))
+  ) {
+    steps.push(
+      `Chọn đúng ${parsed.profile ? `Hồ sơ (${parsed.profile})` : "hồ sơ được cấp"}${
+        parsed.pin ? ` và nhập Mã PIN (${parsed.pin})` : ""
+      } khi mở ứng dụng để đảm bảo sử dụng ổn định.`
+    );
+  }
+
+  // Case 7: Dynamic Cookie / Token addition
+  if (parsed.cookieOrToken && !/cookie|token/i.test(getCombinedText(steps))) {
+    steps.push(
+      'Dữ liệu Token / Cookie kèm theo: Sao chép chuỗi Token / Cookie ở ô bàn giao phía trên nếu đăng nhập theo phiên làm việc.'
+    );
+  }
+
+  return {
+    ...baseGuide,
+    steps,
+    note,
+  };
+}
+
+function resolveBaseProductInstruction(params: {
   slug?: string;
   title?: string;
   type?: string;
@@ -1749,6 +1901,14 @@ export function resolveProductInstruction(params: {
     return PRODUCT_GUIDES["locket-gold"];
   }
 
+  // 2.19c Muse AI (phù hợp mọi slug/tên Muse AI kể cả gói mới hoặc đổi tên)
+  if (cleanSlug.includes("muse") || cleanTitle.includes("muse ai")) {
+    if (cleanSlug.includes("31") || cleanTitle.includes("31")) {
+      return PRODUCT_GUIDES["muse-ai-31-ty-token"];
+    }
+    return PRODUCT_GUIDES["muse-ai-2-ty-token"];
+  }
+
   // 2.20 SMM Services (TikTok / Facebook / Instagram / Telegram / YouTube / Shopee)
   if (
     cleanSlug.startsWith("tang-") ||
@@ -1803,4 +1963,19 @@ export function resolveProductInstruction(params: {
         note: "Mã bản quyền chỉ sử dụng cho số lượng thiết bị theo gói đã mua.",
       };
   }
+}
+
+export function resolveProductInstruction(params: {
+  slug?: string;
+  title?: string;
+  type?: string;
+  rawSecret?: string;
+}): InstructionGuide {
+  const baseGuide = resolveBaseProductInstruction(params);
+  const rawSecret = (params.rawSecret || "").trim();
+  if (!rawSecret) {
+    return baseGuide;
+  }
+  const parsed = parseSecretItem(rawSecret, params.type);
+  return adaptGuideToDeliveredSecret(baseGuide, parsed);
 }

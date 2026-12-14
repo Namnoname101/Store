@@ -430,13 +430,29 @@ export default function ProfileClient() {
                           const isCopied = copiedSecretId === secretId;
                           const parsed = parseSecretItem(secretText);
 
-                          if (parsed.isAccount && parsed.username && parsed.password) {
-                            const fields: Array<{ key: string; label: string; value: string; secret?: boolean; displayValue?: string }> = [
+                          if (
+                            parsed.isAccount &&
+                            parsed.username &&
+                            (parsed.password || parsed.webOtpUrl || parsed.twoFactor || parsed.fullMailToken || parsed.cookieOrToken)
+                          ) {
+                            const fields: Array<{ key: string; label: string; value: string; secret?: boolean; displayValue?: string; url?: string }> = [
                               { key: "user", label: "Tài khoản", value: parsed.username },
-                              { key: "pass", label: "Mật khẩu", value: parsed.password, secret: true },
                             ];
+                            if (parsed.password) fields.push({ key: "pass", label: "Mật khẩu", value: parsed.password, secret: true });
+                            if (parsed.webOtpUrl) fields.push({ key: "webotp", label: "Web OTP", value: parsed.webOtpUrl, url: parsed.webOtpUrl });
                             if (parsed.mailPassword) fields.push({ key: "mailpass", label: "MK Mail gốc", value: parsed.mailPassword, secret: true });
                             if (parsed.twoFactor) fields.push({ key: "2fa", label: "2FA", value: parsed.twoFactor, secret: true });
+                            if (parsed.profile) fields.push({ key: "profile", label: "Hồ sơ", value: parsed.profile });
+                            if (parsed.pin) fields.push({ key: "pin", label: "Mã PIN", value: parsed.pin });
+                            if (parsed.cookieOrToken) {
+                              fields.push({
+                                key: "token",
+                                label: "Token",
+                                value: parsed.cookieOrToken,
+                                displayValue: parsed.cookieOrToken.length > 32 ? `${parsed.cookieOrToken.slice(0, 32)}...` : parsed.cookieOrToken,
+                                secret: true,
+                              });
+                            }
                             if (parsed.fullMailToken) {
                               fields.push({
                                 key: "fullmail",
@@ -473,6 +489,17 @@ export default function ProfileClient() {
                                       <span className="font-mono font-bold text-foreground break-all select-all flex-1 min-w-0">
                                         {f.secret && !isRevealed ? "••••••••••" : f.displayValue || f.value}
                                       </span>
+                                      {f.url && (
+                                        <a
+                                          href={f.url}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="min-h-[44px] px-2.5 inline-flex items-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 transition font-semibold shrink-0"
+                                        >
+                                          <ExternalLink className="h-3.5 w-3.5" />
+                                          <span>Mở</span>
+                                        </a>
+                                      )}
                                       <button
                                         type="button"
                                         onClick={() => handleCopySecret(fieldId, f.value)}

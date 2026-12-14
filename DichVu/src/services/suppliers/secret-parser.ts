@@ -9,6 +9,16 @@
  * 3. Sanitized instructions for customer guidance.
  */
 
+import {
+  cleanSecretToken,
+  extractJsonItemStrings,
+  formatCanonicalCredentialString,
+  isServiceNoticeContent,
+  parseSecretItem,
+  parseSingleAccountLine,
+  scrubSupplierBillingText,
+} from "@/lib/secret-delivery-parser";
+
 export interface ParsedSecret {
   type: "link" | "credentials" | "key" | "text";
   content: string;
@@ -18,10 +28,7 @@ export interface ParsedSecret {
   deliveredKeys: string[];
 }
 
-function cleanPart(val: string): string {
-  if (!val) return "";
-  return val.trim().replace(/^[`'"]+|[`'"]+$/g, "");
-}
+const cleanPart = cleanSecretToken;
 
 /**
  * Sanitizes instructions by removing any supplier sensitive info:
@@ -151,8 +158,8 @@ export function isUtilityOrNonClaimUrl(url: string): boolean {
 }
 
 /**
- * Extracts all account credentials (user|pass) from text.
- * Returns array of "username|password" (or "username|password|2fa") strings.
+ * Extracts all account credentials (user|pass, user|pass|Web OTP: ..., user|Web OTP: ..., etc.) from text.
+ * Uses the shared order-independent credential parser so supplier format tweaks never break delivery.
  */
 export function extractAccountsFromText(text: string): string[] {
   if (!text || !text.trim()) return [];
@@ -160,119 +167,60 @@ export function extractAccountsFromText(text: string): string[] {
   const results: string[] = [];
   const seen = new Set<string>();
 
-  function addResult(u?: string, p?: string, extra?: string) {
-    if (!u || !p) return;
-    const cleanU = cleanPart(u);
-    const cleanP = cleanPart(p);
-    if (!cleanU || !cleanP) return;
-
-    // Don't mistake descriptive labels or headers for credentials
-    if (/^(?:dùng riêng tư|cá nhân|email \+ mật khẩu|full date|30 ngày|bảo hành|mô tả|thông tin|định dạng|email\s*#\d+|tài\s*khoản\s*#\d+)/i.test(cleanU)) return;
-    if (/^(?:pass|password|mật khẩu|mk)\s*[:：]?$/i.test(cleanP)) return;
-    if (/^(?:gói|trạng\s*thái|hướng\s*dẫn|bảo\s*mật)\s*[:：]/i.test(cleanP)) return;
-
-    const key = extra ? `${cleanU}|${cleanP}|${cleanPart(extra)}` : `${cleanU}|${cleanP}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      results.push(key);
+  const pushCanonical = (val: string | null | undefined) => {
+    const clean = (val || "").trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      results.push(clean);
     }
-  }
+  };
 
-  // Format 0: Inline labeled credentials on same line (e.g. `Email: ... password: ... Full Mail: ...` or `user@domain.com password: ...`)
-  const inlineLabeledRegex = /(?:(?:Email|Tài\s*khoản|TK|User(?:name)?|Account)\s*[:：]\s*)?`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk)\s*[:：]\s*`?([^\s`|]+)`?(?:[^\S\r\n]+(?:Full\s*Mail|Mail\s*gốc|Email\s*gốc|Hotmail|Mail|2FA|Cookie|Token)\s*[:：]\s*`?([^\n\r`]+)`?)?|(?:Email|Tài\s*khoản|TK|User(?:name)?|Account)\s*[:：]\s*`?([^\s`|:]+)`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk)\s*[:：]\s*`?([^\s`|]+)`?(?:[^\S\r\n]+(?:Full\s*Mail|Mail\s*gốc|Email\s*gốc|Hotmail|Mail|2FA|Cookie|Token)\s*[:：]\s*`?([^\n\r`]+)`?)?/gi;
-  let inlineMatch: RegExpExecArray | null;
-  while ((inlineMatch = inlineLabeledRegex.exec(text)) !== null) {
-    const u = inlineMatch[1] || inlineMatch[4];
-    const p = inlineMatch[2] || inlineMatch[5];
-    const extraRaw = inlineMatch[3] || inlineMatch[6];
-    addResult(
-      u,
-      p,
-      extraRaw ? `Full Mail: ${cleanPart(extraRaw)}` : undefined
-    );
-  }
-  if (results.length > 0) {
-    return results;
-  }
-
-  // Format 0.5: Direct line-by-line inspection for pipe-separated credentials (e.g. `email|pass|2fa`)
-  const lines = text.split("\n");
+  // 1. Line-by-line scan using shared order-independent parser (skips billing/metadata lines)
+  const lines = text.split(/\r?\n/);
   for (const rawLine of lines) {
-    let line = cleanPart(rawLine);
-    if (!line.includes("|")) continue;
-    if (/^(?:email\s*#\d+|tài\s*khoản\s*#\d+)\s*:/i.test(line) || /\|\s*(?:gói|trạng\s*thái)\s*:/i.test(line)) continue;
+    const trimmedLine = rawLine.trim();
+    if (!trimmedLine) continue;
+    if (
+      /^(?:định\s*dạng|loại\s*tài\s*khoản|mô\s*tả|chính\s*sách|hướng\s*dẫn|bảo\s*hành|lưu\s*ý|thanh\s*toán|số\s*dư|mã\s*đơn)/i.test(
+        trimmedLine.replace(/^[-*•📌📝🛡️⚠️✅🟢🧾💵💰]+\s*/, "")
+      )
+    ) {
+      continue;
+    }
 
-    // Strip leading list numbers/bullets: e.g. "1)", "1.", "- ", "* "
-    line = line.replace(/^\s*(?:\d+[\.\)]|[-*•])\s*/, "");
-    // Strip leading label headers: e.g. "Định dạng:", "Tài khoản:", "TK:", "Account:"
-    line = line.replace(/^(?:định\s*dạng|loại\s*(?:tài\s*khoản)?|tài\s*khoản|account|tk|email|thông\s*tin)\s*[:：\-]\s*/i, "");
+    const strippedLine = trimmedLine
+      .replace(/^\s*(?:\d+[\.\)]|[-*•])\s*/, "")
+      .replace(/^(?:định\s*dạng|thông\s*tin)\s*[:：\-]\s*/i, "");
 
-    const parts = line.split("|").map(cleanPart).filter(Boolean);
-    if (parts.length >= 2) {
-      const u = parts[0];
-      const p = parts[1];
-      const extra = parts.slice(2).join("|");
-
-      const isEmail = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(u);
-      const isUsername = /^[a-zA-Z0-9._-]{3,50}$/.test(u) && !/^(?:email|pass|password|loại|định dạng|http|https)$/i.test(u);
-
-      if ((isEmail || isUsername) && p && !/^(?:pass|password|mật khẩu|mk)\s*[:：]?$/i.test(p)) {
-        addResult(u, p, extra);
-      }
+    const parsed = parseSingleAccountLine(strippedLine);
+    if (parsed) {
+      pushCanonical(formatCanonicalCredentialString(parsed, strippedLine));
     }
   }
   if (results.length > 0) {
     return results;
   }
 
-  // Format 1: Explicit labeled fields across lines:
-  // (Tài khoản / Email / TK: ...) followed by (Mật khẩu / Pass / MK: ...)
-  const labeledRegex = /(?:(?<!(?:Loại|Tên|Dạng|Định dạng)\s*)(?:Tài\s*khoản|Email|Username|User|TK)):\s*`?([^\n\r`|]+)`?[\s\S]*?(?:Mật\s*khẩu|Pass|Password|MK):\s*`?([^\s\n\r`|]+)`?(?:[^\S\r\n]*(?:Full\s*Mail|Mail|2FA|Cookie|Token):\s*`?([^\n\r`]+)`?)?/gi;
+  // 2. Multi-line labeled credential blocks (e.g. `Tài khoản: ...\nMật khẩu: ...` or `Email: ...\nWeb OTP: ...\nPassword: ...`)
+  const labeledRegex =
+    /(?:(?<!(?:Loại|Tên|Dạng|Định dạng|Thông tin)\s*)(?:Tài\s*khoản|Email|Username|User|TK)):\s*`?([^\n\r`|]+)`?[\s\S]*?(?:Mật\s*khẩu|Pass|Password|MK):\s*`?([^\s\n\r`|]+)`?(?:[^\S\r\n]*(?:Full\s*Mail|Mail|2FA|Cookie|Token|Web\s*OTP|Webmail):\s*`?([^\n\r`]+)`?)?/gi;
   let match: RegExpExecArray | null;
   while ((match = labeledRegex.exec(text)) !== null) {
-    addResult(
-      match[1],
-      match[2],
-      match[3] ? `Full Mail: ${cleanPart(match[3])}` : undefined
-    );
+    const snippet = match[0];
+    const parsedBlock = parseSecretItem(snippet);
+    if (parsedBlock.isAccount) {
+      pushCanonical(formatCanonicalCredentialString(parsedBlock, snippet));
+    }
   }
   if (results.length > 0) {
     return results;
   }
 
-  // Format 2: Header block "THÔNG TIN TÀI KHOẢN" or similar:
-  // e.g. 1) `user@outlook.com 1234567` or `user@outlook.com|1234567`
-  const headerBlockMatch = text.match(/(?:THÔNG TIN TÀI KHOẢN|DANH SÁCH TÀI KHOẢN|ACCOUNT INFO)[\s\S]*?(?:━{3,}|$)/i);
-  const blockToSearch = headerBlockMatch ? headerBlockMatch[0] : null;
-
-  // Regex A: Email with same-line separator (space, pipe, colon, tab) followed by password
-  // Note: [^\S\r\n] matches horizontal whitespace only (spaces, tabs), preventing matching across newlines!
-  const emailPassRegex = /`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})[^\S\r\n]*[:|\t ][^\S\r\n]*([^\s`\r\n|]+)(?:[^\S\r\n]*\|[^\S\r\n]*([^\s`\r\n]+))?`?/g;
-
-  if (blockToSearch) {
-    while ((match = emailPassRegex.exec(blockToSearch)) !== null) {
-      addResult(match[1], match[2], match[3]);
-    }
-    if (results.length > 0) {
-      return results;
-    }
-  }
-
-  // Format 3: Email with same-line separator across entire text
-  while ((match = emailPassRegex.exec(text)) !== null) {
-    addResult(match[1], match[2], match[3]);
-  }
-  if (results.length > 0) {
-    return results;
-  }
-
-  // Format 4: Generic non-email user|password (e.g. `username123|password456`)
-  const genericPipeRegex = /`?([a-zA-Z0-9._-]{3,40})[^\S\r\n]*\|[^\S\r\n]*([^\s`\r\n|]{4,60})`?/g;
-  while ((match = genericPipeRegex.exec(text)) !== null) {
-    const u = match[1].toLowerCase();
-    if (!["email", "pass", "password", "loại", "ngày", "http", "https", "định dạng"].includes(u)) {
-      addResult(match[1], match[2]);
-    }
+  // Fallback whole-block order-independent scan (handles Web OTP before Password across newlines)
+  const scrubbedBlock = scrubSupplierBillingText(text);
+  const wholeParsed = parseSecretItem(scrubbedBlock || text);
+  if (wholeParsed.isAccount) {
+    pushCanonical(formatCanonicalCredentialString(wholeParsed, scrubbedBlock || text));
   }
 
   return results;
@@ -411,55 +359,47 @@ export function normalizeDeliveredItemStrings(raw: string): string[] {
   const trimmed = raw.trim();
   if (!trimmed) return [];
 
-  if (/^[\[{]/.test(trimmed)) {
-    try {
-      const data = JSON.parse(trimmed);
-      const root = data?.data ?? data;
-      const list: any[] = Array.isArray(root)
-        ? root
-        : Array.isArray(root?.delivered_accounts)
-          ? root.delivered_accounts
-          : Array.isArray(root?.accounts)
-            ? root.accounts
-            : Array.isArray(root?.items)
-              ? root.items
-              : [root];
-      const extracted = list
-        .map((x) =>
-          typeof x === "string"
-            ? x
-            : x?.account ?? x?.content ?? x?.credential ?? x?.code ?? x?.deliveryContent
-        )
-        .filter((x): x is string => typeof x === "string" && x.trim().length > 0);
-      if (extracted.length > 0 && !(extracted.length === 1 && extracted[0].trim() === trimmed)) {
-        return extracted.flatMap(normalizeDeliveredItemStrings);
-      }
-    } catch {
-      const fallbackAcc = trimmed.match(/"(?:account|content|credential|code)"\s*:\s*"((?:\\.|[^"\\])+)/);
-      if (fallbackAcc?.[1]) {
-        const unescaped = fallbackAcc[1].replace(/\\"/g, '"').replace(/\\n/g, "\n");
-        if (unescaped.trim() !== trimmed) return normalizeDeliveredItemStrings(unescaped);
-      }
-    }
+  const jsonItems = extractJsonItemStrings(trimmed);
+  if (jsonItems && jsonItems.length > 0) {
+    return jsonItems.flatMap(normalizeDeliveredItemStrings);
   }
 
-  // Only normalize single-line labeled credential strings (leave multi-line instructions untouched)
+  if (isServiceNoticeContent(trimmed)) {
+    return [trimmed];
+  }
+
+  // Single-line delivery string: normalize any labeled / order-varied credential cleanly
   if (!/[\r\n]/.test(trimmed)) {
-    const m = trimmed.match(
-      /^(?:(?:Email|Tài\s*khoản|TK|User(?:name)?|Account)\s*[:：]\s*)?`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|[^\s`|:]+)`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk)\s*[:：]\s*`?([^\s`|]+)`?(?:[^\S\r\n]+(?:(Full\s*Mail|Mail\s*gốc|Email\s*gốc|Hotmail|Mail|2FA|Mã\s*2FA|Cookie|Token)\s*[:：]\s*)?`?([^\n\r`]+)`?)?$/i
-    );
-    if (m && m[1] && m[2]) {
-      const u = cleanPart(m[1]);
-      const p = cleanPart(m[2]);
-      const label = m[3]?.trim();
-      const tail = m[4] ? cleanPart(m[4]) : "";
-      if (u && p && !/^(?:pass|password|mật khẩu|mk)\s*[:：]?$/i.test(p)) {
-        if (!tail) return [`${u}|${p}`];
-        if (label && /2fa/i.test(label)) return [`${u}|${p}|${tail}`];
-        if (/^full\s*mail\s*:/i.test(tail)) return [`${u}|${p}|${tail}`];
-        return [`${u}|${p}|${label ? `${label}: ${tail}` : tail}`];
-      }
+    const parsed = parseSingleAccountLine(trimmed);
+    if (parsed) {
+      const canonical = formatCanonicalCredentialString(parsed, trimmed);
+      if (canonical) return [canonical];
     }
+    return [trimmed];
+  }
+
+  // Multi-line batch of individual accounts vs single multi-line labeled record vs instruction notice
+  const nonEmptyLines = trimmed
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const parsedPerLine = nonEmptyLines.map((l) => ({
+    line: l,
+    parsed: parseSingleAccountLine(l),
+  }));
+  if (
+    parsedPerLine.length >= 2 &&
+    parsedPerLine.every((entry) => entry.parsed !== null)
+  ) {
+    return parsedPerLine
+      .map((entry) => formatCanonicalCredentialString(entry.parsed!, entry.line))
+      .filter((x): x is string => Boolean(x));
+  }
+
+  const singleMultiLine = parseSecretItem(trimmed);
+  if (singleMultiLine.isAccount) {
+    const canonical = formatCanonicalCredentialString(singleMultiLine, trimmed);
+    if (canonical) return [canonical];
   }
 
   return [trimmed];

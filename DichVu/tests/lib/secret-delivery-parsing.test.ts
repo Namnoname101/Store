@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { parseSecretItem } from "@/components/SecretDisplay";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import SecretDisplay, { parseSecretItem } from "@/components/SecretDisplay";
+import { resolveProductInstruction } from "@/lib/product-guides";
 import {
   extractDeliveredSecret,
   normalizeDeliveredItemStrings,
@@ -74,5 +77,143 @@ describe("Customer Delivery Credential Parsing & Supplier Normalization", () => 
       const parsed = parseSecretItem(notice);
       expect(parsed.isAccount).toBe(false);
     }
+  });
+
+  it("parses #ORD221103 Muse AI (`email Web OTP: url Password: pass`) and swapped/multi-line/unlabeled variants accurately without treating 'Web' as password", () => {
+    const rawOrder = "milowood838@nyxuex.online Web OTP: https://nyxuex.cyou/ Password: M9brJZ?FlZjs";
+
+    const normalized = normalizeDeliveredItemStrings(rawOrder);
+    expect(normalized).toEqual([
+      "milowood838@nyxuex.online|M9brJZ?FlZjs|Web OTP: https://nyxuex.cyou/",
+    ]);
+    expect(extractDeliveredSecret(rawOrder).deliveredKeys).toEqual([
+      "milowood838@nyxuex.online|M9brJZ?FlZjs|Web OTP: https://nyxuex.cyou/",
+    ]);
+
+    const variants = [
+      rawOrder,
+      normalized[0],
+      "milowood838@nyxuex.online Password: M9brJZ?FlZjs Web OTP: https://nyxuex.cyou/",
+      "TK: milowood838@nyxuex.online | Webmail: https://nyxuex.cyou/ | MK: M9brJZ?FlZjs",
+      "Email: milowood838@nyxuex.online\nWeb OTP: https://nyxuex.cyou/\nPassword: M9brJZ?FlZjs",
+      "milowood838@nyxuex.online https://nyxuex.cyou/ M9brJZ?FlZjs",
+    ];
+
+    for (const v of variants) {
+      const parsed = parseSecretItem(v, "ACCOUNT");
+      expect(parsed.isAccount).toBe(true);
+      expect(parsed.username).toBe("milowood838@nyxuex.online");
+      expect(parsed.password).toBe("M9brJZ?FlZjs");
+      expect(parsed.webOtpUrl).toBe("https://nyxuex.cyou/");
+      expect(parsed.deliveryMode).toBe("ACCOUNT_PASSWORD_WEB_OTP");
+    }
+  });
+
+  it("supports passwordless Web OTP accounts and Profile/PIN/Token structured fields", () => {
+    const otpOnly = "milowood838@nyxuex.online Web OTP: https://nyxuex.cyou/";
+    const normOtpOnly = normalizeDeliveredItemStrings(otpOnly);
+    expect(normOtpOnly).toEqual(["milowood838@nyxuex.online|Web OTP: https://nyxuex.cyou/"]);
+
+    for (const input of [otpOnly, normOtpOnly[0]]) {
+      const p = parseSecretItem(input, "ACCOUNT");
+      expect(p.isAccount).toBe(true);
+      expect(p.username).toBe("milowood838@nyxuex.online");
+      expect(p.password).toBeUndefined();
+      expect(p.webOtpUrl).toBe("https://nyxuex.cyou/");
+      expect(p.deliveryMode).toBe("ACCOUNT_WEB_OTP");
+    }
+
+    const netflixPin = parseSecretItem(
+      "nf@test.com|PassNetflix1|Profile: Slot 2 | PIN: 4589 | Tool lấy mã: https://tool.nf.vn/otp"
+    );
+    expect(netflixPin.isAccount).toBe(true);
+    expect(netflixPin.username).toBe("nf@test.com");
+    expect(netflixPin.password).toBe("PassNetflix1");
+    expect(netflixPin.profile).toBe("Slot 2");
+    expect(netflixPin.pin).toBe("4589");
+    expect(netflixPin.webOtpUrl).toBe("https://tool.nf.vn/otp");
+
+    const jsonObj = JSON.stringify({
+      delivered_accounts: [
+        {
+          email: "obj@domain.com",
+          password: "ObjPass!99",
+          web_otp: "https://webmail.test/",
+          two_factor: "JBSWY3DPEHPK3PXP",
+        },
+      ],
+    });
+    const parsedJson = parseSecretItem(jsonObj);
+    expect(parsedJson.isAccount).toBe(true);
+    expect(parsedJson.username).toBe("obj@domain.com");
+    expect(parsedJson.password).toBe("ObjPass!99");
+    expect(parsedJson.webOtpUrl).toBe("https://webmail.test/");
+    expect(parsedJson.twoFactor).toBe("JBSWY3DPEHPK3PXP");
+  });
+
+  it("adapts product instructions and SecretDisplay UI dynamically to the actual delivered format", () => {
+    const rawMuse = "milowood838@nyxuex.online Web OTP: https://nyxuex.cyou/ Password: M9brJZ?FlZjs";
+    const guideBoth = resolveProductInstruction({
+      slug: "muse-ai-2-ty-token",
+      title: "Tài khoản MUSE AI (2 Tỷ Token)",
+      type: "ACCOUNT",
+      rawSecret: rawMuse,
+    });
+    const stepsTextBoth = JSON.stringify(guideBoth.steps);
+    expect(stepsTextBoth).toContain("https://nyxuex.cyou/");
+    expect(stepsTextBoth).toContain("Mở Web OTP");
+
+    const guideOtpOnly = resolveProductInstruction({
+      slug: "muse-ai-2-ty-token",
+      title: "Tài khoản MUSE AI (2 Tỷ Token)",
+      type: "ACCOUNT",
+      rawSecret: "milowood838@nyxuex.online Web OTP: https://nyxuex.cyou/",
+    });
+    const stepsTextOtpOnly = JSON.stringify(guideOtpOnly.steps);
+    expect(stepsTextOtpOnly).toContain("Mở Web OTP");
+    expect(stepsTextOtpOnly).not.toContain("Use password instead");
+
+    const guideSwitchedToLink = resolveProductInstruction({
+      slug: "generic-ai-tool",
+      title: "Gói AI Pro",
+      type: "ACCOUNT",
+      rawSecret: "https://canva.com/brand/join?token=abc123",
+    });
+    expect(guideSwitchedToLink.title).toContain("Liên kết");
+    expect(JSON.stringify(guideSwitchedToLink.steps)).toContain("Mở link");
+
+    (globalThis as any).React = React;
+    const html = renderToStaticMarkup(
+      React.createElement(SecretDisplay, {
+        orderCode: "ORD221103",
+        deliveredItems: [
+          {
+            id: "item-1",
+            productId: "prod-muse",
+            secretContent: rawMuse,
+            status: "SOLD",
+          },
+        ],
+        orderItems: [
+          {
+            id: "oi-1",
+            productId: "prod-muse",
+            price: 19000,
+            quantity: 1,
+            product: {
+              id: "prod-muse",
+              slug: "muse-ai-2-ty-token",
+              title: "Tài khoản MUSE AI (2 Tỷ Token Vĩnh Viễn - Gói Trải Nghiệm)",
+              type: "ACCOUNT",
+            } as any,
+          },
+        ],
+      })
+    );
+    expect(html).toContain("milowood838@nyxuex.online");
+    expect(html).toContain("https://nyxuex.cyou/");
+    expect(html).toContain("Mở Web OTP");
+    expect(html).toContain("TK + Mật khẩu + Web OTP");
+    expect(html).not.toContain("M9brJZ?FlZjs");
   });
 });

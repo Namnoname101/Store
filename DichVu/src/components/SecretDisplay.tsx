@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import {
   Download,
@@ -47,7 +47,38 @@ import {
   isSlotEmailInviteProduct,
 } from "@/lib/slot-invite";
 
+import {
+  parseSecretItem,
+  type SecretDeliveryMode,
+} from "@/lib/secret-delivery-parser";
+
+export { parseSecretItem };
 export type { InstructionGuide };
+
+function getDeliveryModeBadgeLabel(mode: SecretDeliveryMode): string | null {
+  switch (mode) {
+    case "ACCOUNT_PASSWORD_WEB_OTP":
+      return "TK + Mật khẩu + Web OTP";
+    case "ACCOUNT_WEB_OTP":
+      return "Đăng nhập qua Web OTP";
+    case "ACCOUNT_2FA":
+      return "Tài khoản + 2FA";
+    case "ACCOUNT_FULL_MAIL":
+      return "Tài khoản + Full Mail OTP";
+    case "ACCOUNT_PIN_PROFILE":
+      return "Tài khoản + Hồ sơ / PIN";
+    case "ACCOUNT_TOKEN_COOKIE":
+      return "Tài khoản + Token/Cookie";
+    case "ACCOUNT_PASSWORD":
+      return "Tài khoản + Mật khẩu";
+    case "CLAIM_LINK":
+      return "Link kích hoạt";
+    case "API_OR_LICENSE_KEY":
+      return "Key / API Token";
+    default:
+      return null;
+  }
+}
 
 export function getProductInstructions(
   type: string,
@@ -56,304 +87,6 @@ export function getProductInstructions(
   slug?: string
 ): InstructionGuide {
   return resolveProductInstruction({ slug, title, type, rawSecret });
-}
-
-function cleanSecretToken(val: string): string {
-  return val.trim().replace(/^[`'"]+|[`'"]+$/g, "");
-}
-
-function parseExtraAccountTail(
-  username: string,
-  rawExtra?: string
-): {
-  twoFactor?: string;
-  mailPassword?: string;
-  fullMailToken?: string;
-  recoveryEmail?: string;
-} {
-  if (!rawExtra) return {};
-  const cleaned = cleanSecretToken(rawExtra);
-  if (!cleaned) return {};
-
-  const hadMailLabel = /^(?:Full\s*Mail|Mail\s*gốc|Email\s*gốc|Hotmail|Web\s*mail|Mail)\s*[:：]/i.test(cleaned);
-  const body = cleaned
-    .replace(/^(?:Full\s*Mail|Mail\s*gốc|Email\s*gốc|Hotmail|Web\s*mail|Mail)\s*[:：]\s*/i, "")
-    .trim();
-
-  const sub = body.split("|").map(cleanSecretToken).filter(Boolean);
-
-  // Detect Full Mail / Hotmail bundle: `mail@domain|mailPass|M.C5...oauthToken|clientUuid|recoveryMail`
-  if (
-    sub.length >= 2 &&
-    /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(sub[0]) &&
-    !/^M\.[A-Z0-9_.*!-]{16,}/i.test(sub[1]) &&
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(sub[1]) &&
-    !/^https?:\/\//i.test(sub[1]) &&
-    !sub[1].includes("@") &&
-    (hadMailLabel || sub.length >= 3 || sub[0].toLowerCase() === username.toLowerCase())
-  ) {
-    const mailAddr = sub[0];
-    const mailPassword = sub[1];
-    const tailParts = sub.slice(2);
-    const oauthIdx = tailParts.findIndex((t) => /^M\.[A-Z0-9_.*!-]{16,}/i.test(t) || t.length > 80);
-    const uuidIdx = tailParts.findIndex((t) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t));
-
-    const fullMailToken =
-      oauthIdx >= 0
-        ? [mailAddr, mailPassword, tailParts[oauthIdx], ...(uuidIdx >= 0 ? [tailParts[uuidIdx]] : [])].join("|")
-        : undefined;
-
-    const leftover = tailParts.filter((_, idx) => idx !== oauthIdx && idx !== uuidIdx);
-    if (mailAddr.toLowerCase() !== username.toLowerCase()) {
-      leftover.unshift(`Mail gốc: ${mailAddr}`);
-    }
-
-    return {
-      mailPassword,
-      fullMailToken,
-      recoveryEmail: leftover.length > 0 ? leftover.join(" | ") : undefined,
-    };
-  }
-
-  // Detect 2FA TOTP secret (possibly followed by recovery info after `|`)
-  if (
-    sub.length >= 1 &&
-    !hadMailLabel &&
-    /^[A-Z0-9\s]{12,64}$/i.test(sub[0]) &&
-    !sub[0].includes("@") &&
-    !/^https?:\/\//i.test(sub[0])
-  ) {
-    const rest = sub.slice(1);
-    return {
-      twoFactor: sub[0],
-      recoveryEmail: rest.length > 0 ? rest.join(" | ") : undefined,
-    };
-  }
-
-  return {
-    recoveryEmail: sub.join(" | "),
-  };
-}
-
-export function parseSecretItem(
-  content: string,
-  type?: string
-): {
-  isAccount: boolean;
-  username?: string;
-  password?: string;
-  twoFactor?: string;
-  mailPassword?: string;
-  fullMailToken?: string;
-  recoveryEmail?: string;
-  raw: string;
-} {
-  if (!content) {
-    return { isAccount: false, raw: "" };
-  }
-
-  let trimmed = content.trim();
-
-  // 0. Unwrap raw supplier JSON payloads, e.g. {"delivered_accounts":[{"account":"..."}]}
-  if (/^[\[{]/.test(trimmed)) {
-    try {
-      const data = JSON.parse(trimmed);
-      const root = data?.data ?? data;
-      const list: any[] = Array.isArray(root)
-        ? root
-        : Array.isArray(root?.delivered_accounts)
-          ? root.delivered_accounts
-          : Array.isArray(root?.accounts)
-            ? root.accounts
-            : Array.isArray(root?.items)
-              ? root.items
-              : [root];
-      const extracted = list
-        .map((x) => (typeof x === "string" ? x : x?.account ?? x?.content ?? x?.credential ?? x?.code))
-        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
-        .join("\n");
-      if (extracted) trimmed = extracted.trim();
-    } catch {
-      const fallbackAcc = trimmed.match(/"(?:account|content|credential|code)"\s*:\s*"((?:\\.|[^"\\])+)/);
-      if (fallbackAcc?.[1]) {
-        trimmed = fallbackAcc[1].replace(/\\"/g, '"').replace(/\\n/g, "\n").trim();
-      }
-    }
-  }
-
-  // 0.2 Guard: Never treat Slot/Family/Locket/SMM status summaries as `username|password`
-  if (
-    /^(?:EMAIL\s*#\d+|TÀI\s*KHOẢN\s*#\d+|Username\s+Locket|Đơn\s+dịch\s+vụ|✅)/i.test(trimmed) ||
-    /\|\s*(?:GÓI|TRẠNG\s*THÁI|HƯỚNG\s*DẪN)\s*:/i.test(trimmed)
-  ) {
-    return { isAccount: false, raw: trimmed };
-  }
-
-  // 0.5 Inline labeled credentials (`Email: u password: p Full Mail: ...` OR `u@domain.com password: p`)
-  const earlyLabeled = trimmed.match(
-    /^(?:(?:Email|Tài\s*khoản|TK|User(?:name)?|Account)\s*[:：]\s*)?`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|[^\s`|:]+)`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk)\s*[:：]\s*`?([^\s`|]+)`?(?:[^\S\r\n]+(?:(Full\s*Mail|Mail\s*gốc|Email\s*gốc|Hotmail|Mail|2FA|Mã\s*2FA|Cookie|Token)\s*[:：]\s*)?`?([^\n\r`]+)`?)?$/i
-  );
-  if (earlyLabeled && earlyLabeled[1] && earlyLabeled[2]) {
-    const u = cleanSecretToken(earlyLabeled[1]);
-    const p = cleanSecretToken(earlyLabeled[2]);
-    const label = earlyLabeled[3]?.trim();
-    const tail = earlyLabeled[4] ? cleanSecretToken(earlyLabeled[4]) : undefined;
-    if (u && p && !/^(?:pass|password|mật khẩu|mk)\s*[:：]?$/i.test(p)) {
-      const parsedTail =
-        label && /2fa/i.test(label) && tail
-          ? { twoFactor: tail }
-          : parseExtraAccountTail(u, tail ? (label ? `${label}: ${tail}` : tail) : undefined);
-      return {
-        isAccount: true,
-        username: u,
-        password: p,
-        ...parsedTail,
-        raw: trimmed,
-      };
-    }
-  }
-
-  // 1. Direct pipe-separated: `username|password` or `username|password|2fa` or `username|password|Full Mail: ...`
-  if (trimmed.includes("|")) {
-    const parts = trimmed.split("|").map(cleanSecretToken).filter(Boolean);
-    if (parts.length >= 2) {
-      const u = parts[0];
-      let p = parts[1];
-      let tailRaw = parts.length > 2 ? parts.slice(2).join("|") : undefined;
-
-      // Defensive fix: check if password contains trailing label like "  Full Mail: user@example.com"
-      const inlineLabelInPass = p.match(/^([^\s]+)\s+((?:Full\s*Mail|Mail|Email\s*gốc|Hotmail|2FA|Cookie|Token):\s*.+)$/i);
-      if (inlineLabelInPass) {
-        p = inlineLabelInPass[1];
-        tailRaw = tailRaw ? `${inlineLabelInPass[2]}|${tailRaw}` : inlineLabelInPass[2];
-      }
-
-      if (
-        u &&
-        p &&
-        !/^(?:email|tài khoản|loại|định dạng)$/i.test(u) &&
-        !/^(?:gói|trạng\s*thái|hướng\s*dẫn)\s*:/i.test(p)
-      ) {
-        return {
-          isAccount: true,
-          username: u,
-          password: p,
-          ...parseExtraAccountTail(u, tailRaw),
-          raw: trimmed,
-        };
-      }
-    }
-  }
-
-  // 1.5 Inline labeled credentials inside multi-line text
-  const inlineLabeledMatch = trimmed.match(
-    /(?:(?:Email|Tài\s*khoản|TK|User(?:name)?)\s*[:：]\s*)?`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})`?[^\S\r\n]+(?:password|pass|mật\s*khẩu|mk)\s*[:：]\s*`?([^\s`|]+)`?(?:[^\S\r\n]+((?:Full\s*Mail|Mail|Email\s*gốc|Hotmail|2FA|Cookie|Token)\s*[:：]\s*[^\n\r`]+))?/i
-  );
-  if (inlineLabeledMatch && inlineLabeledMatch[1] && inlineLabeledMatch[2]) {
-    const u = cleanSecretToken(inlineLabeledMatch[1]);
-    const p = cleanSecretToken(inlineLabeledMatch[2]);
-    if (u && p && !/^(?:pass|password|mật khẩu|mk)\s*[:：]?$/i.test(p)) {
-      return {
-        isAccount: true,
-        username: u,
-        password: p,
-        ...parseExtraAccountTail(u, inlineLabeledMatch[3]),
-        raw: trimmed,
-      };
-    }
-  }
-
-  // 2. Space / colon / tab separated email + password on same line (e.g. `user@outlook.com 1234567` or `user@outlook.com:1234567`)
-  const emailPassMatch = trimmed.match(
-    /`?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})[^\S\r\n]*[:|\t ][^\S\r\n]*([^\s`\r\n|]+)(?:[^\S\r\n]*\|[^\S\r\n]*([^\r\n`]+))?`?/
-  );
-  if (emailPassMatch) {
-    const u = cleanSecretToken(emailPassMatch[1]);
-    const p = cleanSecretToken(emailPassMatch[2]);
-    const extra = emailPassMatch[3] ? cleanSecretToken(emailPassMatch[3]) : undefined;
-    if (u && p && !/^(?:pass|password|mật khẩu|mk)\s*[:：]?$/i.test(p)) {
-      return {
-        isAccount: true,
-        username: u,
-        password: p,
-        ...parseExtraAccountTail(u, extra),
-        raw: trimmed,
-      };
-    }
-  }
-
-  // 3. Multi-line labeled account (Tài khoản: ... \nMật khẩu: ... or TK: ... \nMK: ...)
-  const labeledMatch = trimmed.match(
-    /(?:(?<!(?:Loại|Tên|Dạng|Định dạng)\s*)(?:Tài\s*khoản|Email|Username|User|TK)):\s*`?([^\n\r`|]+)`?[\s\S]*?(?:Mật\s*khẩu|Pass|Password|MK):\s*`?([^\n\r`|]+)`?/i
-  );
-  if (labeledMatch && labeledMatch[1] && labeledMatch[2]) {
-    const u = cleanSecretToken(labeledMatch[1]);
-    const p = cleanSecretToken(labeledMatch[2]);
-    const twoFactorMatch = trimmed.match(/(?:2FA|Mã\s*2FA|Two-Factor|OTP\s*Secret):\s*`?([A-Z0-9-]{10,})`?/i);
-    const twoFactor = twoFactorMatch ? cleanSecretToken(twoFactorMatch[1]) : undefined;
-
-    if (u && p && !/^(?:dùng riêng tư|cá nhân|email \+ mật khẩu)/i.test(u)) {
-      return {
-        isAccount: true,
-        username: u,
-        password: p,
-        twoFactor,
-        raw: trimmed,
-      };
-    }
-  }
-
-  // 3.5 Single-line generic separators: `user:pass`, `user----pass`, `user;pass`, `user<TAB>pass` (+ optional 2fa/extra)
-  if (!/[\r\n]/.test(trimmed) && !/https?:\/\//i.test(trimmed) && !/^sk-/i.test(trimmed)) {
-    const sep = trimmed.includes("----")
-      ? /-{4,}/
-      : trimmed.includes("\t")
-        ? /\t+/
-        : trimmed.includes(";")
-          ? /\s*;\s*/
-          : /^[^\s:]+:[^\s:]+(?::[^\s]*)*$/.test(trimmed)
-            ? /:/
-            : null;
-    if (sep) {
-      const parts = trimmed.split(sep).map(cleanSecretToken).filter(Boolean);
-      if (parts.length >= 2 && !/^(?:email|tài khoản|tk|user|pass|mk)$/i.test(parts[0])) {
-        const [u, p, ...rest] = parts;
-        let twoFactor: string | undefined;
-        if (rest.length && /^[A-Z0-9\s]{12,64}$/i.test(rest[0]) && !rest[0].includes("@")) {
-          twoFactor = rest.shift();
-        }
-        return {
-          isAccount: true,
-          username: u,
-          password: p,
-          twoFactor,
-          recoveryEmail: rest.length ? rest.join(" | ") : undefined,
-          raw: trimmed,
-        };
-      }
-    }
-  }
-
-  // 4. Scrub any leaked supplier billing/wholesale price/bot balances from fallback display
-  const scrubbed = trimmed
-    .split("\n")
-    .filter((line) => {
-      const l = line.trim();
-      return (
-        !/(?:mã đơn|order id|trans id|🧾)/i.test(l) &&
-        !/(?:thanh toán|giá tiền|giá vốn|số tiền|💵)/i.test(l) &&
-        !/(?:số dư còn lại|số dư ví|số dư|ví của bạn|💰)/i.test(l) &&
-        !/(?:cảm ơn bạn đã mua|cảm ơn quý khách)/i.test(l) &&
-        !/(?:t\.me\/|telegram\.me\/|@\w+_bot)/i.test(l)
-      );
-    })
-    .join("\n")
-    .trim();
-
-  return {
-    isAccount: false,
-    raw: scrubbed || trimmed,
-  };
 }
 
 export function maskSecret(content: string, type?: string): string {
@@ -701,9 +434,14 @@ export default function SecretDisplay({
       const product = productMap.get(item.productId);
       const parsed = parseSecretItem(item.secretContent || "", product?.type);
       content += `[MỤC ${idx + 1}]: ${product?.title || "Sản phẩm kỹ thuật số"}\n`;
-      if (parsed.isAccount && parsed.username && parsed.password) {
+      if (parsed.isAccount && parsed.username && (parsed.password || parsed.webOtpUrl || parsed.twoFactor || parsed.fullMailToken || parsed.cookieOrToken)) {
         content += `  - Tài khoản / Email: ${parsed.username}\n`;
-        content += `  - Mật khẩu: ${parsed.password}\n`;
+        if (parsed.password) {
+          content += `  - Mật khẩu: ${parsed.password}\n`;
+        }
+        if (parsed.webOtpUrl) {
+          content += `  - Webmail / Link lấy mã OTP: ${parsed.webOtpUrl}\n`;
+        }
         if (parsed.mailPassword) {
           content += `  - Mật khẩu Email gốc (Outlook/Hotmail): ${parsed.mailPassword}\n`;
         }
@@ -711,13 +449,28 @@ export default function SecretDisplay({
           content += `  - Mã bảo mật 2FA Secret Key: ${parsed.twoFactor}\n`;
           content += `  - Lấy mã OTP 6 số đăng nhập tại: https://2fa.live\n`;
         }
+        if (parsed.profile) {
+          content += `  - Hồ sơ / Profile: ${parsed.profile}\n`;
+        }
+        if (parsed.pin) {
+          content += `  - Mã PIN: ${parsed.pin}\n`;
+        }
+        if (parsed.cookieOrToken) {
+          content += `  - Token / Cookie: ${parsed.cookieOrToken}\n`;
+        }
         if (parsed.recoveryEmail) {
           content += `  - Email khôi phục / Kèm theo: ${parsed.recoveryEmail}\n`;
         }
         if (parsed.fullMailToken) {
           content += `  - Chuỗi Full Mail đọc OTP (dán tại https://dongvanfb.net/read_mail_box): ${parsed.fullMailToken}\n`;
         }
-        content += `  - Cú pháp đăng nhập nhanh: ${[parsed.username, parsed.password, parsed.twoFactor].filter(Boolean).join("|")}\n`;
+        const quickParts = [
+          parsed.username,
+          parsed.password,
+          parsed.twoFactor,
+          parsed.webOtpUrl ? `Web OTP: ${parsed.webOtpUrl}` : undefined,
+        ].filter(Boolean);
+        content += `  - Cú pháp đăng nhập nhanh: ${quickParts.join("|")}\n`;
       } else {
         content += `  - Mã bàn giao / Key: ${item.secretContent || ""}\n`;
         if (item.secretContent?.startsWith("sk-")) {
@@ -759,8 +512,14 @@ export default function SecretDisplay({
       .map((item) => {
         if (!item.secretContent) return "";
         const parsed = parseSecretItem(item.secretContent);
-        if (parsed.isAccount && parsed.username && parsed.password) {
-          return [parsed.username, parsed.password, parsed.twoFactor].filter(Boolean).join("|");
+        if (parsed.isAccount && parsed.username) {
+          const parts = [
+            parsed.username,
+            parsed.password,
+            parsed.twoFactor,
+            parsed.webOtpUrl ? `Web OTP: ${parsed.webOtpUrl}` : undefined,
+          ].filter(Boolean);
+          if (parts.length > 0) return parts.join("|");
         }
         return parsed.raw;
       })
@@ -1200,6 +959,7 @@ export default function SecretDisplay({
   const primaryTitle = primaryProduct?.title || "";
   const primarySlug = (primaryProduct as any)?.slug || "";
   const firstSecret = validDeliveredItems[0]?.secretContent || "";
+  const parsedFirstSecret = parseSecretItem(firstSecret, primaryType);
   const instructions = getProductInstructions(primaryType, primaryTitle, firstSecret, primarySlug);
 
   const isCodexProduct = isCodexCreditTopupProduct({
@@ -1210,6 +970,7 @@ export default function SecretDisplay({
 
   const isApiKeyProduct =
     !isCodexProduct &&
+    !parsedFirstSecret.isAccount &&
     (primarySlug.includes("claude") ||
       primarySlug.includes("deepseek") ||
       (primarySlug.includes("api") && !primarySlug.includes("codex")) ||
@@ -1316,8 +1077,11 @@ export default function SecretDisplay({
           const isUsernameCopied = copiedId === `${item.id}-user`;
           const isPasswordCopied = copiedId === `${item.id}-pass`;
           const is2faCopied = copiedId === `${item.id}-2fa`;
-          const extractedUrlMatch = !parsed.isAccount ? secretContent.match(/https?:\/\/[^\s"'<>|`]+/i) : null;
-          const extractedUrl = extractedUrlMatch ? extractedUrlMatch[0] : null;
+          const isWebOtpCopied = copiedId === `${item.id}-webotp`;
+          const isTokenCopied = copiedId === `${item.id}-token`;
+          const deliveryBadge = !isLegacySlotNotice ? getDeliveryModeBadgeLabel(parsed.deliveryMode) : null;
+          const extractedUrlMatch = !parsed.isAccount ? parsed.claimUrl || (secretContent.match(/https?:\/\/[^\s"'<>|`]+/i)?.[0] ?? null) : null;
+          const extractedUrl = extractedUrlMatch || null;
 
           return (
             <div
@@ -1335,10 +1099,17 @@ export default function SecretDisplay({
                   </span>
                 </div>
 
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  Đã bàn giao
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {deliveryBadge && (
+                    <span className="inline-flex items-center rounded-full border border-sky-500/25 bg-sky-500/10 px-2.5 py-0.5 text-[10px] font-medium text-sky-600 dark:text-sky-300">
+                      {deliveryBadge}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Đã bàn giao
+                  </span>
+                </div>
               </div>
 
               {isSlotItem && slotInviteEmail && (
@@ -1353,10 +1124,10 @@ export default function SecretDisplay({
                 </div>
               )}
 
-              {/* Secret display content based on format */}
-              {parsed.isAccount && !isLegacySlotNotice && parsed.username && parsed.password ? (
+              {/* Secret display content based on auto-detected format */}
+              {parsed.isAccount && !isLegacySlotNotice && parsed.username && (parsed.password || parsed.webOtpUrl || parsed.twoFactor || parsed.fullMailToken || parsed.cookieOrToken) ? (
                 <div className="space-y-2.5">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className={`grid grid-cols-1 ${parsed.password ? "sm:grid-cols-2" : ""} gap-2.5`}>
                     {/* Username Box */}
                     <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5">
                       <div className="min-w-0">
@@ -1393,43 +1164,108 @@ export default function SecretDisplay({
                     </div>
 
                     {/* Password Box with Masked Secret Toggle */}
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5">
-                      <div className="min-w-0">
-                        <span className="block text-[10px] uppercase font-mono font-semibold text-muted-foreground">
-                          Mật khẩu
-                        </span>
-                        <span className="block font-mono text-xs sm:text-sm font-semibold text-foreground truncate select-all">
-                          {revealedSecrets[`${item.id}-pass`]
-                            ? parsed.password
-                            : "••••••••••••••••"}
-                        </span>
+                    {parsed.password && (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5">
+                        <div className="min-w-0">
+                          <span className="block text-[10px] uppercase font-mono font-semibold text-muted-foreground">
+                            Mật khẩu
+                          </span>
+                          <span className="block font-mono text-xs sm:text-sm font-semibold text-foreground truncate select-all">
+                            {revealedSecrets[`${item.id}-pass`]
+                              ? parsed.password
+                              : "••••••••••••••••"}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleReveal(`${item.id}-pass`)}
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors focus-visible:ring-2 focus-visible:ring-ring border border-border"
+                            aria-label={revealedSecrets[`${item.id}-pass`] ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                            title={revealedSecrets[`${item.id}-pass`] ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                          >
+                            {revealedSecrets[`${item.id}-pass`] ? (
+                              <EyeOff className="h-4 w-4" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(`${item.id}-pass`, parsed.password!, "mật khẩu")}
+                            className={`min-h-[44px] min-w-[44px] flex items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-ring ${
+                              isPasswordCopied
+                                ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                                : "bg-secondary text-foreground hover:bg-secondary/80 border border-border"
+                            }`}
+                            title="Sao chép mật khẩu"
+                            aria-label="Sao chép mật khẩu"
+                          >
+                            {isPasswordCopied ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                <span>Đã chép</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>Chép</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => toggleReveal(`${item.id}-pass`)}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors focus-visible:ring-2 focus-visible:ring-ring border border-border"
-                          aria-label={revealedSecrets[`${item.id}-pass`] ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                          title={revealedSecrets[`${item.id}-pass`] ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                    )}
+                  </div>
+
+                  {/* Web OTP / Webmail Link Box (First-class clickable inbox for Muse AI / Zoom / Netflix / Hotmail links) */}
+                  {parsed.webOtpUrl && (
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-xl border border-sky-500/30 bg-sky-500/5 dark:bg-sky-500/10 p-3 sm:px-3.5 sm:py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <span className="block text-[10px] uppercase font-mono font-bold text-sky-600 dark:text-sky-400">
+                            Webmail / Link lấy mã OTP
+                          </span>
+                          <span className="inline-flex items-center rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                            {parsed.password ? "Lấy mã OTP khi cần" : "Dùng để đăng nhập OTP"}
+                          </span>
+                        </div>
+                        <a
+                          href={parsed.webOtpUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block font-mono text-xs sm:text-sm font-bold text-primary hover:underline truncate select-all"
                         >
-                          {revealedSecrets[`${item.id}-pass`] ? (
-                            <EyeOff className="h-4 w-4" />
-                          ) : (
-                            <Eye className="h-4 w-4" />
-                          )}
-                        </button>
+                          {parsed.webOtpUrl}
+                        </a>
+                        <p className="text-[11px] text-muted-foreground mt-1">
+                          👉 Bấm <strong>Mở Web OTP</strong> để xem hộp thư nhận mã xác minh đăng nhập (nếu hệ thống gửi code về email).
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                        <a
+                          href={parsed.webOtpUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-2 text-xs font-bold text-white transition-colors shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
+                          title="Mở trang Web OTP trong tab mới"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>Mở Web OTP</span>
+                        </a>
                         <button
                           type="button"
-                          onClick={() => handleCopy(`${item.id}-pass`, parsed.password!, "mật khẩu")}
-                          className={`min-h-[44px] min-w-[44px] flex items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-ring ${
-                            isPasswordCopied
+                          onClick={() => handleCopy(`${item.id}-webotp`, parsed.webOtpUrl!, "link Web OTP")}
+                          className={`min-h-[44px] min-w-[44px] flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-ring ${
+                            isWebOtpCopied
                               ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
                               : "bg-secondary text-foreground hover:bg-secondary/80 border border-border"
                           }`}
-                          title="Sao chép mật khẩu"
-                          aria-label="Sao chép mật khẩu"
+                          title="Sao chép link Web OTP"
+                          aria-label="Sao chép link Web OTP"
                         >
-                          {isPasswordCopied ? (
+                          {isWebOtpCopied ? (
                             <>
                               <Check className="h-3.5 w-3.5 text-emerald-500" />
                               <span>Đã chép</span>
@@ -1437,13 +1273,105 @@ export default function SecretDisplay({
                           ) : (
                             <>
                               <Copy className="h-3.5 w-3.5" />
-                              <span>Chép</span>
+                              <span>Chép link</span>
                             </>
                           )}
                         </button>
                       </div>
                     </div>
-                  </div>
+                  )}
+
+                  {/* Profile & PIN Boxes */}
+                  {(parsed.profile || parsed.pin) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {parsed.profile && (
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5">
+                          <div className="min-w-0">
+                            <span className="block text-[10px] uppercase font-mono font-semibold text-muted-foreground">
+                              Hồ sơ (Profile / Slot)
+                            </span>
+                            <span className="block font-mono text-xs sm:text-sm font-semibold text-foreground truncate select-all">
+                              {parsed.profile}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(`${item.id}-profile`, parsed.profile!, "hồ sơ")}
+                            className={`min-h-[44px] min-w-[44px] flex items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold transition-all ${
+                              copiedId === `${item.id}-profile`
+                                ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                                : "bg-secondary text-foreground hover:bg-secondary/80 border border-border"
+                            }`}
+                          >
+                            {copiedId === `${item.id}-profile` ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                            <span>{copiedId === `${item.id}-profile` ? "Đã chép" : "Chép"}</span>
+                          </button>
+                        </div>
+                      )}
+                      {parsed.pin && (
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5">
+                          <div className="min-w-0">
+                            <span className="block text-[10px] uppercase font-mono font-semibold text-muted-foreground">
+                              Mã PIN
+                            </span>
+                            <span className="block font-mono text-xs sm:text-sm font-semibold text-foreground truncate select-all">
+                              {parsed.pin}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(`${item.id}-pin`, parsed.pin!, "mã PIN")}
+                            className={`min-h-[44px] min-w-[44px] flex items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold transition-all ${
+                              copiedId === `${item.id}-pin`
+                                ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                                : "bg-secondary text-foreground hover:bg-secondary/80 border border-border"
+                            }`}
+                          >
+                            {copiedId === `${item.id}-pin` ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                            <span>{copiedId === `${item.id}-pin` ? "Đã chép" : "Chép"}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Cookie / Token / Session Box */}
+                  {parsed.cookieOrToken && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <span className="block text-[10px] uppercase font-mono font-semibold text-muted-foreground">
+                          Cookie / Token đăng nhập
+                        </span>
+                        <span className="block font-mono text-xs sm:text-sm font-semibold text-foreground truncate select-all">
+                          {revealedSecrets[`${item.id}-token`]
+                            ? parsed.cookieOrToken
+                            : "••••••••••••••••••••"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => toggleReveal(`${item.id}-token`)}
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors border border-border"
+                          aria-label={revealedSecrets[`${item.id}-token`] ? "Ẩn token" : "Hiện token"}
+                        >
+                          {revealedSecrets[`${item.id}-token`] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(`${item.id}-token`, parsed.cookieOrToken!, "token/cookie")}
+                          className={`min-h-[44px] min-w-[44px] flex items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold transition-all ${
+                            isTokenCopied
+                              ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                              : "bg-secondary text-foreground hover:bg-secondary/80 border border-border"
+                          }`}
+                        >
+                          {isTokenCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                          <span>{isTokenCopied ? "Đã chép" : "Chép"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* 2FA Secret Key Box (e.g. for ChatGPT Plus / 2FA Accounts) */}
                   {parsed.twoFactor && (
@@ -1668,7 +1596,14 @@ export default function SecretDisplay({
                       onClick={() =>
                         handleCopy(
                           item.id,
-                          [parsed.username, parsed.password, parsed.twoFactor].filter(Boolean).join("|"),
+                          [
+                            parsed.username,
+                            parsed.password,
+                            parsed.twoFactor,
+                            parsed.webOtpUrl ? `Web OTP: ${parsed.webOtpUrl}` : undefined,
+                          ]
+                            .filter(Boolean)
+                            .join("|"),
                           "trọn bộ tài khoản"
                         )
                       }
@@ -1679,12 +1614,30 @@ export default function SecretDisplay({
                       {isCopied ? (
                         <>
                           <Check className="h-3.5 w-3.5" />
-                          <span>Đã sao chép trọn bộ (Email | Pass{parsed.twoFactor ? " | 2FA" : ""})!</span>
+                          <span>
+                            Đã sao chép trọn bộ ({[
+                              "Email",
+                              parsed.password ? "Pass" : null,
+                              parsed.twoFactor ? "2FA" : null,
+                              parsed.webOtpUrl ? "Web OTP" : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" | ")})!
+                          </span>
                         </>
                       ) : (
                         <>
                           <Copy className="h-3.5 w-3.5" />
-                          <span>Sao chép cả tài khoản & mật khẩu (dạng user|pass{parsed.twoFactor ? "|2fa" : ""})</span>
+                          <span>
+                            Sao chép trọn bộ ({[
+                              "user",
+                              parsed.password ? "pass" : null,
+                              parsed.twoFactor ? "2fa" : null,
+                              parsed.webOtpUrl ? "webotp" : null,
+                            ]
+                              .filter(Boolean)
+                              .join("|")})
+                          </span>
                         </>
                       )}
                     </button>
