@@ -66,7 +66,13 @@ export default function ProductDetailTabs({
   const isChatGPTFree = slugLower.includes("free") || titleLower.includes("free") || slugLower.includes("verify-phone");
   const isChatGPTBusiness = slugLower.includes("business") || titleLower.includes("business") || slugLower.includes("slot");
   const isChatGPTRealBHF = (isChatGPTBHF || slugLower.includes("bhf") || titleLower.includes("bhf")) && !isChatGPTBusiness && !isChatGPTFree;
-  const isChatGPTReal24H = isChatGPT && !isChatGPTFree && !isChatGPTBusiness && !isChatGPTRealBHF;
+  const isChatGPTKBH =
+    isChatGPT &&
+    !isChatGPTFree &&
+    !isChatGPTBusiness &&
+    !isChatGPTRealBHF &&
+    (slugLower.includes("kbh") || titleLower.includes("kbh") || titleLower.includes("trải nghiệm"));
+  const isChatGPTReal24H = isChatGPT && !isChatGPTFree && !isChatGPTBusiness && !isChatGPTRealBHF && !isChatGPTKBH;
 
   const isCapCut = slugLower.includes("capcut") || titleLower.includes("capcut");
   const isCapCut7D = isCapCut && (slugLower.includes("7-ngay") || titleLower.includes("7 day") || titleLower.includes("7 ngày"));
@@ -295,6 +301,8 @@ console.log(res.choices[0].message.content);`,
                     ? "Bảo hành đăng nhập 24H"
                     : isChatGPTBusiness || isChatGPTRealBHF
                     ? "Bảo hành 1 đổi 1 suốt 30 ngày"
+                    : isChatGPTKBH
+                    ? "Bao đăng nhập 1–2H (Gói KBH)"
                     : "Bảo hành đăng nhập 24H (Gói tiết kiệm)"}
                 </span>
               </div>
@@ -310,6 +318,8 @@ console.log(res.choices[0].message.content);`,
                       ? "Tài khoản sai mật khẩu hoặc chưa xác minh SĐT quốc tế trong 24h đầu."
                       : isChatGPTBusiness || isChatGPTRealBHF
                       ? "Tài khoản mất Plus / lỗi Workspace hoặc không đăng nhập được trong suốt 30 ngày."
+                      : isChatGPTKBH
+                      ? "Tài khoản sai mật khẩu, lỗi 2FA hoặc chưa có Plus trong 1–2 giờ đầu kể từ lúc nhận."
                       : "Tài khoản sai mật khẩu hoặc chưa có Plus trong 24 giờ đầu kể từ lúc nhận."}
                   </p>
                 </div>
@@ -322,12 +332,14 @@ console.log(res.choices[0].message.content);`,
                   <p className="text-muted-foreground leading-relaxed">
                     {isChatGPTBusiness
                       ? "Tự ý rời Workspace (Leave Workspace), đổi email hoặc can thiệp cài đặt thanh toán."
+                      : isChatGPTKBH
+                      ? "Tụt Plus sau khi đã đăng nhập thành công (gói KBH), bấm 'Continue with Google', hoặc vi phạm chính sách OpenAI."
                       : "Tự ý xóa mã bảo mật 2FA, đổi email gốc, hủy gói hoặc vi phạm chính sách OpenAI."}
                   </p>
                 </div>
               </div>
 
-              {isChatGPTReal24H && (
+              {(isChatGPTReal24H || isChatGPTKBH) && (
                 <p className="text-xs text-muted-foreground pt-1">
                   Cần bảo hành trọn 30 ngày? Xem{" "}
                   <Link href="/products/chatgpt-plus-1-thang-bhf" className="text-primary font-semibold hover:underline">
