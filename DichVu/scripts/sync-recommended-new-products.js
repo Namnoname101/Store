@@ -102,14 +102,35 @@ const RESTOCK_UPDATES = [
   },
   {
     slug: "capcut-pro-30-ngay",
-    prependAlternatives: [
+    primary: { supplierCode: "DKEY_API", supplierProductCode: "6b1eb3414c57c98099c26654", defaultCost: 35000 },
+    alternatives: [
       { supplierCode: "DKEY_API", supplierProductCode: "6b1d47e2160111bfb67862b5", supplierPrice: 35000 },
+      { supplierCode: "DKEY_API", supplierProductCode: "6a339d1b086ed556b9f71e01", supplierPrice: 35000 },
+      { supplierCode: "XOAINON_API", supplierProductCode: "local_35", supplierPrice: 39000 },
+      { supplierCode: "DKEY_API", supplierProductCode: "6b0a346295c1656488e2b202", supplierPrice: 40000 },
+      { supplierCode: "DKEY_API", supplierProductCode: "6b1a8e6df3c9ec2ad66dd1fb", supplierPrice: 43000 },
       { supplierCode: "KHOMMO_API", supplierProductCode: "3393", supplierPrice: 44270 },
     ],
+    replaceAlternatives: true,
     isActive: true,
-    warrantyPolicy: "Bảo hành trọn 30 ngày cho 1 thiết bị đăng nhập theo đúng hướng dẫn sử dụng.",
+    warrantyPolicy: "Bảo hành trọn 30 ngày (hoặc 28–30 ngày theo lô NCC) cho tối đa 1–2 thiết bị đăng nhập theo đúng hướng dẫn sử dụng.",
     supplierNotes:
-      "Tài khoản cấp sẵn CapCut Pro 30 ngày, không tự ý đổi thông tin bảo mật hoặc đăng nhập vượt quá số thiết bị cho phép.",
+      "Tài khoản cấp sẵn CapCut Pro 30 ngày. Cập nhật app CapCut bản mới nhất trước khi login; chỉ đăng nhập tối đa 1–2 thiết bị, không đổi thông tin bảo mật.",
+  },
+  {
+    slug: "capcut-pro-7-ngay",
+    primary: { supplierCode: "DKEY_API", supplierProductCode: "6b095d646cfddfc09be0de70", defaultCost: 7000 },
+    alternatives: [
+      { supplierCode: "KHOMMO_API", supplierProductCode: "3394", supplierPrice: 5700 },
+      { supplierCode: "XOAINON_API", supplierProductCode: "local_21", supplierPrice: 5900 },
+      { supplierCode: "DKEY_API", supplierProductCode: "6acb958cfac01298229766cc", supplierPrice: 6000 },
+      { supplierCode: "DKEY_API", supplierProductCode: "6b0657b82f6c7c4988e0fcb3", supplierPrice: 7000 },
+      { supplierCode: "KHOMMO_API", supplierProductCode: "3446", supplierPrice: 8930 },
+    ],
+    replaceAlternatives: true,
+    warrantyPolicy: "Bảo hành gói Pro 7 ngày cho 1 thiết bị đăng nhập đúng hướng dẫn.",
+    supplierNotes:
+      "Tài khoản CapCut Pro 7 ngày cấp sẵn (tự mở lại khi bất kỳ nguồn DKey/KhoMMO/XoàiNon về hàng); chỉ đăng nhập 1 thiết bị.",
   },
   {
     slug: "elevenlabs-redeem-131k-credit",
