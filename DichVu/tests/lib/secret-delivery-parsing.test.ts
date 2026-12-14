@@ -77,6 +77,19 @@ describe("Customer Delivery Credential Parsing & Supplier Normalization", () => 
       const parsed = parseSecretItem(notice);
       expect(parsed.isAccount).toBe(false);
     }
+
+    const linkWithPipeNote = parseSecretItem(
+      "https://t.me/+InviteLinkTeleVip888 | session_token_xyz999"
+    );
+    expect(linkWithPipeNote.isAccount).toBe(false);
+
+    const claimWithPipeNote = parseSecretItem(
+      "https://families.google.com/join/abc | Ghi chú: Mở đúng Gmail chính chủ",
+      "COURSE_LINK"
+    );
+    expect(claimWithPipeNote.isAccount).toBe(false);
+    expect(claimWithPipeNote.deliveryMode).toBe("CLAIM_LINK");
+    expect(claimWithPipeNote.claimUrl).toBe("https://families.google.com/join/abc");
   });
 
   it("parses #ORD221103 Muse AI (`email Web OTP: url Password: pass`) and swapped/multi-line/unlabeled variants accurately without treating 'Web' as password", () => {

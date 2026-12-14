@@ -1234,7 +1234,7 @@ export default function SecretDisplay({
                           href={parsed.webOtpUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="block font-mono text-xs sm:text-sm font-bold text-primary hover:underline truncate select-all"
+                          className="block font-mono text-xs sm:text-sm font-bold text-sky-700 dark:text-sky-300 hover:underline truncate select-all"
                         >
                           {parsed.webOtpUrl}
                         </a>

@@ -473,6 +473,7 @@ function finalizeAccountResult(
   raw: string
 ): ParsedSecretCredential | null {
   if (!acc.username) return null;
+  if (/^https?:\/\//i.test(acc.username)) return null;
   if (SUPPLIER_NON_VALUE_USERNAME.test(acc.username)) return null;
   if (acc.password && SUPPLIER_NON_VALUE_PASSWORD.test(acc.password)) return null;
 
@@ -773,7 +774,7 @@ export function parseSecretItem(content: string, _type?: string): ParsedSecretCr
   // 1. Direct Pipe-Separated Record (`u|p`, `u|p|2fa`, `u|Web OTP: url|p`, `u|p|Full Mail: ...`)
   if (trimmed.includes("|")) {
     const parts = trimmed.split("|").map(cleanSecretToken).filter(Boolean);
-    if (parts.length >= 2) {
+    if (parts.length >= 2 && !/^https?:\/\//i.test(parts[0])) {
       // Check if pipe-delimited string contains labeled fields anywhere (`Email: ... | Web OTP: ... | Pass: ...`)
       if (
         parts.some((seg) =>
