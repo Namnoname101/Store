@@ -11,6 +11,7 @@ import { DbotAdapter } from "./adapters/dbot.adapter";
 import { KhoMmoAdapter } from "./adapters/khommo.adapter";
 import { XoaiNonAdapter } from "./adapters/xoainon.adapter";
 import { CaidatLocketAdapter } from "./adapters/caidat-locket.adapter";
+import { DShopApiAdapter } from "./adapters/dshop.adapter";
 
 const adapterRegistry = new Map<string, ISupplierAdapter>();
 
@@ -28,6 +29,7 @@ function initDefaultAdapters(): void {
   const khommo = new KhoMmoAdapter();
   const xoainon = new XoaiNonAdapter();
   const caidatLocket = new CaidatLocketAdapter();
+  const dshop = new DShopApiAdapter();
 
   adapterRegistry.set(SupplierType.TAPHOAMMO, taphoa);
   adapterRegistry.set(SupplierType.TRUMTHE, trumthe);
@@ -59,6 +61,8 @@ function initDefaultAdapters(): void {
   adapterRegistry.set("CHODAUMOI", dbot);
   adapterRegistry.set("KHOMMO_API", khommo);
   adapterRegistry.set("KHOMMO", khommo);
+  adapterRegistry.set(SupplierType.DSHOP_API, dshop);
+  adapterRegistry.set("DSHOP", dshop);
 }
 
 initDefaultAdapters();

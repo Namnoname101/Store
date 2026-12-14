@@ -422,6 +422,18 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
     docsUrl: "https://chatgpt.com",
   },
 
+  "chatgpt-plus-1-thang-kbh": {
+    title: "Hướng dẫn đăng nhập ChatGPT Plus 1 Tháng Trải Nghiệm (Gói Không Bảo Hành - KBH)",
+    steps: [
+      "Bước 1: Truy cập https://chatgpt.com hoặc mở app ChatGPT chính thức, bấm 'Log in' và nhập trực tiếp Email | Mật khẩu ở khung bàn giao (TUYỆT ĐỐI KHÔNG bấm 'Continue with Google' hoặc Apple).",
+      "Bước 2: Nếu hệ thống yêu cầu mã OTP 6 số, sao chép chuỗi 2FA Secret được cấp ở trên, mở https://2fa.live dán vào để lấy mã đăng nhập ngay.",
+      "Bước 3: Sau khi vào được tài khoản, kiểm tra huy hiệu 'ChatGPT Plus' ở góc trái để sử dụng GPT-6 series (Astra, Sol, Luna), GPT-5 Reasoning, OpenAI o3/o1 và GPT-4.5 High-EQ.",
+      "Bước 4: Khuyến nghị vào Settings > Security thêm Passkey cá nhân để tiện đăng nhập lại về sau và sao lưu các đoạn chat quan trọng.",
+    ],
+    note: "LƯU Ý GÓI TRẢI NGHIỆM (KBH - KHÔNG BẢO HÀNH): Hỗ trợ kiểm tra & bao đăng nhập đúng tài khoản có ChatGPT Plus trong 1–2 giờ đầu kể từ khi nhận đơn. Sau khi đăng nhập thành công không bảo hành trường hợp tụt Plus giữa kỳ hoặc khóa tài khoản do tự đổi thông tin/vi phạm chính sách OpenAI; nếu cần dùng ổn định lâu dài nên chọn gói ChatGPT Plus BHF 30 Ngày.",
+    docsUrl: "https://chatgpt.com",
+  },
+
   "slot-chatgpt-business-1-thang": {
     title: "Hướng dẫn tham gia Slot ChatGPT Business X2 Quota Chính Chủ (BHF 30 Ngày)",
     steps: [
@@ -1864,6 +1876,9 @@ function resolveBaseProductInstruction(params: {
     }
     if (cleanSlug.includes("bh7d") || cleanTitle.includes("7 ngày")) {
       return PRODUCT_GUIDES["chatgpt-plus-1-thang-bh7d"];
+    }
+    if (cleanSlug.includes("kbh") || cleanTitle.includes("kbh") || cleanTitle.includes("trải nghiệm")) {
+      return PRODUCT_GUIDES["chatgpt-plus-1-thang-kbh"];
     }
     if (cleanSlug.includes("bhf") || cleanTitle.includes("bhf") || cleanTitle.includes("bảo hành full")) {
       return PRODUCT_GUIDES["chatgpt-plus-1-thang-bhf"];

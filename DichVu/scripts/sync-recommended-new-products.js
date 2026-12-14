@@ -240,6 +240,27 @@ const NEW_PRODUCTS = [
     supplierNotes: "Email|Pass|2FA mail iCloud, KHÔNG bấm Continue with Google, bảo hành 12h đầu, đổi email & thêm Passkey trước khi đổi 2FA.",
   },
   {
+    slug: "chatgpt-plus-1-thang-kbh",
+    title: "Tài Khoản ChatGPT Plus 1 Tháng Trải Nghiệm (GPT-6 / o3 · KBH)",
+    categoryGroup: "ai-tool",
+    type: "ACCOUNT",
+    thumbnailUrl: "/images/products/chatgpt-plus.svg",
+    price: 69000,
+    originalPrice: 149000,
+    primary: { supplierCode: "DSHOP_API", supplierProductCode: "cmu6dxw09007m01mtquq7rauh", defaultCost: 30000 },
+    alternatives: [
+      { supplierCode: "XOAINON_API", supplierProductCode: "local_67", supplierPrice: 42800 },
+    ],
+    description: [
+      "• Hình thức nhận: Giao tài khoản ChatGPT Plus cấp sẵn định dạng Email|Mật khẩu|2FA (hoặc kèm hướng dẫn OTP mail iCloud/Gmail từ kho dự phòng), giá trải nghiệm siêu tiết kiệm.",
+      "• Mô hình hỗ trợ: Truy cập đầy đủ GPT-6 series (Astra, Sol, Luna), GPT-5 Reasoning, OpenAI o3, o1, GPT-4.5 High-EQ, Canvas và tạo ảnh nâng cao.",
+      "• Hướng dẫn đăng nhập: Truy cập https://chatgpt.com bấm Log in bằng Email & Mật khẩu (KHÔNG bấm 'Continue with Google' / Apple), lấy mã OTP 6 số bằng Secret 2FA tại https://2fa.live.",
+      "• Chính sách gói Trải Nghiệm (KBH): Bao đăng nhập thành công & kiểm tra đúng gói Plus trong 1–2 giờ đầu nhận đơn; không bảo hành tụt gói giữa tháng — khuyến nghị thêm Passkey bảo mật và sao lưu chat quan trọng.",
+    ].join("\n"),
+    warrantyPolicy: "Bao đăng nhập đúng tài khoản ChatGPT Plus trong 1–2 giờ đầu; gói KBH không bảo hành tụt gói sau khi đã sử dụng.",
+    supplierNotes: "Email|Pass|2FA (iCloud/Gmail), KHÔNG bấm Continue with Google, 2FA lấy OTP tại 2fa.live, cho phép thêm Passkey/đổi bảo mật; gói KBH không bảo hành tụt.",
+  },
+  {
     slug: "adobe-all-apps-1-thang-bh7d",
     title: "Adobe Creative Cloud All Apps 1 Tháng Full Quyền (BH 7 Ngày)",
     categoryGroup: "hoc-tap-phan-mem",

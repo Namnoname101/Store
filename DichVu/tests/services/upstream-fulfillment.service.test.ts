@@ -343,6 +343,75 @@ describe("Automated Upstream Fulfillment Pipeline", () => {
       expect(items.length).toBe(0);
     });
 
+    it("fails over to XOAINON_API after one INSUFFICIENT_BALANCE response", async () => {
+      const fallbackCode = "TEST_XOAINON_FALLBACK";
+      const fallbackAdapter = new MockSupplierAdapter();
+      fallbackAdapter.setBalance(500000);
+      fallbackAdapter.setProduct("XOAI_SKU_1", {
+        name: "Fallback Item",
+        price: 50000,
+        inStock: 10,
+        keys: ["FALLBACK-KEY-1"],
+      });
+      registerSupplierAdapter("XOAINON_API", fallbackAdapter);
+      mockAdapter.simulateError("INSUFFICIENT_BALANCE");
+
+      const mapping = await prisma.supplierProductMapping.findFirst({
+        where: { productId: testDropshipProductId, supplierId: testSupplierId },
+      });
+      const fallbackSupplier = await prisma.supplier.create({
+        data: {
+          name: "Test XoaiNon Fallback",
+          code: fallbackCode,
+          type: "XOAINON_API",
+          baseUrl: "https://mock.xoainon.test",
+          apiKey: "mock-xoainon-key",
+          currentBalance: 500000,
+          isActive: true,
+        },
+      });
+
+      try {
+        await prisma.supplierProductMapping.update({
+          where: { id: mapping!.id },
+          data: {
+            customConfig: JSON.stringify({
+              alternativeSuppliers: [{
+                supplierCode: fallbackCode,
+                supplierProductCode: "XOAI_SKU_1",
+                supplierPrice: 50000,
+              }],
+            }),
+          },
+        });
+
+        const order = await createOrder({
+          customerEmail: TEST_CUSTOMER_EMAIL,
+          items: [{ productId: testDropshipProductId, quantity: 1 }],
+        });
+        await prisma.order.update({
+          where: { id: order.id },
+          data: { status: OrderStatus.PAID, paidAt: new Date() },
+        });
+
+        const result = await fulfillOrderViaUpstream(order.id);
+        expect(result.success).toBe(true);
+        expect(result.status).toBe(UpstreamStatus.COMPLETED);
+        expect(mockAdapter.getPurchaseLog()).toHaveLength(1);
+        expect(fallbackAdapter.getPurchaseLog()).toHaveLength(1);
+        const items = await prisma.productItem.findMany({ where: { orderId: order.id } });
+        expect(items.map((entry) => entry.secretContent)).toEqual(["FALLBACK-KEY-1"]);
+      } finally {
+        await prisma.supplierProductMapping.update({
+          where: { id: mapping!.id },
+          data: { customConfig: null },
+        });
+        await prisma.supplier.delete({ where: { id: fallbackSupplier.id } });
+        resetAdapterRegistry();
+        registerSupplierAdapter(TEST_SUPPLIER_TYPE, mockAdapter);
+      }
+    });
+
     it("handles missing supplier mapping by failing gracefully", async () => {
       const order = await createOrder({
         customerEmail: TEST_CUSTOMER_EMAIL,

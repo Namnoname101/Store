@@ -101,7 +101,13 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     isChatGPT &&
     (slugLower.includes("bhf") || titleLower.includes("bhf") || titleLower.includes("bảo hành full")) &&
     !isChatGPTBusiness;
-  const isChatGPTPlus24H = isChatGPT && !isChatGPTFree && !isChatGPTBusiness && !isChatGPTPlusBHF;
+  const isChatGPTPlusKBH =
+    isChatGPT &&
+    (slugLower.includes("kbh") || titleLower.includes("kbh")) &&
+    !isChatGPTBusiness &&
+    !isChatGPTPlusBHF;
+  const isChatGPTPlus24H =
+    isChatGPT && !isChatGPTFree && !isChatGPTBusiness && !isChatGPTPlusBHF && !isChatGPTPlusKBH;
 
   const isCapCut = slugLower.includes("capcut") || titleLower.includes("capcut");
   const isCapCut7D = isCapCut && (slugLower.includes("7-ngay") || titleLower.includes("7 ngày"));
@@ -215,6 +221,8 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     ? "Cấp sẵn tài khoản (Dùng 5 thiết bị)"
     : slugLower.includes("netflix")
     ? "Cấp sẵn Tài khoản & Hồ sơ Slot riêng"
+    : isChatGPTPlusKBH
+    ? "Cấp sẵn tài khoản riêng (Email | Pass | 2FA)"
     : isChatGPT
     ? "Cấp sẵn tài khoản riêng (Email | Pass)"
     : isMeitu1Nam
@@ -273,6 +281,8 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     ? "Hạn 14 – 24 ngày"
     : isHiggsfield || isGrammarly || isChatGPTBusiness || isChatGPTPlusBHF || isChatGPTPlus24H
     ? "Hạn 30 ngày (1 tháng)"
+    : isChatGPTPlusKBH
+    ? "Chu kỳ tối đa 30 ngày (Gói KBH)"
     : isILovePDF
     ? "Hạn 12 tháng (1 năm)"
     : isCapCut7D
@@ -393,6 +403,8 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     ? "Bảo hành 25 ngày (1 thiết bị)"
     : isApiKeyProduct
     ? "Bảo hành chuẩn số dư Credit"
+    : isChatGPTPlusKBH
+    ? "Bao đăng nhập 1–2H (Gói KBH)"
     : isChatGPTFree || isChatGPTPlus24H
     ? "Bảo hành đăng nhập 24H"
     : slugLower.includes("muse-ai")

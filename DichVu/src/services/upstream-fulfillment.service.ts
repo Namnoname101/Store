@@ -551,10 +551,10 @@ export async function fulfillOrderViaUpstream(
             break;
           }
 
-          // Fail over immediately if supplier explicitly reports out-of-stock
+          // Fail over immediately when retrying cannot fix this supplier's stock or wallet.
           if (
             typeof lastError === "string" &&
-            /(?:hết\s*hàng|out\s*of\s*stock|sold\s*out|không\s*đủ\s*(?:hàng|số\s*lượng|tồn)|product\s*not\s*found)/i.test(
+            /(?:hết\s*hàng|out\s*of\s*stock|sold\s*out|không\s*đủ\s*(?:hàng|số\s*lượng|tồn)|product\s*not\s*found|INSUFFICIENT_STOCK|STOCK_CHANGED|NOT_FULFILLABLE|PRODUCT_NOT_AVAILABLE|INSUFFICIENT_BALANCE|(?:HTTP\s*)?402|số\s*dư.*không\s*đủ|số\s*dư.*chưa\s*đủ|not\s+enough\s+balance|insufficient\s+balance)/i.test(
               lastError
             )
           ) {
