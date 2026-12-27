@@ -742,6 +742,40 @@ export class ModelApiService {
       }
 
       if (!upstreamTokenId) {
+        try {
+          const listController = new AbortController();
+          const listTimer = setTimeout(() => listController.abort(), this.getTimeoutMs());
+          const listRes = await fetch(
+            `${this.getBaseUrl()}/api/token/?p=1&size=20`,
+            {
+              method: "GET",
+              headers: {
+                Authorization: `Bearer ${this.getSystemToken()}`,
+              },
+              signal: listController.signal,
+            }
+          );
+          clearTimeout(listTimer);
+
+          if (listRes.ok) {
+            const listJson = await listRes.json().catch(() => null);
+            const items = Array.isArray(listJson?.data?.items)
+              ? listJson.data.items
+              : Array.isArray(listJson?.data)
+              ? listJson.data
+              : [];
+            const found = items.find((t: any) => t.name === tokenName);
+            if (found?.id) {
+              upstreamTokenId = found.id;
+              tokenData = found;
+            }
+          }
+        } catch {
+          // Ignore list lookup error, handled below
+        }
+      }
+
+      if (!upstreamTokenId) {
         return {
           success: false,
           error: "Upstream created token successfully but could not resolve token ID",

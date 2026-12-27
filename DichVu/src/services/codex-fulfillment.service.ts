@@ -4,6 +4,14 @@ import { ModelApiService } from "@/services/modelapi/modelapi.service";
 import { computeKeyFingerprint, maskApiKey } from "@/lib/key-security";
 import { extractTopupBindingId } from "@/lib/codex.constants";
 import { isCodexCreditTopupProduct } from "@/lib/product-types";
+import { notifyFulfillmentFailure } from "@/services/telegram-assistant/notification-dispatcher";
+
+function dispatchCodexFailureAlert(orderCode: string, productTitle: string, reason: string) {
+  if (process.env.NODE_ENV === "test" || process.env.VITEST) return;
+  notifyFulfillmentFailure(orderCode, productTitle, reason).catch((err) =>
+    console.error("[TelegramAssistant] notify codex failure err:", err)
+  );
+}
 
 export interface CodexFulfillmentResult {
   success: boolean;
@@ -81,6 +89,7 @@ export async function fulfillCodexCreditOrder(
     }
 
     const primaryCodexItem = codexItems[0];
+    const primaryTitle = primaryCodexItem.product?.title || "API Codex Credit";
 
     // Determine total creditUsd by multiplying unit credit by quantity for all items
     let totalCreditUsd = 0;
@@ -117,6 +126,7 @@ export async function fulfillCodexCreditOrder(
           where: { id: orderId },
           data: { upstreamStatus: UpstreamStatus.FAILED, upstreamError: errorMsg },
         });
+        dispatchCodexFailureAlert(order.orderCode, primaryTitle, errorMsg);
         return {
           success: false,
           status: "FAILED",
@@ -148,10 +158,16 @@ export async function fulfillCodexCreditOrder(
         }
         resolvedBindingId = binding.id;
       } else {
+        const errorMsg = `API Key khách hàng không hợp lệ trên upstream: ${verifyRes.error || "Không tìm thấy hoặc đã bị vô hiệu hóa"}`;
+        await prisma.order.update({
+          where: { id: orderId },
+          data: { upstreamStatus: UpstreamStatus.FAILED, upstreamError: errorMsg },
+        });
+        dispatchCodexFailureAlert(order.orderCode, primaryTitle, errorMsg);
         return {
           success: false,
           status: "FAILED",
-          error: `API Key khách hàng không hợp lệ trên upstream: ${verifyRes.error || "Không tìm thấy hoặc đã bị vô hiệu hóa"}`,
+          error: errorMsg,
         };
       }
     }
@@ -188,6 +204,7 @@ export async function fulfillCodexCreditOrder(
           where: { id: orderId },
           data: { upstreamStatus: UpstreamStatus.FAILED, upstreamError: errorMsg },
         });
+        dispatchCodexFailureAlert(order.orderCode, primaryTitle, errorMsg);
         return {
           success: false,
           status: "FAILED",
@@ -353,6 +370,11 @@ export async function fulfillCodexCreditOrder(
           upstreamError: topupResult.error,
         },
       });
+      dispatchCodexFailureAlert(
+        topupOrder.order.orderCode,
+        topupOrder.order.orderItems?.[0]?.product?.title || "API Codex Credit",
+        topupResult.error || "Lỗi nạp hạn mức API Codex"
+      );
 
       return {
         success: false,
@@ -378,6 +400,11 @@ export async function fulfillCodexCreditOrder(
         upstreamError: errorMsg,
       },
     });
+    dispatchCodexFailureAlert(
+      topupOrder.order.orderCode,
+      topupOrder.order.orderItems?.[0]?.product?.title || "API Codex Credit",
+      errorMsg
+    );
 
     return {
       success: false,

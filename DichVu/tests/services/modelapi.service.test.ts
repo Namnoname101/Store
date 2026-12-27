@@ -671,6 +671,76 @@ describe("ModelApiService & TokenMutex Tests", () => {
       }
     });
 
+    it("should fall back to paginated /api/token/ list when /api/token/search returns empty", async () => {
+      globalThis.fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        const urlStr = url.toString();
+        const method = init?.method || "GET";
+
+        if (urlStr.endsWith("/api/token/") && method === "POST") {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, message: "" }),
+          });
+        }
+
+        if (urlStr.includes("/api/token/search?") && method === "GET") {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: { items: [] } }),
+          });
+        }
+
+        if (urlStr.includes("/api/token/?p=1&size=20") && method === "GET") {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: {
+                items: [
+                  {
+                    id: 998878,
+                    name: "fallback_list_codex",
+                    key: "xyz9**********1234",
+                    group: "codex_không_lag",
+                    remain_quota: 5000000,
+                  },
+                ],
+              },
+            }),
+          });
+        }
+
+        if (urlStr.includes("/api/token/998878/key") && method === "POST") {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: { key: "fallback_secret_key_998878" },
+            }),
+          });
+        }
+
+        return Promise.reject(new Error("Unexpected endpoint: " + method + " " + urlStr));
+      });
+
+      const res = await ModelApiService.createCustomerKey({
+        creditUsd: 10,
+        name: "fallback_list_codex",
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.key).toBe("sk-fallback_secret_key_998878");
+      expect(res.upstreamTokenId).toBe(998878);
+
+      if (res.bindingId) {
+        createdBindingIds.push(res.bindingId);
+      }
+    });
+
     it("should return error when upstream token creation fails", async () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: false,
