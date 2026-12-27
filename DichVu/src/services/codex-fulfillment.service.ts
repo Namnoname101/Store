@@ -1,16 +1,137 @@
-import prisma from "@/lib/prisma";
-import { ItemStatus, UpstreamStatus } from "@/lib/prisma";
+import prisma, { ItemStatus, SyncSnapshotStatus, UpstreamStatus } from "@/lib/prisma";
 import { ModelApiService } from "@/services/modelapi/modelapi.service";
 import { computeKeyFingerprint, maskApiKey } from "@/lib/key-security";
 import { extractTopupBindingId } from "@/lib/codex.constants";
 import { isCodexCreditTopupProduct } from "@/lib/product-types";
-import { notifyFulfillmentFailure } from "@/services/telegram-assistant/notification-dispatcher";
+import {
+  notifyCodexMasterBalanceAlert,
+  notifyFulfillmentFailure,
+} from "@/services/telegram-assistant/notification-dispatcher";
+
+const PERIODIC_LOW_BALANCE_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+let lastPeriodicLowBalanceAlertAt = 0;
 
 function dispatchCodexFailureAlert(orderCode: string, productTitle: string, reason: string) {
   if (process.env.NODE_ENV === "test" || process.env.VITEST) return;
-  notifyFulfillmentFailure(orderCode, productTitle, reason).catch((err) =>
+  const enrichedReason = /insufficient|balance|quota|không\s*đủ/i.test(reason)
+    ? `${reason} — Tài khoản tổng modelapi.vn hết/thiếu số dư; hãy nạp thêm rồi bấm 🔄 Thử lại đơn này để cấp tự động.`
+    : reason;
+  notifyFulfillmentFailure(orderCode, productTitle, enrichedReason).catch((err) =>
     console.error("[TelegramAssistant] notify codex failure err:", err)
   );
+}
+
+/**
+ * Syncs ModelApiSyncSnapshot from live ModelAPI balance and alerts admin on Telegram
+ * after delivering Codex credits/keys to customers whenever master balance is low
+ * or lower than issued/remaining customer quota.
+ */
+export async function syncSnapshotAndNotifyCodexLowBalance(opts?: {
+  orderCode?: string;
+  creditUsd?: number;
+  maskedKey?: string;
+  actionLabel?: string;
+  isPeriodic?: boolean;
+}): Promise<{
+  checked: boolean;
+  alerted: boolean;
+  status: string;
+  sourceBalanceUsd: number;
+  liveRemainUsd: number | null;
+}> {
+  const [sourceBalance, activeRemain, activeBindings] = await Promise.all([
+    ModelApiService.fetchSourceBalance(),
+    ModelApiService.fetchActiveTokensRemainSummary().catch(() => ({
+      success: false,
+      activeCount: 0,
+      totalRemainQuota: 0,
+      totalRemainUsd: 0,
+    })),
+    prisma.customerApiKeyBinding.findMany({ where: { status: "ACTIVE" } }),
+  ]);
+
+  if (!sourceBalance?.success) {
+    return {
+      checked: false,
+      alerted: false,
+      status: "UNKNOWN",
+      sourceBalanceUsd: 0,
+      liveRemainUsd: null,
+    };
+  }
+
+  const totalCustomerObligationQuota = activeBindings.reduce(
+    (sum, b) => sum + ModelApiService.usdToQuota(b.totalCreditUsd),
+    0
+  );
+  const sourceQuotaTotal = Number(sourceBalance.quota || 0);
+  const sourceQuotaUsed = Number(sourceBalance.usedQuota || 0);
+  const sourceBalanceUsd = Number(sourceBalance.balanceUsd || 0);
+
+  let status: string = SyncSnapshotStatus.HEALTHY;
+  if (totalCustomerObligationQuota > 0) {
+    const ratio = sourceQuotaTotal / totalCustomerObligationQuota;
+    if (ratio < 1.0) status = SyncSnapshotStatus.CRITICAL;
+    else if (ratio < 1.2) status = SyncSnapshotStatus.WARNING_LOW_BALANCE;
+  }
+
+  await prisma.modelApiSyncSnapshot
+    .create({
+      data: {
+        sourceQuotaTotal,
+        sourceQuotaUsed,
+        sourceBalanceUsd,
+        totalCustomerObligationQuota,
+        status,
+      },
+    })
+    .catch((err) => console.warn("[CodexSnapshot] Failed to persist snapshot:", err?.message || err));
+
+  const envLowFloor = Number(process.env.MODELAPI_LOW_BALANCE_USD);
+  const lowFloorUsd = envLowFloor > 0 ? envLowFloor : 50;
+  const envCriticalFloor = Number(process.env.MODELAPI_CRITICAL_BALANCE_USD);
+  const criticalFloorUsd = envCriticalFloor > 0 ? envCriticalFloor : 25;
+  const liveRemainUsd = activeRemain.success ? Number(activeRemain.totalRemainUsd || 0) : null;
+
+  let shouldAlert = false;
+  if (opts?.isPeriodic) {
+    const cooldownElapsed = Date.now() - lastPeriodicLowBalanceAlertAt >= PERIODIC_LOW_BALANCE_COOLDOWN_MS;
+    const isCriticalBalance =
+      sourceBalanceUsd < criticalFloorUsd ||
+      (liveRemainUsd !== null && sourceBalanceUsd < liveRemainUsd * 0.6 && sourceBalanceUsd < lowFloorUsd);
+    shouldAlert = cooldownElapsed && isCriticalBalance;
+  } else {
+    const isShortVsOrder = typeof opts?.creditUsd === "number" && sourceBalanceUsd < opts.creditUsd;
+    const isShortVsLiveRemain = liveRemainUsd !== null && sourceBalanceUsd < liveRemainUsd;
+    const isBelowFloor = sourceBalanceUsd < lowFloorUsd;
+    shouldAlert = isShortVsOrder || isShortVsLiveRemain || isBelowFloor;
+  }
+
+  if (!shouldAlert) {
+    return { checked: true, alerted: false, status, sourceBalanceUsd, liveRemainUsd };
+  }
+
+  const deficitOrder = typeof opts?.creditUsd === "number" ? Math.max(0, opts.creditUsd - sourceBalanceUsd) : 0;
+  const deficitLive = liveRemainUsd !== null ? Math.max(0, liveRemainUsd - sourceBalanceUsd) : 0;
+  const deficitFloor = Math.max(0, lowFloorUsd - sourceBalanceUsd);
+  const recommendedTopupUsd = Math.max(20, Math.ceil(Math.max(deficitOrder, deficitLive, deficitFloor)));
+
+  const sent = await notifyCodexMasterBalanceAlert({
+    orderCode: opts?.orderCode,
+    creditUsd: opts?.creditUsd,
+    maskedKey: opts?.maskedKey,
+    actionLabel: opts?.actionLabel,
+    sourceBalanceUsd,
+    liveRemainUsd,
+    lowFloorUsd,
+    recommendedTopupUsd,
+  });
+
+  if (sent && opts?.isPeriodic) {
+    lastPeriodicLowBalanceAlertAt = Date.now();
+  }
+
+  return { checked: true, alerted: Boolean(sent), status, sourceBalanceUsd, liveRemainUsd };
 }
 
 export interface CodexFulfillmentResult {
@@ -259,6 +380,15 @@ export async function fulfillCodexCreditOrder(
         },
       });
 
+      if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
+        await syncSnapshotAndNotifyCodexLowBalance({
+          orderCode: order.orderCode,
+          creditUsd,
+          maskedKey: maskApiKey(deliveredRawKey),
+          actionLabel: "Tạo Key Codex mới",
+        }).catch((err) => console.warn("[CodexBalanceCheck] Post-create check err:", err?.message || err));
+      }
+
       return {
         success: true,
         status: "COMPLETED",
@@ -345,6 +475,15 @@ export async function fulfillCodexCreditOrder(
             orderId: orderId,
           },
         });
+      }
+
+      if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
+        await syncSnapshotAndNotifyCodexLowBalance({
+          orderCode: topupOrder.order.orderCode,
+          creditUsd: topupOrder.creditUsd,
+          maskedKey: topupOrder.binding.maskedKey,
+          actionLabel: "Nạp thêm Key Codex",
+        }).catch((err) => console.warn("[CodexBalanceCheck] Post-topup check err:", err?.message || err));
       }
 
       return {

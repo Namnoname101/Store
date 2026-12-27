@@ -6,6 +6,7 @@ import {
   notifyAutoPilotSyncSummary,
   type AutoPilotSyncEvent,
 } from "@/services/telegram-assistant/notification-dispatcher";
+import { syncSnapshotAndNotifyCodexLowBalance } from "@/services/codex-fulfillment.service";
 
 /**
  * Out-of-stock auto-hide grace window: keep temporarily out-of-stock products visible
@@ -694,6 +695,17 @@ export async function syncAllActiveSuppliers(): Promise<BulkSyncResult> {
   if (allEvents.length > 0) {
     await notifyAutoPilotSyncSummary(allEvents).catch((err) => {
       console.warn("[AutoPilot] Failed to dispatch batched Telegram summary:", err?.message || err);
+    });
+  }
+
+  // 4. Periodic Codex/ModelAPI master balance safeguard (cooldown-throttled)
+  if (
+    process.env.NODE_ENV !== "test" &&
+    !process.env.VITEST &&
+    process.env.MODELAPI_SYSTEM_ACCESS_TOKEN
+  ) {
+    await syncSnapshotAndNotifyCodexLowBalance({ isPeriodic: true }).catch((err) => {
+      console.warn("[CodexBalanceCheck] Periodic check err:", err?.message || err);
     });
   }
 

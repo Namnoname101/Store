@@ -326,4 +326,55 @@ export async function notifyFacebookCustomerEscalation(opts: {
   return sendAdminNotification(msg, { inline_keyboard: kbRows });
 }
 
+/**
+ * 8. Cảnh báo sau khi đã cấp/nạp Codex cho khách dùng trước nhưng số dư nguồn ModelAPI thấp hoặc thiếu hụt
+ */
+export async function notifyCodexMasterBalanceAlert(opts: {
+  orderCode?: string;
+  creditUsd?: number;
+  maskedKey?: string;
+  actionLabel?: string;
+  sourceBalanceUsd: number;
+  liveRemainUsd?: number | null;
+  lowFloorUsd: number;
+  recommendedTopupUsd: number;
+}): Promise<boolean> {
+  const isPostOrder = Boolean(opts.orderCode);
+  const header = isPostOrder
+    ? `⚡ <b>ĐÃ CẤP / NẠP CODEX CHO KHÁCH DÙNG TRƯỚC — CẦN NẠP THÊM SỐ DƯ!</b>`
+    : `⚠️ <b>CẢNH BÁO SỐ DƯ NGUỒN MODELAPI ĐANG THẤP</b>`;
+
+  const lines: string[] = [header, ""];
+
+  if (opts.orderCode) {
+    lines.push(
+      `• Mã đơn: <code>${escapeHtmlSafe(opts.orderCode)}</code> (${escapeHtmlSafe(opts.actionLabel || "Cấp/nạp API Codex")} <b>+${opts.creditUsd || 0}$</b>${
+        opts.maskedKey ? ` · <code>${escapeHtmlSafe(opts.maskedKey)}</code>` : ""
+      })`
+    );
+    lines.push(`• Trạng thái đơn: <b>✅ Đã cấp/nạp thành công để khách sử dụng ngay</b>`);
+  }
+
+  lines.push(`• Số dư ví tổng ModelAPI hiện còn: <b>$${opts.sourceBalanceUsd.toFixed(2)} USD</b>`);
+
+  if (typeof opts.liveRemainUsd === "number") {
+    lines.push(`• Tổng hạn mức chưa tiêu trên các Key đang chạy: <b>$${opts.liveRemainUsd.toFixed(2)} USD</b>`);
+  }
+
+  lines.push(
+    `\n👉 <i>Vui lòng nạp thêm tối thiểu <b>~$${opts.recommendedTopupUsd} USD</b> vào <code>https://modelapi.vn</code> (mức an toàn &ge;$${opts.lowFloorUsd}) để khách dùng không bị gián đoạn giữa chừng.</i>`
+  );
+
+  const kbRows: Array<Array<{ text: string; callback_data: string }>> = [
+    [{ text: "📊 Kiểm tra số dư ModelAPI", callback_data: "cmd:codex_status" }],
+  ];
+  if (opts.orderCode) {
+    kbRows.push([
+      { text: `🔍 Xem đơn ${opts.orderCode}`, callback_data: `view_order:${opts.orderCode}` },
+    ]);
+  }
+
+  return sendAdminNotification(lines.join("\n"), { inline_keyboard: kbRows });
+}
+
 

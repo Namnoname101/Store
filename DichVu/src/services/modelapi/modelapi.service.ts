@@ -187,6 +187,64 @@ export class ModelApiService {
   /**
    * Redeems a gift/redemption card code into the master account on ModelAPI to replenish master quota.
    */
+  static async fetchActiveTokensRemainSummary(): Promise<{
+    success: boolean;
+    activeCount: number;
+    totalRemainQuota: number;
+    totalRemainUsd: number;
+  }> {
+    if (!this.getSystemToken()) {
+      return { success: false, activeCount: 0, totalRemainQuota: 0, totalRemainUsd: 0 };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.getTimeoutMs());
+
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/token/?p=1&size=100`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${this.getSystemToken()}`,
+          Accept: "application/json",
+        },
+        signal: controller.signal,
+      });
+
+      clearTimeout(timer);
+
+      if (!res.ok) {
+        return { success: false, activeCount: 0, totalRemainQuota: 0, totalRemainUsd: 0 };
+      }
+
+      const json = await res.json().catch(() => null);
+      const items = Array.isArray(json?.data?.items)
+        ? json.data.items
+        : Array.isArray(json?.data)
+        ? json.data
+        : [];
+
+      if (!json?.success || !Array.isArray(items)) {
+        return { success: false, activeCount: 0, totalRemainQuota: 0, totalRemainUsd: 0 };
+      }
+
+      const activeItems = items.filter((t: any) => t && t.status === 1 && !t.unlimited_quota);
+      const totalRemainQuota = activeItems.reduce(
+        (sum: number, t: any) => sum + Math.max(0, Number(t.remain_quota || 0)),
+        0
+      );
+
+      return {
+        success: true,
+        activeCount: activeItems.length,
+        totalRemainQuota,
+        totalRemainUsd: this.quotaToUsd(totalRemainQuota),
+      };
+    } catch {
+      clearTimeout(timer);
+      return { success: false, activeCount: 0, totalRemainQuota: 0, totalRemainUsd: 0 };
+    }
+  }
+
   static async redeemMasterAccount(
     redemptionCode: string
   ): Promise<{ success: boolean; message?: string; quota?: number }> {

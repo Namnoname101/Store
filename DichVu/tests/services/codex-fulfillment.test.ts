@@ -4,7 +4,9 @@ import {
   fulfillCodexCreditOrder,
   isCodexProduct,
   retryCodexCreditOrder,
+  syncSnapshotAndNotifyCodexLowBalance,
 } from "@/services/codex-fulfillment.service";
+import * as notificationDispatcher from "@/services/telegram-assistant/notification-dispatcher";
 import { ModelApiService } from "@/services/modelapi/modelapi.service";
 import { getSupplierAdapter } from "@/services/suppliers/adapter.registry";
 
@@ -533,6 +535,90 @@ describe("Codex Auto-Fulfillment Pipeline Tests", () => {
       await prisma.product.delete({ where: { id: storeProduct.id } }).catch(() => {});
       await prisma.customerApiKeyBinding.delete({ where: { id: ownedBinding.id } }).catch(() => {});
       await prisma.user.deleteMany({ where: { id: { in: [owner.id, stranger.id] } } }).catch(() => {});
+    }
+  });
+
+  it("syncSnapshotAndNotifyCodexLowBalance alerts admin when master balance is below issued order or live remain, and stays quiet when healthy", async () => {
+    const alertSpy = vi
+      .spyOn(notificationDispatcher, "notifyCodexMasterBalanceAlert")
+      .mockResolvedValue(true);
+    const createdSnapIds: string[] = [];
+
+    try {
+      vi.spyOn(ModelApiService, "fetchSourceBalance").mockResolvedValueOnce({
+        success: true,
+        quota: 19_359_620,
+        usedQuota: 785_640_380,
+        balanceUsd: 38.72,
+      });
+      vi.spyOn(ModelApiService, "fetchActiveTokensRemainSummary").mockResolvedValueOnce({
+        success: true,
+        activeCount: 18,
+        totalRemainQuota: 54_745_000,
+        totalRemainUsd: 109.49,
+      });
+
+      const lowRes = await syncSnapshotAndNotifyCodexLowBalance({
+        orderCode: "ORD999501",
+        creditUsd: 50,
+        maskedKey: "sk-low...5678",
+        actionLabel: "Nạp thêm Key Codex",
+      });
+
+      expect(lowRes.checked).toBe(true);
+      expect(lowRes.alerted).toBe(true);
+      expect(lowRes.sourceBalanceUsd).toBe(38.72);
+      expect(alertSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderCode: "ORD999501",
+          creditUsd: 50,
+          sourceBalanceUsd: 38.72,
+          liveRemainUsd: 109.49,
+          recommendedTopupUsd: 71,
+        })
+      );
+
+      const latestLowSnap = await prisma.modelApiSyncSnapshot.findFirst({
+        orderBy: { createdAt: "desc" },
+      });
+      if (latestLowSnap) createdSnapIds.push(latestLowSnap.id);
+
+      alertSpy.mockClear();
+
+      vi.spyOn(ModelApiService, "fetchSourceBalance").mockResolvedValueOnce({
+        success: true,
+        quota: 150_000_000,
+        usedQuota: 100_000_000,
+        balanceUsd: 300,
+      });
+      vi.spyOn(ModelApiService, "fetchActiveTokensRemainSummary").mockResolvedValueOnce({
+        success: true,
+        activeCount: 18,
+        totalRemainQuota: 54_745_000,
+        totalRemainUsd: 109.49,
+      });
+
+      const healthyRes = await syncSnapshotAndNotifyCodexLowBalance({
+        orderCode: "ORD999502",
+        creditUsd: 50,
+        maskedKey: "sk-ok...9999",
+        actionLabel: "Nạp thêm Key Codex",
+      });
+
+      expect(healthyRes.checked).toBe(true);
+      expect(healthyRes.alerted).toBe(false);
+      expect(alertSpy).not.toHaveBeenCalled();
+
+      const latestHealthySnap = await prisma.modelApiSyncSnapshot.findFirst({
+        orderBy: { createdAt: "desc" },
+      });
+      if (latestHealthySnap) createdSnapIds.push(latestHealthySnap.id);
+    } finally {
+      if (createdSnapIds.length > 0) {
+        await prisma.modelApiSyncSnapshot
+          .deleteMany({ where: { id: { in: createdSnapIds } } })
+          .catch(() => {});
+      }
     }
   });
 });

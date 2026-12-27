@@ -758,5 +758,29 @@ describe("ModelApiService & TokenMutex Tests", () => {
       expect(res.success).toBe(false);
       expect(res.error).toContain("insufficient balance");
     });
+
+    it("fetchActiveTokensRemainSummary sums remain_quota across active limited tokens", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          data: {
+            items: [
+              { id: 1, status: 1, unlimited_quota: false, remain_quota: 5_000_000 },
+              { id: 2, status: 1, unlimited_quota: false, remain_quota: 10_000_000 },
+              { id: 3, status: 2, unlimited_quota: false, remain_quota: 99_000_000 },
+              { id: 4, status: 1, unlimited_quota: true, remain_quota: 50_000_000 },
+            ],
+          },
+        }),
+      } as any);
+
+      const summary = await ModelApiService.fetchActiveTokensRemainSummary();
+      expect(summary.success).toBe(true);
+      expect(summary.activeCount).toBe(2);
+      expect(summary.totalRemainQuota).toBe(15_000_000);
+      expect(summary.totalRemainUsd).toBe(30);
+    });
   });
 });
