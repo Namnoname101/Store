@@ -5,6 +5,7 @@ import { ImageResponse } from "next/og";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveProductThumbnail } from "@/lib/catalog-grouping";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limiter";
 import { resolveProductInstruction } from "@/lib/product-guides";
 import {
   hexToRgba,
@@ -32,7 +33,7 @@ async function renderBufferedPng(
   });
   const buf = Buffer.from(await imgRes.arrayBuffer());
   if (cacheKey) {
-    if (cardPngCache.size > 100) {
+    if (cardPngCache.size >= 30) {
       const oldest = cardPngCache.keys().next().value;
       if (oldest) cardPngCache.delete(oldest);
     }
@@ -320,6 +321,13 @@ function renderMiniRowThumbnail(thumb: ParsedStorefrontThumbnail | null) {
 }
 
 export async function GET(req: NextRequest) {
+  if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
+    const ip = getClientIp(req);
+    const rl = checkRateLimit(`fb-product-card:${ip}`, { limit: 30, windowMs: 60 * 1000 });
+    if (!rl.success) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    }
+  }
   const slugParam = (req.nextUrl.searchParams.get("slug") || "")
     .trim()
     .replace(/^v\d+:/i, "");
@@ -338,7 +346,8 @@ export async function GET(req: NextRequest) {
     )
   );
 
-  const cacheKey = rawSlugs.join(",") || "__default__";
+  const requestedSlugsKey = rawSlugs.join(",");
+  const cacheKey = requestedSlugsKey || "__default__";
   const cached = cardPngCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return new NextResponse(new Uint8Array(cached.buf), {
@@ -371,6 +380,10 @@ export async function GET(req: NextRequest) {
         { name: "BeVietnamPro", data: fonts.bold, weight: 700 as const, style: "normal" as const },
       ]
     : undefined;
+
+  if (ordered.length === 0 && rawSlugs.length > 0) {
+    return NextResponse.json({ error: "Product card not found" }, { status: 404 });
+  }
 
   if (ordered.length === 0) {
     return renderBufferedPng(

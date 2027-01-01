@@ -587,17 +587,13 @@ export default function BrandLogo({ brandName, className = "w-4 h-4", size = 16 
 
     case "kling":
       return (
-        <svg
+        <img
+          src="/images/raw_logos/kling.png"
+          alt="Kling AI"
           width={size}
           height={size}
-          viewBox="0 0 24 24"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className={className}
-        >
-          <rect x="2" y="4" width="20" height="16" rx="4" stroke="#F59E0B" strokeWidth="2" />
-          <polygon points="10,8 16,12 10,16" fill="#F59E0B" />
-        </svg>
+          className={`rounded-[5px] object-cover shrink-0 ${className}`}
+        />
       );
 
     case "muse":

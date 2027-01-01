@@ -1,7 +1,16 @@
+import { createAdminSessionToken, ADMIN_COOKIE_NAME } from "@/lib/admin-auth";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { prisma, OrderStatus, ItemStatus, UpstreamStatus } from "@/lib/prisma";
 import { POST } from "@/app/api/admin/orders/[orderId]/manual-fulfill/route";
 import { NextRequest } from "next/server";
+
+let __cachedAdminCookie = "";
+async function __getAdminCookieHeader() {
+  if (!__cachedAdminCookie) {
+    __cachedAdminCookie = `${ADMIN_COOKIE_NAME}=${await createAdminSessionToken()}`;
+  }
+  return __cachedAdminCookie;
+}
 
 describe("Admin Manual Order Fulfillment API", () => {
   const TEST_CAT_SLUG = "test-manual-fulfill-cat";
@@ -91,7 +100,7 @@ describe("Admin Manual Order Fulfillment API", () => {
   it("should reject with 404 if order does not exist", async () => {
     const req = new NextRequest("http://localhost:3000/api/admin/orders/fake-id/manual-fulfill", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
       body: JSON.stringify({ secrets: ["KEY_123"] }),
     });
 
@@ -104,7 +113,7 @@ describe("Admin Manual Order Fulfillment API", () => {
   it("should reject with 400 if no secrets are provided", async () => {
     const req = new NextRequest(`http://localhost:3000/api/admin/orders/${testOrderId}/manual-fulfill`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
       body: JSON.stringify({ secrets: "" }),
     });
 
@@ -117,7 +126,7 @@ describe("Admin Manual Order Fulfillment API", () => {
   it("should successfully fulfill order manually with multiple keys and mark order COMPLETED", async () => {
     const req = new NextRequest(`http://localhost:3000/api/admin/orders/${testOrderId}/manual-fulfill`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
       body: JSON.stringify({
         secrets: "user1@example.com|pass123\nuser2@example.com|pass456",
         note: "Đã tạo tài khoản tay do nguồn hết tiền",

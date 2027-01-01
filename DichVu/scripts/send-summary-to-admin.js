@@ -1,6 +1,6 @@
 const https = require('https');
-const token = '9158153869:AAH2ngarVNU5e3mRohVioIsu3iS39iU_DNU';
-const chatId = '1853328773';
+const token = (process.env.TELEGRAM_ASSISTANT_BOT_TOKEN || "");
+const chatId = (process.env.TELEGRAM_ADMIN_CHAT_ID || "");
 
 const message = `✅ <b>ĐÃ THU THẬP & TỰ ĐỘNG KHẢO SÁT TOÀN BỘ BOT NCC THÀNH CÔNG!</b>
 

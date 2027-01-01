@@ -1,8 +1,47 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { prisma } from "../src/lib/prisma";
 import { processSectionProducts } from "../src/lib/catalog-grouping";
 
 describe("Catalog Grouping with Claude API", () => {
+  const createdSlugs: string[] = [];
+  let createdCat = false;
+
+  beforeAll(async () => {
+    let cat = await prisma.category.findUnique({ where: { slug: "ai-api" } });
+    if (!cat) {
+      cat = await prisma.category.create({ data: { name: "AI & API", slug: "ai-api" } });
+      createdCat = true;
+    }
+    const existingClaude = await prisma.product.count({
+      where: { categoryId: cat.id, isActive: true, slug: { contains: "claude" } },
+    });
+    if (existingClaude === 0) {
+      for (const amt of [10, 30, 50, 100, 5000]) {
+        const slug = `api-claude-${amt}-usd-test-${Date.now()}`;
+        createdSlugs.push(slug);
+        await prisma.product.create({
+          data: {
+            title: `API Claude ${amt}$ Max Credit`,
+            slug,
+            description: "Claude API",
+            price: amt * 2500,
+            categoryId: cat.id,
+            type: "LICENSE_KEY",
+            isActive: true,
+          },
+        });
+      }
+    }
+  });
+
+  afterAll(async () => {
+    if (createdSlugs.length > 0) {
+      await prisma.product.deleteMany({ where: { slug: { in: createdSlugs } } });
+    }
+    if (createdCat) {
+      await prisma.category.deleteMany({ where: { slug: "ai-api" } });
+    }
+  });
   it("should group Claude API products into a grouped card with variants", async () => {
     const products = await prisma.product.findMany({
       where: {

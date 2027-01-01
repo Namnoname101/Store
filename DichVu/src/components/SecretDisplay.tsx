@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import Link from "next/link";
 import {
   Download,
@@ -244,6 +245,7 @@ export default function SecretDisplay({
       setCanRefund(!isWaitingManual && remainingSec <= 0);
     };
 
+    if (validDeliveredItems && validDeliveredItems.length > 0) return;
     updateCountdown();
     const timer = setInterval(updateCountdown, 1000);
     return () => clearInterval(timer);
@@ -272,10 +274,16 @@ export default function SecretDisplay({
   const [refundError, setRefundError] = useState<string | null>(null);
   const [refundSuccessMsg, setRefundSuccessMsg] = useState<string | null>(null);
 
-  // Play chime and save recent order on success page arrival
+  const chimePlayedRef = React.useRef(false);
+  const reloadedRef = React.useRef(false);
+
+  // Play chime once and save recent order (preserving accessToken) on success page arrival
   useEffect(() => {
     if (orderCode) {
-      playSuccessChime();
+      if (!chimePlayedRef.current) {
+        chimePlayedRef.current = true;
+        playSuccessChime();
+      }
       const itemsSummary =
         orderItems?.map((i) => i.product?.title || "Sản phẩm").join(", ") ||
         "Sản phẩm số";
@@ -284,33 +292,39 @@ export default function SecretDisplay({
       saveRecentOrder({
         orderCode,
         totalAmount,
-        createdAt: new Date().toISOString(),
+        createdAt: orderCreatedAt ? new Date(orderCreatedAt).toISOString() : new Date().toISOString(),
         itemsSummary,
         status: "PAID",
-      });
+        ...(accessToken ? { accessToken } : {}),
+      } as any);
     }
-  }, [orderCode, orderItems]);
+  }, [orderCode, orderItems, accessToken, orderCreatedAt]);
 
   // Auto-polling when PENDING_UPSTREAM, PENDING_MANUAL, AWAITING_SUPPLIER_PAYMENT, or awaiting delivered items
   useEffect(() => {
+    const TERMINAL_UPSTREAM = new Set(["COMPLETED", "REFUNDED", "CANCELLED", "FAILED", "NOT_APPLICABLE"]);
+    const hasItems = Boolean(validDeliveredItems && validDeliveredItems.length > 0);
     const isWaiting =
-      currentUpstreamStatus === "PENDING_UPSTREAM" ||
-      currentUpstreamStatus === "PENDING_MANUAL" ||
-      currentUpstreamStatus === "AWAITING_SUPPLIER_PAYMENT" ||
-      !validDeliveredItems ||
-      validDeliveredItems.length === 0;
+      !TERMINAL_UPSTREAM.has(String(currentUpstreamStatus || "")) &&
+      (currentUpstreamStatus === "PENDING_UPSTREAM" ||
+        currentUpstreamStatus === "PENDING_MANUAL" ||
+        currentUpstreamStatus === "AWAITING_SUPPLIER_PAYMENT" ||
+        !hasItems);
 
     if (isWaiting && orderCode) {
+      const controller = new AbortController();
+      let inFlight = false;
       const interval = setInterval(async () => {
+        if (inFlight) return;
+        inFlight = true;
         try {
           const tokenQuery = accessToken ? `?token=${encodeURIComponent(accessToken)}` : "";
-          const res = await fetch(`/api/orders/${orderCode}/status${tokenQuery}`);
+          const res = await fetch(`/api/orders/${orderCode}/status${tokenQuery}`, {
+            signal: controller.signal,
+          });
           if (res.ok) {
             const data = await res.json();
-            if (
-              data.upstreamStatus &&
-              data.upstreamStatus !== currentUpstreamStatus
-            ) {
+            if (data.upstreamStatus && data.upstreamStatus !== currentUpstreamStatus) {
               setCurrentUpstreamStatus(data.upstreamStatus);
             }
             if (data.refundInfo && !currentRefundInfo) {
@@ -323,18 +337,26 @@ export default function SecretDisplay({
               setOrderCreatedAt(data.createdAt);
             }
             if (
-              data.upstreamStatus === "COMPLETED" ||
-              (data.deliveredItems && data.deliveredItems.length > 0)
+              !reloadedRef.current &&
+              (data.upstreamStatus === "COMPLETED" ||
+                (data.deliveredItems && data.deliveredItems.length > 0))
             ) {
+              reloadedRef.current = true;
+              clearInterval(interval);
               playSuccessChime();
               window.location.reload();
             }
           }
         } catch {
-          // Silently retry on next tick
+          // Silently retry on next tick unless aborted
+        } finally {
+          inFlight = false;
         }
       }, 3000);
-      return () => clearInterval(interval);
+      return () => {
+        controller.abort();
+        clearInterval(interval);
+      };
     }
   }, [currentUpstreamStatus, currentRefundInfo, orderCode, validDeliveredItems, accessToken]);
 
@@ -409,7 +431,7 @@ export default function SecretDisplay({
 
   const handleCopy = async (id: string, text: string, label: string = "thông tin") => {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyTextSafe(text);
       setCopiedId(id);
       setToastMessage(`Đã sao chép ${label} vào bộ nhớ tạm!`);
       setTimeout(() => setCopiedId(null), 2000);
@@ -504,7 +526,7 @@ export default function SecretDisplay({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleCopyAll = async () => {
@@ -527,7 +549,7 @@ export default function SecretDisplay({
       .join("\n");
 
     try {
-      await navigator.clipboard.writeText(allSecrets);
+      await copyTextSafe(allSecrets);
       setCopiedAll(true);
       setToastMessage("Đã sao chép tất cả mã bàn giao!");
       setTimeout(() => setCopiedAll(false), 2000);

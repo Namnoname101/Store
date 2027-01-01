@@ -1,3 +1,4 @@
+import { createUserSessionToken, USER_COOKIE_NAME } from "@/lib/user-auth";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import {
   prisma,
@@ -18,6 +19,15 @@ import { GET as getOrderStatusRoute } from "@/app/api/orders/[orderCode]/status/
 import { NextRequest } from "next/server";
 
 describe("Tier 2: Boundary & Corner Cases (KhoDEE V2)", () => {
+  let t2Cookie = "";
+  beforeAll(async () => {
+    const u = await prisma.user.upsert({
+      where: { email: "t2_runner@test.com" },
+      update: {},
+      create: { username: "t2_runner_user", email: "t2_runner@test.com", role: "CUSTOMER" },
+    });
+    t2Cookie = `${USER_COOKIE_NAME}=${await createUserSessionToken({ userId: u.id, username: u.username || "t2_runner_user", role: u.role })}`;
+  });
   const PREFIX = "tier2-e2e-";
   const CAT_SLUG = `${PREFIX}category`;
   const CAT_SMM_SLUG = "dich-vu-mxh";
@@ -179,7 +189,7 @@ describe("Tier 2: Boundary & Corner Cases (KhoDEE V2)", () => {
     // 1. Create order
     const orderReq = new NextRequest("http://localhost:3000/api/orders", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-forwarded-for": "127.0.0.1" },
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "127.0.0.1", cookie: t2Cookie },
       body: JSON.stringify({
         items: [{ productId: stockProdId, quantity: 1 }],
         customerEmail: "t2_expiry@test.com",
@@ -241,7 +251,7 @@ describe("Tier 2: Boundary & Corner Cases (KhoDEE V2)", () => {
     // 1. Create order for 60,000 VND
     const orderReq = new NextRequest("http://localhost:3000/api/orders", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-forwarded-for": "127.0.0.1" },
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "127.0.0.1", cookie: t2Cookie },
       body: JSON.stringify({
         items: [{ productId: stockProdId, quantity: 1 }],
         customerEmail: "t2_underpaid@test.com",
@@ -268,7 +278,7 @@ describe("Tier 2: Boundary & Corner Cases (KhoDEE V2)", () => {
     expect(webhookRes.status).toBe(200);
     const webhookData = await webhookRes.json();
     expect(webhookData.success).toBe(true);
-    expect(webhookData.message).toContain("Chuyển thiếu tiền");
+    expect(webhookData.error || webhookData.message).toContain("Chuyển thiếu tiền");
 
     // 3. Inspect order status
     const statusReq = new NextRequest(`http://localhost:3000/api/orders/${orderCode}/status`, {
@@ -291,7 +301,7 @@ describe("Tier 2: Boundary & Corner Cases (KhoDEE V2)", () => {
     // 1. Create order for 60,000 VND
     const orderReq = new NextRequest("http://localhost:3000/api/orders", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-forwarded-for": "127.0.0.1" },
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "127.0.0.1", cookie: t2Cookie },
       body: JSON.stringify({
         items: [{ productId: stockProdId, quantity: 1 }],
         customerEmail: "t2_overpaid@test.com",
@@ -342,7 +352,7 @@ describe("Tier 2: Boundary & Corner Cases (KhoDEE V2)", () => {
       `http://localhost:3000/api/orders/${orderCode}/refund-request?token=${dbOrder!.accessToken}`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", cookie: t2Cookie },
         body: JSON.stringify(refundPayload),
       }
     );
@@ -357,7 +367,7 @@ describe("Tier 2: Boundary & Corner Cases (KhoDEE V2)", () => {
     // 4. Verify refund details recorded on order
     const getRefundReq = new NextRequest(
       `http://localhost:3000/api/orders/${orderCode}/refund-request?token=${dbOrder!.accessToken}`,
-      { method: "GET" }
+      { method: "GET", headers: { cookie: t2Cookie } }
     );
     const getRefundRes = await getRefundRoute(getRefundReq, {
       params: { orderCode },

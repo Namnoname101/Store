@@ -81,8 +81,12 @@ export class DShopApiAdapter implements ISupplierAdapter {
     return { response, json };
   }
 
+  private cacheKey(creds: SupplierCredentials): string {
+    return `${this.baseUrl(creds)}::${creds.apiKey}`;
+  }
+
   private invalidate(creds: SupplierCredentials): void {
-    this.productsCache.delete(creds.apiKey);
+    this.productsCache.delete(this.cacheKey(creds));
   }
 
   private errorMessage(json: DShopEnvelope | null, status: number, apiKey: string): string {
@@ -110,14 +114,15 @@ export class DShopApiAdapter implements ISupplierAdapter {
   }
 
   private async fetchProducts(creds: SupplierCredentials): Promise<DShopProduct[]> {
-    const cache = this.productsCache.get(creds.apiKey);
+    const key = this.cacheKey(creds);
+    const cache = this.productsCache.get(key);
     if (cache && Date.now() - cache.timestamp < CACHE_TTL_MS) return cache.products;
 
     try {
       const { response, json } = await this.request(creds, "/products");
       if (!response.ok) throw new Error(this.errorMessage(json, response.status, creds.apiKey));
       const products = Array.isArray(json?.data) ? json.data : [];
-      this.productsCache.set(creds.apiKey, { timestamp: Date.now(), products });
+      this.productsCache.set(key, { timestamp: Date.now(), products });
       return products;
     } catch (error) {
       this.invalidate(creds);

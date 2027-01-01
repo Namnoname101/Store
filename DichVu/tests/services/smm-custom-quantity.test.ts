@@ -10,9 +10,8 @@ describe("SMM Custom Quantity & Min/Max Validation", () => {
 
   beforeAll(async () => {
     // Clean up
-    await prisma.orderItem.deleteMany({
-      where: { product: { slug: TEST_PROD_SLUG } },
-    });
+    await prisma.productItem.deleteMany({ where: { product: { slug: TEST_PROD_SLUG } } });
+    await prisma.orderItem.deleteMany({ where: { product: { slug: TEST_PROD_SLUG } } });
     await prisma.product.deleteMany({
       where: { slug: TEST_PROD_SLUG },
     });
@@ -45,9 +44,8 @@ describe("SMM Custom Quantity & Min/Max Validation", () => {
   });
 
   afterAll(async () => {
-    await prisma.orderItem.deleteMany({
-      where: { product: { slug: TEST_PROD_SLUG } },
-    });
+    await prisma.productItem.deleteMany({ where: { product: { slug: TEST_PROD_SLUG } } });
+    await prisma.orderItem.deleteMany({ where: { product: { slug: TEST_PROD_SLUG } } });
     await prisma.product.deleteMany({
       where: { slug: TEST_PROD_SLUG },
     });

@@ -6,10 +6,19 @@ import crypto from "crypto";
  */
 export function computeKeyFingerprint(key: string): string {
   if (!key || typeof key !== "string") return "";
-  const secret =
-    process.env.USER_SESSION_SECRET ||
-    process.env.KEY_FINGERPRINT_SECRET ||
-    "default_codex_hmac_secret";
+  const configured =
+    process.env.KEY_FINGERPRINT_SECRET?.trim() ||
+    process.env.USER_SESSION_SECRET?.trim();
+  const isStrictProd =
+    process.env.NODE_ENV === "production" &&
+    process.env.VITEST !== "true" &&
+    process.env.NEXT_PHASE !== "phase-production-build";
+  if (!configured && isStrictProd) {
+    throw new Error(
+      "SECURITY_CONFIG_ERROR: KEY_FINGERPRINT_SECRET must be set in production."
+    );
+  }
+  const secret = configured || "default_codex_dev_test_hmac_secret";
   return crypto
     .createHmac("sha256", secret)
     .update(key.trim())

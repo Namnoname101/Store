@@ -1,9 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from "@/lib/admin-auth";
+import {
+  ADMIN_COOKIE_NAME,
+  verifyAdminSessionToken,
+  verifyInternalDaemonSecret,
+} from "@/lib/admin-auth";
 
 export const config = {
   matcher: ["/admin/:path*", "/api/admin/:path*"],
 };
+
+const INTERNAL_DAEMON_EXACT_PATHS = new Set([
+  "/api/admin/assistant",
+  "/api/admin/suppliers/sync",
+  "/api/admin/locket-auto/trigger-now",
+]);
+
+const INTERNAL_DAEMON_PATTERNS = [
+  /^\/api\/admin\/orders\/[^/]+\/retry-upstream$/,
+  /^\/api\/admin\/suppliers\/[^/]+\/balance$/,
+];
+
+function isAllowedInternalDaemonPath(pathname: string): boolean {
+  if (INTERNAL_DAEMON_EXACT_PATHS.has(pathname)) return true;
+  return INTERNAL_DAEMON_PATTERNS.some((pattern) => pattern.test(pathname));
+}
 
 export async function middleware(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
@@ -17,11 +37,11 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  // Allow internal daemon / cron workers with secret header only when securely configured
-  const internalSecret = req.headers.get("x-internal-secret") || req.headers.get("x-cron-secret");
-  const expectedSecret = process.env.CRON_SECRET;
-  if (expectedSecret && expectedSecret.trim().length >= 16 && internalSecret === expectedSecret) {
-    return NextResponse.next();
+  // Strictly scoped internal daemon auth (loopback only, allowlisted paths only)
+  if (isAllowedInternalDaemonPath(pathname)) {
+    if (await verifyInternalDaemonSecret(req)) {
+      return NextResponse.next();
+    }
   }
 
   const token = req.cookies.get(ADMIN_COOKIE_NAME)?.value;

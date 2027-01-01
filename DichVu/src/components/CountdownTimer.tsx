@@ -45,12 +45,12 @@ export default function CountdownTimer({
   onExpire,
   className = "",
 }: CountdownTimerProps) {
-  const [remainingSeconds, setRemainingSeconds] = useState<number>(() =>
-    calculateRemainingSeconds(expiresAt)
-  );
+  const [mounted, setMounted] = useState(false);
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
   const onExpireCalled = useRef(false);
 
   useEffect(() => {
+    setMounted(true);
     // Initial check
     const initialRemaining = calculateRemainingSeconds(expiresAt);
     setRemainingSeconds(initialRemaining);
@@ -85,6 +85,15 @@ export default function CountdownTimer({
   const isExpired = remainingSeconds <= 0;
   const isCritical = remainingSeconds > 0 && remainingSeconds <= 60; // Less than 1 min
   const isUrgent = remainingSeconds > 60 && remainingSeconds <= 180; // Less than 3 mins
+
+  if (!mounted) {
+    return (
+      <span className={`inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground ${className}`}>
+        <Clock className="h-3.5 w-3.5" />
+        <span>--:--</span>
+      </span>
+    );
+  }
 
   if (isExpired) {
     return (

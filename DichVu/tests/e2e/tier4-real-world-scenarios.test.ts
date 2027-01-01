@@ -192,7 +192,7 @@ describe("Tier 4: Real-World Scenarios & Operational Safeguards (KhoDEE V2)", ()
       where: { id: order.id },
       data: {
         status: OrderStatus.PAID,
-        paidAt: new Date(),
+        paidAt: new Date(Date.now() - 35 * 60 * 1000),
         upstreamStatus: "FAILED",
         upstreamError: "Upstream partner balance depleted (TaphoaMMO)",
       },

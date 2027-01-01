@@ -81,7 +81,7 @@ export default function ClaudeApiGuidePage() {
               Gặp lỗi 401 Unauthorized hoặc Invalid Key thì làm sao?
             </h3>
             <p className="text-muted-foreground leading-relaxed">
-              Vui lòng kiểm tra lại: (1) Chuỗi key đã copy đủ ký tự chưa (bắt đầu bằng <code>sk-...</code>, không thừa khoảng trắng), (2) Đã điền đúng Base URL <code>https://1gw.gwai.cloud</code> và Auth schema <code>x-api-key</code>.
+              Vui lòng kiểm tra lại: (1) Chuỗi key đã copy đủ ký tự chưa (bắt đầu bằng <code>sk-...</code>, không thừa khoảng trắng), (2) Đã điền đúng Base URL <code>https://daitruongstore.fly.dev/gw</code> và Auth schema <code>x-api-key</code>.
             </p>
           </div>
 

@@ -5,6 +5,7 @@
 
 interface RateLimitRecord {
   timestamps: number[];
+  maxWindowMs: number;
 }
 
 interface RateLimitConfig {
@@ -13,6 +14,7 @@ interface RateLimitConfig {
 }
 
 const cache = new Map<string, RateLimitRecord>();
+const MAX_CACHE_ENTRIES = 10_000;
 
 // Cleanup stale entries every 5 minutes
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
@@ -20,16 +22,29 @@ let lastCleanup = Date.now();
 
 function performCleanup() {
   const now = Date.now();
-  if (now - lastCleanup < CLEANUP_INTERVAL_MS) return;
+  if (now - lastCleanup < CLEANUP_INTERVAL_MS && cache.size < MAX_CACHE_ENTRIES) {
+    return;
+  }
   lastCleanup = now;
 
   for (const [key, record] of cache.entries()) {
-    // Keep only timestamps within the last 10 minutes
-    const validTimestamps = record.timestamps.filter((ts) => now - ts < 10 * 60 * 1000);
+    const ttl = Math.max(record.maxWindowMs || 60_000, 60_000);
+    const validTimestamps = record.timestamps.filter((ts) => now - ts < ttl);
     if (validTimestamps.length === 0) {
       cache.delete(key);
     } else {
       record.timestamps = validTimestamps;
+    }
+  }
+
+  // Hard cap to prevent memory exhaustion on 512MB containers
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    const overflow = cache.size - Math.floor(MAX_CACHE_ENTRIES * 0.8);
+    let removed = 0;
+    for (const key of cache.keys()) {
+      cache.delete(key);
+      removed += 1;
+      if (removed >= overflow) break;
     }
   }
 }
@@ -43,12 +58,8 @@ export interface RateLimitResult {
 
 /**
  * Checks and records a request against the rate limit.
- *
- * @param key Unique key for the rate limit target (e.g. "order-create:127.0.0.1")
- * @param config { limit, windowMs }
  */
 export function checkRateLimit(key: string, config: RateLimitConfig): RateLimitResult {
-  // In test environment, allow bypassing if explicitly disabled
   if (process.env.DISABLE_RATE_LIMIT === "true") {
     return {
       success: true,
@@ -63,12 +74,22 @@ export function checkRateLimit(key: string, config: RateLimitConfig): RateLimitR
   const now = Date.now();
   const windowStart = now - config.windowMs;
 
-  const record = cache.get(key) || { timestamps: [] };
+  const existing = cache.get(key);
+  const record: RateLimitRecord = existing || {
+    timestamps: [],
+    maxWindowMs: config.windowMs,
+  };
+  record.maxWindowMs = Math.max(record.maxWindowMs, config.windowMs);
+
   const recentTimestamps = record.timestamps.filter((ts) => ts > windowStart);
 
-  const resetTimeSeconds = Math.ceil((recentTimestamps[0] ? recentTimestamps[0] + config.windowMs : now + config.windowMs) / 1000);
+  const resetTimeSeconds = Math.ceil(
+    (recentTimestamps[0] ? recentTimestamps[0] + config.windowMs : now + config.windowMs) / 1000
+  );
 
   if (recentTimestamps.length >= config.limit) {
+    record.timestamps = recentTimestamps;
+    cache.set(key, record);
     return {
       success: false,
       limit: config.limit,
@@ -78,7 +99,8 @@ export function checkRateLimit(key: string, config: RateLimitConfig): RateLimitR
   }
 
   recentTimestamps.push(now);
-  cache.set(key, { timestamps: recentTimestamps });
+  record.timestamps = recentTimestamps;
+  cache.set(key, record);
 
   return {
     success: true,
@@ -96,15 +118,26 @@ export function resetRateLimitStore(): void {
 }
 
 /**
- * Extracts client IP from standard proxy headers.
+ * Extracts client IP safely.
+ * On Fly.io, Fly-Client-IP is authoritative and cannot be spoofed by clients.
+ * Otherwise uses the rightmost X-Forwarded-For hop (appended by the trusted reverse proxy).
  */
 export function getClientIp(req: Request): string {
+  const flyClientIp = req.headers.get("fly-client-ip");
+  if (flyClientIp && flyClientIp.trim()) {
+    return flyClientIp.trim();
+  }
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
-    const parts = forwarded.split(",");
-    return parts[0].trim();
+    const parts = forwarded
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length > 0) {
+      return parts[parts.length - 1];
+    }
   }
   const realIp = req.headers.get("x-real-ip");
-  if (realIp) return realIp.trim();
+  if (realIp && realIp.trim()) return realIp.trim();
   return "127.0.0.1";
 }

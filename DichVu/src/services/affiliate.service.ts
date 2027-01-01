@@ -1,5 +1,7 @@
 import {
   prisma,
+  OrderStatus,
+  UpstreamStatus,
   WalletTransactionType,
   WithdrawalStatus,
   AffiliateTier,
@@ -24,17 +26,11 @@ export interface RequestWithdrawalInput {
 
 const MIN_WITHDRAWAL_VND = 50000;
 
-/**
- * Generate a unique random withdrawal code: WTH + 6 digits
- */
 function generateWithdrawalCode(): string {
   const digits = Math.floor(100000 + Math.random() * 900000);
   return `WTH${digits}`;
 }
 
-/**
- * Normalizes affiliate code (uppercase, alphanumeric, prefixed with CTV_ if needed)
- */
 export function normalizeAffiliateCode(code: string): string {
   let clean = code.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "");
   if (!clean.startsWith("CTV_")) {
@@ -43,9 +39,6 @@ export function normalizeAffiliateCode(code: string): string {
   return clean;
 }
 
-/**
- * Registers an existing user as an Affiliate (CTV) and creates their personal coupon code.
- */
 export async function registerAffiliate(input: RegisterAffiliateInput) {
   const user = await prisma.user.findUnique({
     where: { id: input.userId },
@@ -63,7 +56,6 @@ export async function registerAffiliate(input: RegisterAffiliateInput) {
     };
   }
 
-  // Determine base code
   const baseCode = input.customCode
     ? normalizeAffiliateCode(input.customCode)
     : normalizeAffiliateCode(user.username || user.email?.split("@")[0] || "SELLER");
@@ -71,7 +63,6 @@ export async function registerAffiliate(input: RegisterAffiliateInput) {
   let finalCode = baseCode;
   let counter = 1;
 
-  // Ensure unique coupon & affiliate code
   while (true) {
     const existingUser = await prisma.user.findUnique({
       where: { affiliateCode: finalCode },
@@ -82,30 +73,25 @@ export async function registerAffiliate(input: RegisterAffiliateInput) {
       select: { id: true },
     });
 
-    if (!existingUser && !existingCoupon) {
-      break;
-    }
+    if (!existingUser && !existingCoupon) break;
     finalCode = `${baseCode}_${counter}`;
     counter++;
   }
 
-  // Create affiliate coupon and update user in transaction
   const result = await prisma.$transaction(async (tx) => {
-    // 1. Create personal 5% discount coupon for CTV's buyers
     const coupon = await tx.coupon.create({
       data: {
         code: finalCode,
         type: "PERCENT",
-        value: 5, // Khách mua được giảm 5%
+        value: 5,
         minOrderValue: 0,
         maxDiscount: 100000,
         isActive: true,
         affiliateUserId: user.id,
-        affiliateRate: 10.0, // 10% hoa hồng mặc định (thay cho 15% cũ để đảm bảo lãi Shop > CTV)
+        affiliateRate: 10.0,
       },
     });
 
-    // 2. Update user as Affiliate
     const updatedUser = await tx.user.update({
       where: { id: user.id },
       data: {
@@ -114,7 +100,9 @@ export async function registerAffiliate(input: RegisterAffiliateInput) {
         affiliateTier: AffiliateTier.NEWBIE,
         bankName: input.bankName || user.bankName,
         bankAccountNumber: input.bankAccountNumber || user.bankAccountNumber,
-        bankAccountName: input.bankAccountName ? input.bankAccountName.toUpperCase() : user.bankAccountName,
+        bankAccountName: input.bankAccountName
+          ? input.bankAccountName.toUpperCase()
+          : user.bankAccountName,
       },
     });
 
@@ -129,15 +117,6 @@ export async function registerAffiliate(input: RegisterAffiliateInput) {
   };
 }
 
-/**
- * Calculates item-aware commission based on product categories and specific product slugs.
- * Guarantees that Shop Net Profit > CTV Commission on 100% of products:
- * - Adobe Full Apps: 6%
- * - ChatGPT Plus, Suno AI, Xingtu, Figma: 8%
- * - API AI & Key: 8%
- * - SMM Buff: 20%
- * - Accounts & Software: 10% (fallback default)
- */
 export function getProductCommissionRate(
   categoryName?: string | null,
   defaultRate: number = 10.0,
@@ -155,18 +134,18 @@ export function getProductCommissionRate(
     slug.includes("tang-chia-se") ||
     slug.includes("tang-member")
   ) {
-    return 20.0; // 20% for all SMM buff services (TikTok, Facebook, Instagram, Telegram, YouTube Buff, Shopee)
+    return 20.0;
   }
 
   if (slug.includes("youtube")) {
-    return 8.0; // 8% for YouTube Premium (CTV nhận ~22.400đ/đơn 1 năm, Shop bảo đảm lãi ròng an toàn)
+    return 8.0;
   }
   if (
     slug.includes("adobe-full-apps") ||
     slug.includes("meitu-vip-1-nam") ||
     slug.includes("elevenlabs-redeem-1m-credit")
   ) {
-    return 6.0; // 6% for high-cost annual/full-app/1M-credit packages to safeguard profit margin
+    return 6.0;
   }
   if (
     slug.includes("chatgpt") ||
@@ -182,7 +161,7 @@ export function getProductCommissionRate(
     slug.includes("capcut-pro-30-ngay") ||
     slug.includes("capcut-pro-6-thang") ||
     slug.includes("canva-pro-12-thang") ||
-    slug.includes("adobe-all-apps-slot") ||
+    slug.includes("adobe-all-apps") ||
     slug.includes("key-windows") ||
     slug.includes("office-365-2-nam") ||
     slug.includes("office-365-vinh-vien") ||
@@ -209,29 +188,39 @@ export function getProductCommissionRate(
     slug.includes("veo-3") ||
     slug.includes("office-2016")
   ) {
-    return 8.0; // 8% for high-cost accounts & AI credit/API packs
+    return 8.0;
   }
   if (
     slug.includes("muse-ai") ||
     slug.includes("canva-pro") ||
     slug.includes("locket")
   ) {
-    return 10.0; // 10% for high-margin Muse AI, Canva Pro & Locket Gold items
+    return 10.0;
   }
   if (slug === "up-gemini-pro-5tb-12-thang-chinh-chu-kbh") {
-    return 0.0; // 0% commission for discounted 19k KBH package (Không áp dụng cho CTV)
+    return 0.0;
   }
   if (slug.includes("gemini")) {
-    return 10.0; // 10% for Gemini Pro & Family (CTV nhận 12k - 17k/đơn, Shop đảm bảo lãi ròng > 40k)
+    return 10.0;
   }
 
   if (categoryName) {
     const lower = categoryName.toLowerCase();
-    if (lower.includes("api") || lower.includes("key ai") || lower.includes("claude") || lower.includes("codex")) {
-      return 8.0; // 8% for API AI items
+    if (
+      lower.includes("api") ||
+      lower.includes("key ai") ||
+      lower.includes("claude") ||
+      lower.includes("codex")
+    ) {
+      return 8.0;
     }
-    if (lower.includes("mxh") || lower.includes("buff") || lower.includes("tiktok") || lower.includes("facebook")) {
-      return 20.0; // 20% for SMM buff items
+    if (
+      lower.includes("mxh") ||
+      lower.includes("buff") ||
+      lower.includes("tiktok") ||
+      lower.includes("facebook")
+    ) {
+      return 20.0;
     }
   }
 
@@ -239,158 +228,187 @@ export function getProductCommissionRate(
 }
 
 /**
- * Processes affiliate commission when an order is paid.
- * Designed to be called safely inside payment reconciliation.
+ * Atomically processes affiliate commission when an order is PAID and fulfilled.
  */
-export async function processAffiliateCommission(orderId: string, externalTx?: Prisma.TransactionClient) {
-  const db = externalTx || prisma;
-
-  const order = await db.order.findUnique({
-    where: { id: orderId },
-    include: {
-      coupon: true,
-      orderItems: {
-        include: {
-          product: {
-            include: {
-              category: true,
+export async function processAffiliateCommission(
+  orderId: string,
+  externalTx?: Prisma.TransactionClient
+) {
+  const execute = async (db: Prisma.TransactionClient) => {
+    const order = await db.order.findUnique({
+      where: { id: orderId },
+      include: {
+        coupon: true,
+        orderItems: {
+          include: {
+            product: {
+              include: { category: true },
             },
           },
         },
       },
-    },
-  });
-
-  if (!order || !order.coupon || !order.coupon.affiliateUserId) {
-    return { processed: false, reason: "No affiliate coupon attached" };
-  }
-
-  // Idempotency check: commission already paid for this order
-  if (order.isCommissionPaid) {
-    return { processed: false, reason: "Commission already paid" };
-  }
-
-  const affiliateUserId = order.coupon.affiliateUserId;
-
-  // Self-referral guard: CTV cannot buy through their own code
-  if (order.userId && order.userId === affiliateUserId) {
-    await db.order.update({
-      where: { id: order.id },
-      data: {
-        affiliateUserId,
-        affiliateCommission: 0,
-        isCommissionPaid: true,
-      },
     });
-    return { processed: false, reason: "Self-referral rejected" };
-  }
 
-  const defaultRate = order.coupon.affiliateRate ?? 10.0;
-  let totalCommission = 0;
-
-  // Calculate per-item commission if items exist, otherwise fallback to order percentage
-  if (order.orderItems && order.orderItems.length > 0) {
-    for (const item of order.orderItems) {
-      const rate = getProductCommissionRate(
-        item.product?.category?.name,
-        defaultRate,
-        item.product?.slug
-      );
-      const itemGross = item.price * item.quantity;
-      // Proportional discount allocation
-      const itemNet = order.subtotalAmount > 0
-        ? Math.round(itemGross * (order.totalAmount / order.subtotalAmount))
-        : itemGross;
-      const itemComm = Math.round((itemNet * rate) / 100);
-      totalCommission += itemComm;
+    if (!order || !order.coupon || !order.coupon.affiliateUserId) {
+      return { processed: false, reason: "No affiliate coupon attached" };
     }
-  } else {
-    totalCommission = Math.round((order.totalAmount * defaultRate) / 100);
-  }
 
-  if (order.coupon.affiliateFixed) {
-    totalCommission += order.coupon.affiliateFixed;
-  }
+    if (order.isCommissionPaid) {
+      return { processed: false, reason: "Commission already paid" };
+    }
 
-  // Minimum floor
-  totalCommission = Math.max(0, totalCommission);
+    // Never pay commission on unpaid, failed, or refunded orders
+    if (order.status !== OrderStatus.PAID) {
+      return { processed: false, reason: `Order status is ${order.status}` };
+    }
+    if (
+      order.upstreamStatus === UpstreamStatus.FAILED ||
+      order.upstreamStatus === UpstreamStatus.REFUNDED
+    ) {
+      return { processed: false, reason: `Order upstreamStatus is ${order.upstreamStatus}` };
+    }
 
-  if (totalCommission <= 0) {
-    await db.order.update({
-      where: { id: order.id },
+    const affiliateUserId = order.coupon.affiliateUserId;
+
+    // Self-referral guard
+    if (order.userId && order.userId === affiliateUserId) {
+      await db.order.updateMany({
+        where: { id: order.id, isCommissionPaid: false },
+        data: {
+          affiliateUserId,
+          affiliateCommission: 0,
+          isCommissionPaid: true,
+        },
+      });
+      return { processed: false, reason: "Self-referral rejected" };
+    }
+
+    const defaultRate = order.coupon.affiliateRate ?? 10.0;
+    let totalCommission = 0;
+
+    if (order.orderItems && order.orderItems.length > 0) {
+      for (const item of order.orderItems) {
+        const rate = getProductCommissionRate(
+          item.product?.category?.name,
+          defaultRate,
+          item.product?.slug
+        );
+        const itemGross = item.price * item.quantity;
+        const itemNet =
+          order.subtotalAmount > 0
+            ? Math.round(itemGross * (order.totalAmount / order.subtotalAmount))
+            : itemGross;
+        const itemComm = Math.round((itemNet * rate) / 100);
+        totalCommission += itemComm;
+      }
+    } else {
+      totalCommission = Math.round((order.totalAmount * defaultRate) / 100);
+    }
+
+    if (order.coupon.affiliateFixed) {
+      totalCommission += order.coupon.affiliateFixed;
+    }
+
+    totalCommission = Math.max(0, totalCommission);
+
+    // Atomic claim FIRST inside transaction prevents double-payout race
+    const claimed = await db.order.updateMany({
+      where: {
+        id: order.id,
+        status: OrderStatus.PAID,
+        isCommissionPaid: false,
+      },
       data: {
         affiliateUserId,
-        affiliateCommission: 0,
+        affiliateCommission: totalCommission,
         isCommissionPaid: true,
       },
     });
-    return { processed: true, commission: 0 };
-  }
 
-  // Credit CTV's wallet balance atomically
-  const ctv = await db.user.update({
-    where: { id: affiliateUserId },
-    data: {
-      balance: { increment: totalCommission },
-      totalCommission: { increment: totalCommission },
-      totalAffOrders: { increment: 1 },
-    },
-  });
+    if (claimed.count !== 1) {
+      return { processed: false, reason: "Commission already paid" };
+    }
 
-  // Evaluate Tier upgrade:
-  // PRO: >= 10 orders, MASTER: >= 50 orders
-  let newTier = ctv.affiliateTier;
-  if (ctv.totalAffOrders >= 50 && ctv.affiliateTier !== AffiliateTier.MASTER) {
-    newTier = AffiliateTier.MASTER;
-  } else if (ctv.totalAffOrders >= 10 && ctv.affiliateTier === AffiliateTier.NEWBIE) {
-    newTier = AffiliateTier.PRO;
-  }
+    if (totalCommission <= 0) {
+      return { processed: true, commission: 0 };
+    }
 
-  if (newTier !== ctv.affiliateTier) {
-    await db.user.update({
+    const ctv = await db.user.update({
       where: { id: affiliateUserId },
-      data: { affiliateTier: newTier },
+      data: {
+        balance: { increment: totalCommission },
+        totalCommission: { increment: totalCommission },
+        totalAffOrders: { increment: 1 },
+      },
     });
-  }
 
-  // Create ledger entry in WalletTransaction
-  await db.walletTransaction.create({
-    data: {
-      userId: affiliateUserId,
-      type: WalletTransactionType.AFFILIATE_COMMISSION,
-      amount: totalCommission,
-      balanceBefore: ctv.balance - totalCommission,
-      balanceAfter: ctv.balance,
-      referenceId: order.orderCode,
-      description: `Hoa hồng CTV từ đơn #${order.orderCode} (Mã: ${order.coupon.code})`,
-    },
-  });
+    let newTier = ctv.affiliateTier;
+    if (ctv.totalAffOrders >= 50 && ctv.affiliateTier !== AffiliateTier.MASTER) {
+      newTier = AffiliateTier.MASTER;
+    } else if (ctv.totalAffOrders >= 10 && ctv.affiliateTier === AffiliateTier.NEWBIE) {
+      newTier = AffiliateTier.PRO;
+    }
 
-  // Mark order commission completed
-  await db.order.update({
-    where: { id: order.id },
-    data: {
+    if (newTier !== ctv.affiliateTier) {
+      await db.user.update({
+        where: { id: affiliateUserId },
+        data: { affiliateTier: newTier },
+      });
+    }
+
+    await db.walletTransaction.create({
+      data: {
+        userId: affiliateUserId,
+        type: WalletTransactionType.AFFILIATE_COMMISSION,
+        amount: totalCommission,
+        balanceBefore: ctv.balance - totalCommission,
+        balanceAfter: ctv.balance,
+        referenceId: order.orderCode,
+        description: `Hoa hồng CTV từ đơn #${order.orderCode} (Mã: ${order.coupon.code})`,
+      },
+    });
+
+    return {
+      processed: true,
+      commission: totalCommission,
       affiliateUserId,
-      affiliateCommission: totalCommission,
-      isCommissionPaid: true,
-    },
-  });
-
-  return {
-    processed: true,
-    commission: totalCommission,
-    affiliateUserId,
-    orderCode: order.orderCode,
+      orderCode: order.orderCode,
+    };
   };
+
+  if (externalTx) {
+    return execute(externalTx);
+  }
+  return prisma.$transaction(execute);
 }
 
 /**
- * Creates a withdrawal request for CTV.
+ * Creates a withdrawal request for a registered CTV.
  * Deducts wallet balance immediately with atomic guard.
  */
 export async function requestWithdrawal(input: RequestWithdrawalInput) {
-  if (input.amount < MIN_WITHDRAWAL_VND) {
-    throw new Error(`Số tiền rút tối thiểu là ${MIN_WITHDRAWAL_VND.toLocaleString("vi-VN")}đ`);
+  if (
+    typeof input.amount !== "number" ||
+    !Number.isSafeInteger(input.amount) ||
+    input.amount < MIN_WITHDRAWAL_VND
+  ) {
+    throw new Error(
+      `Số tiền rút tối thiểu là ${MIN_WITHDRAWAL_VND.toLocaleString("vi-VN")}đ và phải là số nguyên hợp lệ`
+    );
+  }
+
+  const cleanBankName = String(input.bankName || "").trim().toUpperCase();
+  const cleanAccountNumber = String(input.accountNumber || "").trim();
+  const cleanAccountName = String(input.accountName || "").trim().toUpperCase();
+
+  if (!/^[A-Z0-9_-]{2,20}$/.test(cleanBankName)) {
+    throw new Error("Mã ngân hàng không hợp lệ (ví dụ: MB, VCB, TCB, TPB).");
+  }
+  if (!/^[0-9]{6,20}$/.test(cleanAccountNumber)) {
+    throw new Error("Số tài khoản ngân hàng chỉ được chứa 6-20 chữ số.");
+  }
+  if (cleanAccountName.length < 2 || cleanAccountName.length > 100) {
+    throw new Error("Tên chủ tài khoản không hợp lệ.");
   }
 
   const user = await prisma.user.findUnique({
@@ -401,62 +419,73 @@ export async function requestWithdrawal(input: RequestWithdrawalInput) {
     throw new Error("Không tìm thấy người dùng");
   }
 
-  if (user.balance < input.amount) {
-    throw new Error(`Số dư ví không đủ. Hiện có: ${user.balance.toLocaleString("vi-VN")}đ`);
+  if (!user.isAffiliate) {
+    throw new Error("Chỉ tài khoản Cộng tác viên (CTV) mới có thể tạo yêu cầu rút tiền.");
   }
 
-  const withdrawalCode = generateWithdrawalCode();
+  if (user.balance < input.amount) {
+    throw new Error(
+      `Số dư ví không đủ. Hiện có: ${user.balance.toLocaleString("vi-VN")}đ`
+    );
+  }
 
-  const withdrawal = await prisma.$transaction(async (tx) => {
-    // 1. Atomic decrement balance
-    const updatedUser = await tx.user.update({
-      where: {
-        id: user.id,
-        balance: { gte: input.amount },
-      },
-      data: {
-        balance: { decrement: input.amount },
-        bankName: input.bankName,
-        bankAccountNumber: input.accountNumber,
-        bankAccountName: input.accountName.toUpperCase(),
-      },
-    });
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const withdrawalCode = generateWithdrawalCode();
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const updatedUser = await tx.user.update({
+          where: {
+            id: user.id,
+            balance: { gte: input.amount },
+          },
+          data: {
+            balance: { decrement: input.amount },
+            bankName: cleanBankName,
+            bankAccountNumber: cleanAccountNumber,
+            bankAccountName: cleanAccountName,
+          },
+        });
 
-    // 2. Create pending withdrawal request
-    const req = await tx.withdrawalRequest.create({
-      data: {
-        withdrawalCode,
-        userId: user.id,
-        amount: input.amount,
-        bankName: input.bankName,
-        accountNumber: input.accountNumber,
-        accountName: input.accountName.toUpperCase(),
-        status: WithdrawalStatus.PENDING,
-      },
-    });
+        const req = await tx.withdrawalRequest.create({
+          data: {
+            withdrawalCode,
+            userId: user.id,
+            amount: input.amount,
+            bankName: cleanBankName,
+            accountNumber: cleanAccountNumber,
+            accountName: cleanAccountName,
+            status: WithdrawalStatus.PENDING,
+          },
+        });
 
-    // 3. Record wallet transaction
-    await tx.walletTransaction.create({
-      data: {
-        userId: user.id,
-        type: WalletTransactionType.WITHDRAWAL,
-        amount: -input.amount,
-        balanceBefore: updatedUser.balance + input.amount,
-        balanceAfter: updatedUser.balance,
-        referenceId: withdrawalCode,
-        description: `Yêu cầu rút tiền về ${input.bankName} - ${input.accountNumber} (${withdrawalCode})`,
-      },
-    });
+        await tx.walletTransaction.create({
+          data: {
+            userId: user.id,
+            type: WalletTransactionType.WITHDRAWAL,
+            amount: -input.amount,
+            balanceBefore: updatedUser.balance + input.amount,
+            balanceAfter: updatedUser.balance,
+            referenceId: withdrawalCode,
+            description: `Yêu cầu rút tiền về ${cleanBankName} - ${cleanAccountNumber} (${withdrawalCode})`,
+          },
+        });
 
-    return req;
-  });
+        return req;
+      });
+    } catch (err: any) {
+      if (err?.code === "P2025") {
+        throw new Error("Số dư ví không đủ để thực hiện yêu cầu rút tiền.");
+      }
+      if (err?.code === "P2002" && attempt < 5) {
+        continue;
+      }
+      throw err;
+    }
+  }
 
-  return withdrawal;
+  throw new Error("Không thể khởi tạo mã rút tiền. Vui lòng thử lại.");
 }
 
-/**
- * Fetches affiliate statistics and history for dashboard.
- */
 export async function getAffiliateDashboardData(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -476,7 +505,6 @@ export async function getAffiliateDashboardData(userId: string) {
     throw new Error("Không tìm thấy người dùng");
   }
 
-  // Fetch recent affiliate commission transactions
   const commissions = await prisma.walletTransaction.findMany({
     where: {
       userId,

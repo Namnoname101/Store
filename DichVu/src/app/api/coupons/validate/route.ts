@@ -15,7 +15,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const total = typeof cartTotal === "number" && cartTotal > 0 ? cartTotal : 0;
+    const total =
+      typeof cartTotal === "number" && Number.isFinite(cartTotal) && cartTotal > 0
+        ? Math.floor(cartTotal)
+        : 0;
     const authUser = await getAuthenticatedUser(req).catch(() => null);
     const result = await validateCoupon(code, total, authUser?.userId);
 

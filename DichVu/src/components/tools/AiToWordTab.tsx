@@ -238,7 +238,7 @@ export default function AiToWordTab() {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
       setExportedOk(true);
       setTimeout(() => setExportedOk(false), 2600);

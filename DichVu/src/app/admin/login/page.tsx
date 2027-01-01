@@ -4,11 +4,12 @@ import React, { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Shield, Lock, Eye, EyeOff, Loader2, ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { sanitizeCallbackUrl } from "@/lib/safe-redirect";
 
 function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/admin";
+  const callbackUrl = sanitizeCallbackUrl(searchParams.get("callbackUrl"), "/admin", "/admin");
 
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);

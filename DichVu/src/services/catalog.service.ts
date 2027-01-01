@@ -1,4 +1,5 @@
-import { prisma } from "@/lib/prisma";
+import { prisma, ItemStatus } from "@/lib/prisma";
+import { isAllowManualFulfillmentProduct, isSmmServiceTitleOrSlug } from "@/lib/product-types";
 import { getAvailableStockCount } from "@/services/inventory.service";
 import { isDisallowedShortTermApiPackage } from "@/lib/catalog-grouping";
 import type { Category, Product } from "@prisma/client";
@@ -61,29 +62,63 @@ export async function getCategoriesWithProducts(
     orderBy: { createdAt: "asc" },
   });
 
-  const result: CategoryWithProducts[] = await Promise.all(
-    categories.map(async (category) => {
-      const allowedCategoryProducts = category.products.filter(
+  const allProductIds = categories.flatMap((cat) =>
+    cat.products
+      .filter(
         (p) =>
           !isDisallowedShortTermApiPackage(p) &&
           p.type !== "CODEX_CREDIT" &&
-          category.slug !== "codex-credit"
-      );
-      const productsWithStock = await Promise.all(
-        allowedCategoryProducts.map(async (product) => {
-          const stockCount = await getAvailableStockCount(product.id);
-          return {
-            ...product,
-            stockCount,
-          };
-        })
-      );
-      return {
-        ...category,
-        products: productsWithStock,
-      };
-    })
+          cat.slug !== "codex-credit"
+      )
+      .map((p) => p.id)
   );
+  const availGroups =
+    allProductIds.length > 0
+      ? await prisma.productItem.groupBy({
+          by: ["productId"],
+          where: {
+            productId: { in: allProductIds },
+            status: ItemStatus.AVAILABLE,
+          },
+          _count: { _all: true },
+        })
+      : [];
+  const availMap = new Map<string, number>(
+    availGroups.map((g) => [g.productId, g._count._all])
+  );
+
+  const result: CategoryWithProducts[] = categories.map((category) => {
+    const allowedCategoryProducts = category.products.filter(
+      (p) =>
+        !isDisallowedShortTermApiPackage(p) &&
+        p.type !== "CODEX_CREDIT" &&
+        category.slug !== "codex-credit"
+    );
+    const productsWithStock = allowedCategoryProducts.map((product) => {
+      const localCount = availMap.get(product.id) ?? 0;
+      const supStock = Math.max(0, product.supplierMapping?.supplierStock ?? 0);
+      let stockCount =
+        product.fulfillmentType === "API_DROPSHIP"
+          ? localCount + supStock
+          : localCount;
+      const isSmm = isSmmServiceTitleOrSlug({
+        categorySlug: category.slug,
+        title: product.title,
+        slug: product.slug,
+      });
+      if (isAllowManualFulfillmentProduct(product) || isSmm) {
+        stockCount = Math.max(stockCount, 99);
+      }
+      return {
+        ...product,
+        stockCount,
+      };
+    });
+    return {
+      ...category,
+      products: productsWithStock,
+    };
+  });
 
   return result;
 }

@@ -101,60 +101,69 @@ export function sanitizeInstructions(text: string, extractedCredentials: string[
  */
 export function isUtilityOrNonClaimUrl(url: string): boolean {
   if (!url) return true;
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    return true;
+  }
+  const host = parsed.hostname.toLowerCase();
+  const path = parsed.pathname.toLowerCase();
   const lower = url.toLowerCase();
 
-  // Internal / Social / Messenger links
-  if (lower.includes("t.me/") || lower.includes("telegram.me/") || lower.includes("facebook.com/") || lower.includes("fb.com/")) {
-    return true;
-  }
-
-  // 2FA TOTP portals (convenience tools for customers to get 6-digit OTPs)
-  if (lower.includes("2fa.live") || lower.includes("2fa.online") || lower.includes("authenticator")) {
-    return true;
-  }
-
-  // Login homepages and portals (these accompany account deliveries, they are NOT the delivery itself)
+  // Internal / Social / Messenger / 2FA portals
   if (
-    lower.includes("chatgpt.com") ||
-    lower.includes("openai.com") ||
-    lower.includes("netflix.com") ||
-    lower.includes("spotify.com") ||
-    lower.includes("adobe.com")
+    host === "t.me" ||
+    host.endsWith(".t.me") ||
+    host === "telegram.me" ||
+    host.endsWith("facebook.com") ||
+    host === "fb.com" ||
+    host.includes("2fa.") ||
+    host.includes("authenticator")
   ) {
     return true;
   }
 
-  // Google links (ignore general login/gmail/accounts, only accept Google Family invite)
-  if (lower.includes("google.com") || lower.includes("gmail.com")) {
-    const isGoogleFamilyInvite = lower.includes("families.google.com") || lower.includes("g.co/family") || lower.includes("/invitation");
-    return !isGoogleFamilyInvite;
+  // Strict allowlist of genuine invite / redeem / claim domains (prevents unknown supplier URL leaks)
+  const isHost = (...domains: string[]) =>
+    domains.some((d) => host === d || host.endsWith(`.${d}`));
+
+  if (isHost("google.com", "g.co")) {
+    return !(
+      host === "families.google.com" ||
+      lower.includes("g.co/family") ||
+      path.includes("/invitation") ||
+      path.includes("/family") ||
+      path.includes("/redeem")
+    );
+  }
+  if (isHost("capcut.com")) {
+    return !(path.includes("/invite") || path.includes("/join") || lower.includes("token="));
+  }
+  if (isHost("canva.com")) {
+    return !(path.includes("/brand/join") || path.includes("/invite") || lower.includes("token="));
+  }
+  if (isHost("youtube.com", "youtu.be")) {
+    return !(path.includes("/redeem") || path.includes("/family") || path.includes("invite"));
+  }
+  if (isHost("microsoft.com", "office.com", "microsoft365.com")) {
+    return !(path.includes("/redeem") || path.includes("/invite") || path.includes("family"));
+  }
+  if (isHost("spotify.com")) {
+    return !(path.includes("/invite") || path.includes("/redeem") || path.includes("/family"));
+  }
+  if (isHost("netflix.com")) {
+    return !(path.includes("/redeem") || path.includes("/invite"));
+  }
+  if (isHost("duolingo.com", "zoom.us", "adobe.com", "elevenlabs.io", "figma.com", "notion.so")) {
+    return !(path.includes("/invite") || path.includes("/redeem") || path.includes("/join") || lower.includes("token="));
+  }
+  if (isHost("daitruongstore.fly.dev", "locket.cam")) {
+    return false;
   }
 
-  // CapCut (ignore homepage, only accept invite link)
-  if (lower.includes("capcut.com")) {
-    const isCapcutInvite = lower.includes("/invite/") || lower.includes("/join/") || lower.includes("token=");
-    return !isCapcutInvite;
-  }
-
-  // Canva (ignore homepage, only accept brand/join invite link)
-  if (lower.includes("canva.com")) {
-    const isCanvaInvite = lower.includes("/brand/join") || lower.includes("/invite") || lower.includes("token=");
-    return !isCanvaInvite;
-  }
-
-  // YouTube (ignore homepage, only accept family/redeem)
-  if (lower.includes("youtube.com")) {
-    const isYoutubeClaim = lower.includes("/redeem") || lower.includes("/family") || lower.includes("invite");
-    return !isYoutubeClaim;
-  }
-
-  // Microsoft / Office (ignore homepage/login, only accept family/invite/redeem)
-  if (lower.includes("microsoft.com") || lower.includes("office.com")) {
-    const isMsClaim = lower.includes("/redeem") || lower.includes("/invite") || lower.includes("family");
-    return !isMsClaim;
-  }
-
-  return false;
+  // Any other unknown domain (including supplier websites/panels) is rejected as non-claim URL
+  return true;
 }
 
 /**
@@ -257,9 +266,30 @@ export function extractDeliveredSecret(rawText: string): ParsedSecret {
         .join("\n")
         .trim();
       if (inner && inner !== text) return extractDeliveredSecret(inner);
+      // Unparsed JSON metadata (e.g., {"status":"processing","cost":85000}) MUST NOT be delivered as a secret!
+      return {
+        type: "text",
+        content: "",
+        instructions: "Supplier returned metadata without deliverable credentials",
+        rawText: text,
+        isNoticeOnly: true,
+        deliveredKeys: [],
+      };
     } catch {
-      // not JSON
+      // not valid JSON
     }
+  }
+
+  // 0b. Reject raw HTML error/maintenance pages (e.g., <html>502 Bad Gateway</html>)
+  if (/<(?:!doctype|html|head|body|script|style|div|h1|h2|table|iframe)\b/i.test(text)) {
+    return {
+      type: "text",
+      content: "",
+      instructions: "Supplier returned HTML error page",
+      rawText: text,
+      isNoticeOnly: true,
+      deliveredKeys: [],
+    };
   }
 
   // 1. Guard against error messages, balance alerts, or failure notices

@@ -48,6 +48,9 @@ export default function AdminAffiliatesPage() {
   }, []);
 
   const handleResolve = async (id: string, action: "APPROVE" | "REJECT") => {
+    if (action === "APPROVE" && !confirm("Xác nhận đã chuyển khoản và DUYỆT yêu cầu rút tiền này?")) {
+      return;
+    }
     setIsProcessing(true);
     setActionMessage(null);
     try {

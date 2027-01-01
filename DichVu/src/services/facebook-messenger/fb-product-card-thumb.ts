@@ -19,6 +19,16 @@ export interface ParsedStorefrontThumbnail {
 }
 
 const cachedThumbMeta = new Map<string, ParsedStorefrontThumbnail | null>();
+const MAX_THUMB_CACHE_ENTRIES = 100;
+const MAX_EXTERNAL_THUMB_BYTES = 2 * 1024 * 1024;
+
+function setThumbCache(key: string, val: ParsedStorefrontThumbnail | null) {
+  if (cachedThumbMeta.size >= MAX_THUMB_CACHE_ENTRIES) {
+    const oldestKey = cachedThumbMeta.keys().next().value;
+    if (oldestKey !== undefined) cachedThumbMeta.delete(oldestKey);
+  }
+  cachedThumbMeta.set(key, val);
+}
 
 export function hexToRgba(hex: string, alpha: number): string {
   const clean = String(hex || "").replace("#", "").trim();
@@ -150,9 +160,18 @@ export async function resolveStorefrontThumbnailAsset(
     try {
       const res = await fetch(rawUrl, { signal: AbortSignal.timeout(2500) });
       if (res.ok) {
+        const lenHeader = Number(res.headers.get("content-length") || 0);
+        if (lenHeader > MAX_EXTERNAL_THUMB_BYTES) {
+          setThumbCache(rawUrl, null);
+          return null;
+        }
         const ct = (res.headers.get("content-type") || "image/jpeg").split(";")[0].trim();
         if (ct.startsWith("image/") && !ct.includes("svg")) {
           const buf = Buffer.from(await res.arrayBuffer());
+          if (buf.length > MAX_EXTERNAL_THUMB_BYTES) {
+            setThumbCache(rawUrl, null);
+            return null;
+          }
           const parsed: ParsedStorefrontThumbnail = {
             kind: "external_raster",
             iconDataUri: `data:${ct};base64,${buf.toString("base64")}`,
@@ -161,7 +180,7 @@ export async function resolveStorefrontThumbnailAsset(
             accentColor: "#10b981",
             sourceKey: rawUrl,
           };
-          cachedThumbMeta.set(rawUrl, parsed);
+          setThumbCache(rawUrl, parsed);
           return parsed;
         }
       }

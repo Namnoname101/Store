@@ -1,20 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyAdminSessionToken, ADMIN_COOKIE_NAME } from "@/lib/admin-auth";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
-    const adminCookie = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
-    const isAuthed = adminCookie ? await verifyAdminSessionToken(adminCookie) : false;
-
-    // Also allow x-cron-secret or internal trigger
-    const cronSecret = process.env.CRON_SECRET || "internal_sync_secret_token";
-    const headerSecret = req.headers.get("x-cron-secret");
-    const isSecretAuthed = headerSecret === cronSecret;
-
-    if (!isAuthed && !isSecretAuthed) {
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

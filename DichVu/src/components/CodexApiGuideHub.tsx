@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import Link from "next/link";
 import {
   Laptop,
@@ -41,7 +42,7 @@ export default function CodexApiGuideHub({
   const isRealKey = Boolean(customKey.trim() || apiKey);
 
   const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
+    copyTextSafe(text);
     setCopiedKey(id);
     setTimeout(() => {
       setCopiedKey(null);

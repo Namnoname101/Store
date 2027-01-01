@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -48,7 +49,7 @@ export default function CheckoutClient({
     bankId: "MB",
     bankName: "MBBank - Ngân hàng TMCP Quân Đội",
     accountNo: "0987654321",
-    accountName: "DIGISTORE VIET NAM",
+    accountName: "TRUONG CONG QUANG DAI",
   },
 }: CheckoutClientProps) {
   const router = useRouter();
@@ -303,7 +304,7 @@ export default function CheckoutClient({
 
   const handleCopy = async (field: string, text: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyTextSafe(text);
       setCopiedField(field);
       setTimeout(() => setCopiedField(null), 2000);
     } catch {
@@ -349,7 +350,7 @@ export default function CheckoutClient({
         }
       } else if (data.status === "EXPIRED") {
         setStatus("EXPIRED");
-        setVerificationNotice("Đơn hàng đã hết hạn hiệu lực 15 phút.");
+        setVerificationNotice("Đơn hàng đã hết hạn hiệu lực 10 phút.");
       } else {
         setVerificationNotice(
           "Chưa nhận được giao dịch từ ngân hàng. Thường mất 10-30 giây để xử lý chuyển khoản liên ngân hàng 24/7."

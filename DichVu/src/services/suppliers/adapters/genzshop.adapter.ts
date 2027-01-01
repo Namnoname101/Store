@@ -5,12 +5,6 @@ import {
   SupplierOrderResult,
 } from "../supplier-adapter.interface";
 import { sanitizeDeliveredKeys } from "./taphoammo.adapter";
-import dns from "node:dns";
-
-try {
-  dns.setDefaultResultOrder("ipv6first");
-} catch {}
-
 const DEFAULT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
@@ -38,6 +32,7 @@ export class GenzShopAdapter implements ISupplierAdapter {
     const url = `${baseUrl}/balance.php`;
 
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
       method: "GET",
       headers: this.buildHeaders(creds.apiKey),
     });
@@ -61,6 +56,7 @@ export class GenzShopAdapter implements ISupplierAdapter {
     const url = `${baseUrl}/products.php`;
 
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
       method: "GET",
       headers: this.buildHeaders(creds.apiKey),
     });
@@ -100,6 +96,7 @@ export class GenzShopAdapter implements ISupplierAdapter {
 
     try {
       const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
         method: "POST",
         headers: this.buildHeaders(creds.apiKey),
         body: JSON.stringify({
@@ -151,6 +148,16 @@ export class GenzShopAdapter implements ISupplierAdapter {
         json.orderId ??
         json.idempotency_key ??
         orderCode;
+
+      if (deliveredKeys.length === 0) {
+        return {
+          success: false,
+          upstreamOrderId: upstreamOrderId ? String(upstreamOrderId) : undefined,
+          deliveredKeys: [],
+          error: "GenzShop không trả về key/tài khoản bàn giao",
+          rawResponse: json,
+        };
+      }
 
       return {
         success: true,

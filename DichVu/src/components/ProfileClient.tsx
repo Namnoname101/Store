@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -73,7 +74,7 @@ export default function ProfileClient() {
   const router = useRouter();
 
   const handleCopySecret = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
+    copyTextSafe(text);
     setCopiedSecretId(id);
     setTimeout(() => setCopiedSecretId(null), 2000);
   };

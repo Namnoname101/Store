@@ -17,7 +17,22 @@ const profileCache = new Map<
   string,
   { timestamp: number; exists: boolean; profile?: LocketVerifiedProfile }
 >();
+const MAX_PROFILE_CACHE_ENTRIES = 500;
 const CACHE_TTL_MS = 60 * 1000;
+function setProfileCache(key: string, entry: { timestamp: number; exists: boolean; profile?: LocketVerifiedProfile }) {
+  if (profileCache.size >= MAX_PROFILE_CACHE_ENTRIES) {
+    const now = Date.now();
+    for (const [k, v] of profileCache) {
+      if (now - v.timestamp >= CACHE_TTL_MS) profileCache.delete(k);
+    }
+    while (profileCache.size >= MAX_PROFILE_CACHE_ENTRIES) {
+      const oldest = profileCache.keys().next().value;
+      if (!oldest) break;
+      profileCache.delete(oldest);
+    }
+  }
+  profileCache.set(key, entry);
+}
 
 export function clearLocketVerifyCache(): void {
   profileCache.clear();
@@ -76,7 +91,7 @@ export async function verifyLocketUsernameLive(
     });
 
     if (res.status === 404) {
-      profileCache.set(cacheKey, { timestamp: now, exists: false });
+      setProfileCache(cacheKey, { timestamp: now, exists: false });
       return {
         ok: true,
         exists: false,
@@ -101,7 +116,7 @@ export async function verifyLocketUsernameLive(
       /<title>\s*Page Not Found\s*<\/title>/i.test(html) ||
       html.includes("Please check the URL for mistakes and try again.")
     ) {
-      profileCache.set(cacheKey, { timestamp: now, exists: false });
+      setProfileCache(cacheKey, { timestamp: now, exists: false });
       return {
         ok: true,
         exists: false,
@@ -112,7 +127,7 @@ export async function verifyLocketUsernameLive(
     }
 
     const profile = parseLocketPublicProfileHtml(html, username);
-    profileCache.set(cacheKey, { timestamp: now, exists: true, profile });
+    setProfileCache(cacheKey, { timestamp: now, exists: true, profile });
 
     return {
       ok: true,

@@ -79,9 +79,15 @@ describe("Account Upgrade & Mandatory 2FA Validation", () => {
 
   describe("createOrder server-side 2FA enforcement", () => {
     beforeEach(async () => {
+      await prisma.withdrawalRequest.deleteMany({});
+      await prisma.walletTransaction.deleteMany({});
+      await prisma.depositOrder.deleteMany({});
+      await prisma.paymentTransaction.deleteMany({});
+      await prisma.paymentIntent.deleteMany({});
+      await prisma.creditTopupOrder.deleteMany({});
       await prisma.orderItem.deleteMany({});
-      await prisma.order.deleteMany({});
       await prisma.productItem.deleteMany({});
+      await prisma.order.deleteMany({});
       await prisma.product.deleteMany({});
       await prisma.category.deleteMany({});
       await prisma.user.deleteMany({});

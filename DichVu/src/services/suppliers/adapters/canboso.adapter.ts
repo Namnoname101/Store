@@ -67,6 +67,7 @@ export class CanbosoAdapter implements ISupplierAdapter {
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
           headers: {
             "x-buyer-key": creds.apiKey,
             Accept: "application/json",
@@ -142,6 +143,7 @@ export class CanbosoAdapter implements ISupplierAdapter {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
           headers: {
             "x-buyer-key": apiKey,
             Accept: "application/json",
@@ -230,7 +232,6 @@ export class CanbosoAdapter implements ISupplierAdapter {
     if (
       process.env.NODE_ENV === "test" ||
       process.env.VITEST ||
-      process.env.CI ||
       process.env.JEST_WORKER_ID !== undefined
     ) {
       return {
@@ -287,6 +288,7 @@ export class CanbosoAdapter implements ISupplierAdapter {
 
     try {
       const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
         method: "POST",
         headers: {
           "x-buyer-key": creds.apiKey,
@@ -349,18 +351,26 @@ export class CanbosoAdapter implements ISupplierAdapter {
       // 3. Fallback to generic secret parser for account/key items
       if (deliveredKeys.length === 0) {
         const parsed = extractDeliveredSecret(JSON.stringify(data));
-        if (parsed) {
+        if (parsed && !parsed.isNoticeOnly && parsed.content) {
           deliveredKeys.push(parsed.content);
         }
       }
 
+      const upstreamOrderId = data.order?.orderCode || `CB_${orderCode}`;
+      if (deliveredKeys.length === 0) {
+        return {
+          success: false,
+          upstreamOrderId,
+          deliveredKeys: [],
+          error: `Canboso chưa trả về key/tài khoản bàn giao cho đơn ${upstreamOrderId}.`,
+          rawResponse: data,
+        };
+      }
+
       return {
         success: true,
-        upstreamOrderId: data.order?.orderCode || `CB_${orderCode}`,
-        deliveredKeys:
-          deliveredKeys.length > 0
-            ? deliveredKeys
-            : ["Đã bàn giao đơn hàng thành công. Vui lòng kiểm tra thông tin hướng dẫn bên dưới."],
+        upstreamOrderId,
+        deliveredKeys,
         rawResponse: data,
       };
     } catch (err: any) {

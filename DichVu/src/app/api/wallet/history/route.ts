@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import prisma, { OrderStatus, RefundStatus, UpstreamStatus } from "@/lib/prisma";
 import { getUserSession } from "@/lib/user-auth";
 
 export async function GET(req: NextRequest) {
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
       take: 50,
     });
 
-    const orders = await prisma.order.findMany({
+    const rawOrders = await prisma.order.findMany({
       where: { userId: session.userId },
       orderBy: { createdAt: "desc" },
       include: {
@@ -33,6 +33,18 @@ export async function GET(req: NextRequest) {
         },
       },
       take: 30,
+    });
+
+    // Redact delivered secrets for unpaid, cancelled, or refunded orders
+    const orders = rawOrders.map((o) => {
+      const canShowSecrets =
+        o.status === OrderStatus.PAID &&
+        o.refundStatus !== RefundStatus.REFUNDED &&
+        o.upstreamStatus !== UpstreamStatus.REFUNDED;
+      return {
+        ...o,
+        deliveredItems: canShowSecrets ? o.deliveredItems : [],
+      };
     });
 
     return NextResponse.json({

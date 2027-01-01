@@ -1,9 +1,18 @@
+import { createAdminSessionToken, ADMIN_COOKIE_NAME } from "@/lib/admin-auth";
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { prisma, ItemStatus, OrderStatus, UpstreamStatus, FulfillmentType } from "@/lib/prisma";
 import { createOrder, getOrderDetails } from "@/services/order.service";
 import { handleIncomingTransaction } from "@/services/payment.service";
 import { POST as manualFulfillRoute } from "@/app/api/admin/orders/[orderId]/manual-fulfill/route";
 import { NextRequest } from "next/server";
+
+let __cachedAdminCookie = "";
+async function __getAdminCookieHeader() {
+  if (!__cachedAdminCookie) {
+    __cachedAdminCookie = `${ADMIN_COOKIE_NAME}=${await createAdminSessionToken()}`;
+  }
+  return __cachedAdminCookie;
+}
 
 describe("Claude API Option 1 - Warehouse Stock & Out-of-Stock Fallback", () => {
   const TEST_CAT_SLUG = "test-claude-cat";
@@ -144,7 +153,7 @@ describe("Claude API Option 1 - Warehouse Stock & Out-of-Stock Fallback", () => 
 
     // 3. Admin manually fulfills the order via /api/admin/orders/[orderId]/manual-fulfill
     const manualSecret = "sk-ant-admin-manual-added-key-67890";
-    const req = new NextRequest(`http://localhost:3000/api/admin/orders/${order.id}/manual-fulfill`, {
+    const req = new NextRequest(`http://localhost:3000/api/admin/orders/${order.id}/manual-fulfill`, { headers: { cookie: await __getAdminCookieHeader() },
       method: "POST",
       body: JSON.stringify({
         secrets: manualSecret,

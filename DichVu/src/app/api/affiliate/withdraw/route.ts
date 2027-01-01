@@ -19,9 +19,9 @@ export async function POST(req: NextRequest) {
     const accountNumber = String(body.accountNumber || "").trim();
     const accountName = String(body.accountName || "").trim();
 
-    if (!amount || isNaN(amount) || amount <= 0) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
       return NextResponse.json(
-        { success: false, message: "Số tiền rút không hợp lệ" },
+        { success: false, message: "Số tiền rút phải là số nguyên dương hợp lệ" },
         { status: 400 }
       );
     }

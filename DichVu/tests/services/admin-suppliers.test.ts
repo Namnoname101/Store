@@ -1,3 +1,4 @@
+import { createAdminSessionToken, ADMIN_COOKIE_NAME } from "@/lib/admin-auth";
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import {
   prisma,
@@ -30,6 +31,14 @@ import {
 import { POST as checkBalance } from "@/app/api/admin/suppliers/[id]/balance/route";
 import { POST as syncSuppliers } from "@/app/api/admin/suppliers/sync/route";
 import { POST as retryOrderUpstream } from "@/app/api/admin/orders/[orderId]/retry-upstream/route";
+
+let __cachedAdminCookie = "";
+async function __getAdminCookieHeader() {
+  if (!__cachedAdminCookie) {
+    __cachedAdminCookie = `${ADMIN_COOKIE_NAME}=${await createAdminSessionToken()}`;
+  }
+  return __cachedAdminCookie;
+}
 
 describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
   const TEST_SUPPLIER_CODE_1 = "TEST_ADMIN_SUP_01";
@@ -64,9 +73,9 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
       where: { orderCode: TEST_ORDER_CODE },
     }).catch(() => {});
 
-    await prisma.product.deleteMany({
-      where: { slug: TEST_PROD_SLUG },
-    }).catch(() => {});
+    await prisma.productItem.deleteMany({ where: { product: { slug: TEST_PROD_SLUG } } }).catch(() => {});
+    await prisma.orderItem.deleteMany({ where: { product: { slug: TEST_PROD_SLUG } } }).catch(() => {});
+    await prisma.product.deleteMany({ where: { slug: TEST_PROD_SLUG } }).catch(() => {});
 
     await prisma.supplier.deleteMany({
       where: { code: { in: [TEST_SUPPLIER_CODE_1, TEST_SUPPLIER_CODE_2] } },
@@ -136,9 +145,9 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
       where: { orderCode: TEST_ORDER_CODE },
     }).catch(() => {});
 
-    await prisma.product.deleteMany({
-      where: { slug: TEST_PROD_SLUG },
-    }).catch(() => {});
+    await prisma.productItem.deleteMany({ where: { product: { slug: TEST_PROD_SLUG } } }).catch(() => {});
+    await prisma.orderItem.deleteMany({ where: { product: { slug: TEST_PROD_SLUG } } }).catch(() => {});
+    await prisma.product.deleteMany({ where: { slug: TEST_PROD_SLUG } }).catch(() => {});
 
     await prisma.supplier.deleteMany({
       where: { code: { in: [TEST_SUPPLIER_CODE_1, TEST_SUPPLIER_CODE_2] } },
@@ -156,7 +165,7 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
       // 1. Missing required field validation
       const badReq = new Request("http://localhost/api/admin/suppliers", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
         body: JSON.stringify({ name: "Incomplete Supplier" }),
       });
       const badRes = await createSupplier(badReq as any);
@@ -165,7 +174,7 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
       // 2. Successful creation
       const goodReq = new Request("http://localhost/api/admin/suppliers", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
         body: JSON.stringify({
           name: "Test Taphoammo Supplier",
           code: TEST_SUPPLIER_CODE_1,
@@ -201,7 +210,7 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
       });
       testMappingId = mapping.id;
 
-      const req = new Request("http://localhost/api/admin/suppliers");
+      const req = new Request("http://localhost/api/admin/suppliers", { headers: { cookie: await __getAdminCookieHeader() } });
       const res = await getSuppliers(req as any);
       expect(res.status).toBe(200);
 
@@ -218,7 +227,7 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
     });
 
     it("GET /api/admin/suppliers/[id]: returns single supplier with details", async () => {
-      const res = await getSupplierById(new Request(`http://localhost/api/admin/suppliers/${testSupplierId}`) as any, {
+      const res = await getSupplierById(new Request(`http://localhost/api/admin/suppliers/${testSupplierId}`, { headers: { cookie: await __getAdminCookieHeader() } }) as any, {
         params: { id: testSupplierId },
       });
       expect(res.status).toBe(200);
@@ -231,7 +240,7 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
     it("PUT /api/admin/suppliers/[id]: updates supplier information or status", async () => {
       const updateReq = new Request(`http://localhost/api/admin/suppliers/${testSupplierId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
         body: JSON.stringify({
           name: "Updated Supplier Name",
           isActive: false,
@@ -265,7 +274,7 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
         },
       });
 
-      const delReq = new Request(`http://localhost/api/admin/suppliers/${tempSupplier.id}`, {
+      const delReq = new Request(`http://localhost/api/admin/suppliers/${tempSupplier.id}`, { headers: { cookie: await __getAdminCookieHeader() },
         method: "DELETE",
       });
       const res = await deleteSupplier(delReq as any, {
@@ -286,7 +295,7 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
     it("POST /api/admin/suppliers/[id]/balance: checks balance via adapter and updates DB", async () => {
       mockAdapter.setBalance(985000);
 
-      const req = new Request(`http://localhost/api/admin/suppliers/${testSupplierId}/balance`, {
+      const req = new Request(`http://localhost/api/admin/suppliers/${testSupplierId}/balance`, { headers: { cookie: await __getAdminCookieHeader() },
         method: "POST",
       });
       const res = await checkBalance(req as any, {
@@ -306,7 +315,7 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
     });
 
     it("POST /api/admin/suppliers/[id]/balance: returns 404 for non-existent supplier", async () => {
-      const req = new Request("http://localhost/api/admin/suppliers/non-existent-id/balance", {
+      const req = new Request("http://localhost/api/admin/suppliers/non-existent-id/balance", { headers: { cookie: await __getAdminCookieHeader() },
         method: "POST",
       });
       const res = await checkBalance(req as any, {
@@ -325,7 +334,7 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
 
       const req = new Request("http://localhost/api/admin/suppliers/sync", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
         body: JSON.stringify({ mappingId: testMappingId }),
       });
 
@@ -344,7 +353,7 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
     });
 
     it("POST /api/admin/suppliers/sync without body: triggers bulk sync for all active suppliers", async () => {
-      const req = new Request("http://localhost/api/admin/suppliers/sync", {
+      const req = new Request("http://localhost/api/admin/suppliers/sync", { headers: { cookie: await __getAdminCookieHeader() },
         method: "POST",
       });
 
@@ -395,7 +404,7 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
         keys: ["KEY-RETRY-SUCCESS-12345"],
       });
 
-      const req = new Request(`http://localhost/api/admin/orders/${testOrderId}/retry-upstream`, {
+      const req = new Request(`http://localhost/api/admin/orders/${testOrderId}/retry-upstream`, { headers: { cookie: await __getAdminCookieHeader() },
         method: "POST",
       });
 
@@ -420,7 +429,7 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
     });
 
     it("POST /api/admin/orders/[orderId]/retry-upstream: returns 404 for non-existent order", async () => {
-      const req = new Request("http://localhost/api/admin/orders/non-existent-order-id/retry-upstream", {
+      const req = new Request("http://localhost/api/admin/orders/non-existent-order-id/retry-upstream", { headers: { cookie: await __getAdminCookieHeader() },
         method: "POST",
       });
       const res = await retryOrderUpstream(req as any, {
@@ -466,9 +475,9 @@ describe("Admin Suppliers & Mapping Dashboard API Endpoints", () => {
       where: { orderCode: TEST_ORDER_CODE },
     }).catch(() => {});
 
-    await prisma.product.deleteMany({
-      where: { slug: TEST_PROD_SLUG },
-    }).catch(() => {});
+    await prisma.productItem.deleteMany({ where: { product: { slug: TEST_PROD_SLUG } } }).catch(() => {});
+    await prisma.orderItem.deleteMany({ where: { product: { slug: TEST_PROD_SLUG } } }).catch(() => {});
+    await prisma.product.deleteMany({ where: { slug: TEST_PROD_SLUG } }).catch(() => {});
 
     await prisma.supplier.deleteMany({
       where: { code: { in: [TEST_SUPPLIER_CODE_1, TEST_SUPPLIER_CODE_2] } },

@@ -327,7 +327,7 @@ describe("Phase 3A: Cart & Guest Checkout Full Test Suite", () => {
         customerEmail: "multi@example.com",
         items: [
           { productId: inStockProdId, quantity: 1 },
-          { productId: smmProdId, quantity: 100 }, // SMM 100 * 250 = 25,000
+          { productId: smmProdId, quantity: 100, targetLink: "https://www.tiktok.com/@test" }, // SMM 100 * 250 = 25,000
         ],
         customerNote: "Đơn hàng đa sản phẩm",
       });

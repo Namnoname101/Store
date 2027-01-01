@@ -9,7 +9,7 @@ const ADMIN_CHAT_ID = (process.env.TELEGRAM_ADMIN_CHAT_ID || "").trim();
 // Try local first, then production
 const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 
-const CRON_SECRET = process.env.CRON_SECRET || "daemon-internal-khodee-2024";
+const CRON_SECRET = process.env.CRON_SECRET || (process.env.CRON_SECRET || "");
 
 async function sendTelegram(text) {
   if (!BOT_TOKEN || !ADMIN_CHAT_ID) {

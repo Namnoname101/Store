@@ -2,21 +2,31 @@
 // Operates 24/7 on Fly.io production server ($0 additional cost)
 // Usage: node scripts/telegram-assistant-daemon.js
 
+const fs = require("fs");
+const path = require("path");
 const { PrismaClient } = require("@prisma/client");
 const prisma = new PrismaClient();
 
 const BOT_TOKEN = process.env.TELEGRAM_ASSISTANT_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || "";
-const ADMIN_CHAT_ID = (process.env.TELEGRAM_ADMIN_CHAT_ID || "").trim();
+const ADMIN_CHAT_ID = (process.env.TELEGRAM_ADMIN_CHAT_ID || process.env.TELEGRAM_CHAT_ID || "").trim();
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
 // Internal API base URL – always use 127.0.0.1 loopback inside the container
 const APP_INTERNAL_URL = `http://127.0.0.1:${process.env.PORT || 3000}`;
-// Secret header for bypassing admin auth on internal API calls
-const CRON_SECRET = process.env.CRON_SECRET || "daemon-internal-khodee-2024";
+// Secret header for internal daemon API calls (fail-closed, no hardcoded secret)
+const CRON_SECRET = (process.env.CRON_SECRET || "").trim();
+const OFFSET_FILE = fs.existsSync("/data")
+  ? "/data/telegram-offset.json"
+  : path.join(process.cwd(), "prisma", "telegram-offset.json");
 
 if (!BOT_TOKEN) {
   console.warn("[AssistantDaemon] TELEGRAM_ASSISTANT_BOT_TOKEN not provided. Assistant daemon disabled.");
   process.exit(0);
+}
+
+if (!ADMIN_CHAT_ID) {
+  console.error("[AssistantDaemon] CRITICAL: TELEGRAM_ADMIN_CHAT_ID / TELEGRAM_CHAT_ID is missing. Exiting (fail-closed).");
+  process.exit(1);
 }
 
 const BASE_URL = `https://api.telegram.org/bot${BOT_TOKEN}`;
@@ -36,6 +46,7 @@ async function callTelegram(method, body) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
     });
     const result = await res.json();
     if (!result.ok) {
@@ -432,6 +443,13 @@ async function handleUpdatePrice(query, newPrice, resellerPrice) {
   }
 
   const oldPrice = prod.price;
+  const currentCost = prod.supplierMapping?.supplierPrice || 0;
+  if (currentCost > 0 && numPrice < currentCost) {
+    return {
+      success: false,
+      message: `⚠️ Từ chối cập nhật: Giá bán mới (${numPrice.toLocaleString("vi-VN")}đ) thấp hơn giá vốn NCC (${currentCost.toLocaleString("vi-VN")}đ)!`,
+    };
+  }
 
   if (prod.supplierMapping) {
     let confObj = {};
@@ -767,7 +785,7 @@ async function handleSupplierBalances() {
     const liveTag = isLive ? " ✅ <i>(vừa cào live)</i>" : " ⚠️ <i>(từ cache)</i>";
     text += `${getSupplierIcon(s.name, s.code)} <b>${escapeHtml(s.name)}</b> (<code>${escapeHtml(s.code)}</code>)\n`;
     text += `• Số dư ví: <b>${(s.currentBalance || 0).toLocaleString("vi-VN")}đ</b>${liveTag}\n`;
-    if (s.depositAccountNo && s.depositAccountNo !== "0388888888") {
+    if (s.depositAccountNo) {
       text += `• Ngân hàng nạp: <b>${escapeHtml(s.depositBankId || "MB")}</b> | STK: <code>${escapeHtml(s.depositAccountNo)}</code>\n`;
       text += `• Chủ TK: <b>${escapeHtml(s.depositAccountName || s.name)}</b>\n`;
       text += `• Cú pháp: <code>${escapeHtml(s.depositSyntax || "NAP " + ADMIN_CHAT_ID)}</code>\n`;
@@ -1043,7 +1061,7 @@ async function handleSetDeposit(text) {
     return (
       `ℹ️ <b>HƯỚNG DẪN CẤU HÌNH STK NẠP NCC:</b>\n\n` +
       `Cú pháp:\n<code>/set_deposit &lt;MÃ_NCC&gt; &lt;STK&gt; &lt;NGÂN_HÀNG&gt; &lt;CHỦ_TK&gt; [CÚ_PHÁP]</code>\n\n` +
-      `Ví dụ:\n<code>/set_deposit XOAINON_TELE 0388888888 MB SHOP_XOAI_NON NAP 1853328773</code>`
+      `Ví dụ:\n<code>/set_deposit &lt;CODE&gt; &lt;STK&gt; MB &lt;TEN_CHU_TK&gt; NAP &lt;ID&gt;</code>`
     );
   }
 
@@ -1769,7 +1787,8 @@ async function buildLiveAttentionContext() {
       const supInfo = sup
         ? `${sup.code} (${sup.type}, active=${sup.isActive})`
         : "chưa gắn NCC";
-      return `- ${o.orderCode}: "${it?.product?.title || "SP"}" (${it?.product?.slug || ""}) | upstreamStatus=${o.upstreamStatus} | nguồn=${supInfo}${o.upstreamError ? ` | lỗi="${o.upstreamError}"` : ""}`;
+      const safeErr = o.upstreamError ? String(o.upstreamError).replace(/[<>]/g, "").replace(/\s+/g, " ").slice(0, 160) : "";
+      return `- ${o.orderCode}: "${it?.product?.title || "SP"}" (${it?.product?.slug || ""}) | upstreamStatus=${o.upstreamStatus} | nguồn=${supInfo}${safeErr ? ` | <untrusted_error_data>${safeErr}</untrusted_error_data>` : ""}`;
     });
     return `\n\n[NGỮ CẢNH THỜI GIAN THỰC - CÁC ĐƠN HÀNG ĐANG LỖI / CHỜ XỬ LÝ VỪA BÁO TRÊN CHAT]:\n${lines.join("\n")}\n(Nếu chủ shop nói "xử lý đơn trên", "đẩy lại đơn này", "chuyển qua API đi", bạn biết ngay đó là các đơn này để gọi trigger_supplier_sync, retry_order hoặc bind_product_supplier tương ứng).`;
   } catch {
@@ -1813,9 +1832,24 @@ async function callGeminiAI(userText, chatId) {
       const outputs = [];
       let lastKeyboard = null;
 
+      const DESTRUCTIVE_FINANCE_TOOLS = new Set(["adjust_user_balance", "refund_order_to_wallet", "resolve_withdrawal", "manual_confirm_order"]);
       for (const call of fnCalls) {
         const fnName = call.name;
         const args = call.args || {};
+        if (DESTRUCTIVE_FINANCE_TOOLS.has(fnName)) {
+          const confirmId = `cfm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+          pendingConfirmMap.set(confirmId, { fnName, args, createdAt: Date.now() });
+          outputs.push(`⚠️ <b>XÁC NHẬN THAO TÁC TÀI CHÍNH</b>\n• Hành động: <code>${escapeHtml(fnName)}</code>\n• Tham số: <code>${escapeHtml(JSON.stringify(args).slice(0, 260))}</code>`);
+          lastKeyboard = {
+            inline_keyboard: [
+              [
+                { text: "✅ Xác nhận thực hiện", callback_data: `confirm_tool:${confirmId}` },
+                { text: "❌ Hủy bỏ", callback_data: `cancel_tool:${confirmId}` },
+              ],
+            ],
+          };
+          continue;
+        }
         console.log(`[AssistantDaemon] AI Function Call: ${fnName}`, args);
         try {
           const out = await executeDaemonToolCall(fnName, args);
@@ -2056,6 +2090,19 @@ async function tryFastRegex(text) {
     return res.message;
   }
 
+  // 1b. Route Locket Auto 24/7 commands BEFORE generic product toggle regex
+  const locketCtlMatch = t.match(/^(bật|tắt|kích)\s+locket(?:\s+auto)?$/i);
+  if (locketCtlMatch) {
+    const verb = locketCtlMatch[1].toLowerCase();
+    const op = verb === "bật" ? "START" : verb === "tắt" ? "STOP" : "TRIGGER_NOW";
+    try {
+      const lRes = await callAssistantHubApi("locket_auto_control", { operation: op });
+      return { text: lRes.text, keyboard: lRes.keyboard || getMainKeyboard() };
+    } catch (err) {
+      return `⚠️ Lỗi điều khiển Locket Auto: ${escapeHtml(err.message)}`;
+    }
+  }
+
   // 2. Toggle active: "Tắt Canva" / "Ẩn Netflix" / "Bật Canva" / "Mở Capcut"
   const toggleOffRegex = /^(?:tắt|ẩn|dừng|pause)\s+(.+)$/i;
   const offMatch = t.match(toggleOffRegex);
@@ -2100,21 +2147,61 @@ async function tryFastRegex(text) {
 // MAIN POLLING LOOP
 // -----------------------------------------------------------------------------
 
-let lastUpdateId = 0;
+const pendingConfirmMap = new Map();
+function loadSavedOffset() {
+  try {
+    if (fs.existsSync(OFFSET_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(OFFSET_FILE, "utf8"));
+      if (Number.isInteger(parsed?.lastUpdateId) && parsed.lastUpdateId >= 0) {
+        return parsed.lastUpdateId;
+      }
+    }
+  } catch {}
+  return 0;
+}
+function saveOffset(val) {
+  try {
+    const dir = path.dirname(OFFSET_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const tmp = `${OFFSET_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ lastUpdateId: val, updatedAt: new Date().toISOString() }), "utf8");
+    fs.renameSync(tmp, OFFSET_FILE);
+  } catch {}
+}
+let lastUpdateId = loadSavedOffset();
 let isRunning = true;
 
 async function pollUpdates() {
+  await callTelegram("deleteWebhook", { drop_pending_updates: false }).catch(() => {});
+  let backoffMs = 2000;
   while (isRunning) {
     await checkBalanceFluctuations();
     try {
       const res = await fetch(
-        `${BASE_URL}/getUpdates?offset=${lastUpdateId + 1}&timeout=20&allowed_updates=["message","callback_query"]`
+        `${BASE_URL}/getUpdates?offset=${lastUpdateId + 1}&timeout=20&allowed_updates=["message","callback_query"]`,
+        { signal: AbortSignal.timeout(30000) }
       );
+      if (!res.ok) {
+        console.warn(`[AssistantDaemon] getUpdates HTTP ${res.status}, backoff ${backoffMs}ms`);
+        await new Promise((r) => setTimeout(r, backoffMs));
+        backoffMs = Math.min(30000, backoffMs * 2);
+        continue;
+      }
       const data = await res.json();
+      if (!data.ok) {
+        console.warn(`[AssistantDaemon] getUpdates not ok: ${data.description || "unknown"}, backoff ${backoffMs}ms`);
+        await new Promise((r) => setTimeout(r, backoffMs));
+        backoffMs = Math.min(30000, backoffMs * 2);
+        continue;
+      }
+      backoffMs = 2000;
 
-      if (data.ok && Array.isArray(data.result)) {
+      if (Array.isArray(data.result)) {
         for (const update of data.result) {
-          lastUpdateId = Math.max(lastUpdateId, update.update_id);
+          if (update.update_id > lastUpdateId) {
+            lastUpdateId = update.update_id;
+            saveOffset(lastUpdateId);
+          }
 
           // 1. Process Messages
           if (update.message) {
@@ -2682,6 +2769,29 @@ async function pollUpdates() {
               continue;
             }
 
+            if (dataStr.startsWith("confirm_tool:")) {
+              const cid = dataStr.slice("confirm_tool:".length);
+              const pending = pendingConfirmMap.get(cid);
+              pendingConfirmMap.delete(cid);
+              if (!pending || Date.now() - pending.createdAt > 5 * 60 * 1000) {
+                await sendMessage(cb.message.chat.id, "⌛ Yêu cầu xác nhận đã hết hạn.");
+                continue;
+              }
+              try {
+                const out = await executeDaemonToolCall(pending.fnName, pending.args);
+                await sendMessage(cb.message.chat.id, out?.text || "✅ Đã thực hiện.", out?.keyboard || getMainKeyboard());
+              } catch (err) {
+                await sendMessage(cb.message.chat.id, `⚠️ ${escapeHtml(err.message)}`, getMainKeyboard());
+              }
+              continue;
+            }
+            if (dataStr.startsWith("cancel_tool:")) {
+              const cid = dataStr.slice("cancel_tool:".length);
+              pendingConfirmMap.delete(cid);
+              await sendMessage(cb.message.chat.id, "🚫 Đã hủy thao tác tài chính.");
+              continue;
+            }
+
             if (dataStr === "fb_clear_persona_custom") {
               try {
                 const fbRes = await callAssistantHubApi("fb_configure", { custom_persona_prompt: "" });
@@ -2697,7 +2807,7 @@ async function pollUpdates() {
               pendingPromptMap.set(String(cb.message.chat.id), {
                 type: "fb_reply",
                 psid,
-                expiresAt: Date.now() + 5 * 60 * 1000,
+                createdAt: Date.now(),
               });
               await sendMessage(
                 cb.message.chat.id,
@@ -2745,7 +2855,7 @@ async function pollUpdates() {
                   `🏢 <b>THÔNG TIN SỐ DƯ: ${escapeHtml(sup.name)}</b>\n\n` +
                   `• Số dư hiện tại: <b>${displayBalance.toLocaleString("vi-VN")}đ</b>` +
                   (freshBalance !== null ? " ✅ <i>(vừa cập nhật)</i>" : " ⚠️ <i>(từ cache)</i>") + "\n" +
-                  `• Ngân hàng nạp: <b>${escapeHtml(sup.depositBankId || "MB")}</b> | STK: <code>${escapeHtml(sup.depositAccountNo || "0388888888")}</code>\n` +
+                  `• Ngân hàng nạp: <b>${escapeHtml(sup.depositBankId || "MB")}</b> | STK: <code>${escapeHtml(sup.depositAccountNo || "Chưa cập nhật")}</code>\n` +
                   `• Cú pháp: <code>${escapeHtml(sup.depositSyntax || "NAP " + ADMIN_CHAT_ID)}</code>`;
                 const kb = {
                   inline_keyboard: [
@@ -2880,6 +2990,12 @@ function cleanup() {
 
 process.on("SIGTERM", cleanup);
 process.on("SIGINT", cleanup);
+process.on("unhandledRejection", (reason) => {
+  console.error("[AssistantDaemon] Unhandled Rejection:", reason);
+});
+process.on("uncaughtException", (err) => {
+  console.error("[AssistantDaemon] Uncaught Exception:", err);
+});
 
 console.log(
   `[AssistantDaemon] Telegram Admin Assistant started for Bot @Quanlykhodeebot (Admin ID: ${ADMIN_CHAT_ID})...`

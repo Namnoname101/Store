@@ -1,21 +1,19 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, OrderStatus, UpstreamStatus } from "@/lib/prisma";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 interface RouteParams {
-  params: {
-    orderId: string;
-  } | Promise<{
-    orderId: string;
-  }>;
+  params: { orderId: string } | Promise<{ orderId: string }>;
 }
 
-/**
- * Transitions a paid order into PENDING_MANUAL ("Đang đợi xử lý") so it stops
- * automated retry loops and displays the waiting state instead of error/refund.
- */
 export async function POST(req: NextRequest, { params }: RouteParams) {
   try {
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
     const { orderId } = await Promise.resolve(params);
     const body = await req.json().catch(() => ({}));
     const note =
@@ -89,7 +87,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
             action: "SWITCH_TO_PENDING_MANUAL",
             entityType: "ORDER",
             entityId: order.id,
-            performedBy: "ADMIN",
+            performedBy: admin.username,
             details: JSON.stringify({
               orderCode: order.orderCode,
               fromUpstreamStatus: order.upstreamStatus,
@@ -108,11 +106,11 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       order: updatedOrder,
       message: `Đã chuyển đơn #${order.orderCode} sang trạng thái Đang đợi xử lý.`,
     });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || "Lỗi khi chuyển trạng thái Đang đợi",
+        error: "Lỗi khi chuyển trạng thái Đang đợi",
       },
       { status: 500 }
     );

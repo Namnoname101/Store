@@ -119,6 +119,7 @@ describe("API Route: POST /api/check-usage", () => {
 
     expect(res.status).toBe(403);
     expect(data.success).toBe(false);
-    expect(data.directUrl).toBe("https://genzshop.vn/check-usage");
+    // Strict white-label: must NOT leak upstream supplier domain genzshop.vn
+    expect(data.directUrl).toBeUndefined();
   });
 });

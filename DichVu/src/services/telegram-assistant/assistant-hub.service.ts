@@ -7,6 +7,10 @@ import { getProductCommissionRate } from "@/services/affiliate.service";
 import { sendAdminNotification } from "./notification-dispatcher";
 import { sendSupplierTopupQR } from "./vietqr-helper";
 import {
+  pushMessagesToMessenger,
+  pushMessengerOrderAutoDelivery,
+} from "@/services/facebook-messenger/fb-auto-deliver.service";
+import {
   configureFbMessengerProfile,
   sendFbTextMessage,
   subscribeFbWebhookFields,
@@ -17,6 +21,7 @@ import {
   clearOwnerStyleSamples,
   FbPersonaStyle,
   getEffectiveFbConfig,
+  getCustomerSession,
   getFbMessengerStats,
   pauseAiForCustomer,
   resumeAiForCustomer,
@@ -1468,7 +1473,8 @@ export async function executeAssistantHubAction(action: string, payload: Record<
       if (!psid || !messageText) {
         return { success: false, text: "❌ Thiếu PSID hoặc nội dung trả lời khách Facebook." };
       }
-      const sendRes = await sendFbTextMessage(psid, messageText);
+      const pagePid = getCustomerSession(psid).pagePid;
+      const sendRes = await pushMessagesToMessenger({ psid, pagePid, messages: [messageText] });
       if (!sendRes.ok) {
         return {
           success: false,
@@ -1539,6 +1545,9 @@ export async function executeAssistantHubAction(action: string, payload: Record<
         };
       }
       const res = await retryUpstreamFulfillment(targetOrder.id);
+      if (res.success) {
+        await pushMessengerOrderAutoDelivery(targetOrder.orderCode).catch(() => {});
+      }
       return {
         success: res.success,
         text: res.success
@@ -1546,8 +1555,13 @@ export async function executeAssistantHubAction(action: string, payload: Record<
           : `⚠️ Retry đơn <code>${escapeHtml(targetOrder.orderCode)}</code> thất bại: ${escapeHtml(res.error || "Lỗi")}`,
       };
     }
-    case "manual_fulfill_order":
-      return manualFulfillOrderAction(payload as any);
+    case "manual_fulfill_order": {
+      const mRes = await manualFulfillOrderAction(payload as any);
+      if (mRes?.success && (payload as any)?.order_code) {
+        await pushMessengerOrderAutoDelivery(String((payload as any).order_code)).catch(() => {});
+      }
+      return mRes;
+    }
     case "manual_confirm_order":
       return manualConfirmOrderAction(payload as any);
     case "refund_order_to_wallet":

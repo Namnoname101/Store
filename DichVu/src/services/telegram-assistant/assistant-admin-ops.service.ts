@@ -21,7 +21,8 @@ import { refundOrderToWallet } from "@/services/order-refund.service";
 import { commitReservedItemsToSold, reserveItemsForOrder } from "@/services/inventory.service";
 import { fulfillOrderViaUpstream } from "@/services/upstream-fulfillment.service";
 import { processAffiliateCommission } from "@/services/affiliate.service";
-import { retryCodexCreditOrder } from "@/services/codex-fulfillment.service";
+import { isCodexProduct, retryCodexCreditOrder } from "@/services/codex-fulfillment.service";
+import { pushMessengerOrderAutoDelivery } from "@/services/facebook-messenger/fb-auto-deliver.service";
 import { ModelApiService } from "@/services/modelapi/modelapi.service";
 import { LocketAutoService, SaveConfigData } from "@/services/locket-auto/locket-auto.service";
 import { LocketAutoWorker } from "@/services/locket-auto/locket-auto.worker";
@@ -449,9 +450,9 @@ export async function manualConfirmOrderAction(params: {
 
   const note = params.note?.trim() || "Duyệt thanh toán thủ công qua Telegram Admin";
 
-  await prisma.$transaction(async (db) => {
-    await db.order.update({
-      where: { id: order.id },
+  const claimed = await prisma.$transaction(async (db) => {
+    const claim = await db.order.updateMany({
+      where: { id: order.id, status: { not: OrderStatus.PAID } },
       data: {
         status: OrderStatus.PAID,
         paidAt: new Date(),
@@ -499,6 +500,7 @@ export async function manualConfirmOrderAction(params: {
 
     await commitReservedItemsToSold(order.id, db);
 
+    if (claim.count === 0) return false;
     await db.auditLog.create({
       data: {
         action: AuditAction.RECONCILE_MATCH,
@@ -508,20 +510,29 @@ export async function manualConfirmOrderAction(params: {
         details: JSON.stringify({ orderCode: order.orderCode, amount: order.totalAmount, note }),
       },
     });
+    return true;
   });
+  if (!claimed) {
+    throw new Error(`Đơn ${order.orderCode} đã được xác nhận bởi tiến trình khác.`);
+  }
 
   await processAffiliateCommission(order.id).catch(() => {});
 
   let fulfillNote = "Đã xuất kho nội bộ.";
+  const hasCodex = order.orderItems.some((i) => isCodexProduct(i.product));
   const needsUpstream = order.orderItems.some(
-    (i) => i.product?.fulfillmentType === FulfillmentType.API_DROPSHIP
+    (i) => i.product?.fulfillmentType === FulfillmentType.API_DROPSHIP && !isCodexProduct(i.product)
   );
+  if (hasCodex) {
+    await retryCodexCreditOrder(order.id, "OWNER").catch(() => {});
+  }
   if (needsUpstream) {
     const fRes = await fulfillOrderViaUpstream(order.id);
     fulfillNote = fRes.success
       ? `Đã cấp phát tự động (${fRes.status}${fRes.upstreamOrderId ? ` · #${fRes.upstreamOrderId}` : ""}).`
       : `Cấp phát upstream: ${fRes.status} — ${fRes.error || "cần kiểm tra"}.`;
   }
+  await pushMessengerOrderAutoDelivery(order.orderCode).catch(() => {});
 
   return {
     success: true,

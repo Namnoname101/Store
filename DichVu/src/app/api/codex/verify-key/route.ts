@@ -37,9 +37,9 @@ export async function POST(req: NextRequest) {
 
     // Call upstream ModelApiService
     const verifyResult = await ModelApiService.verifyCustomerKey(trimmedKey);
-    if (!verifyResult.valid) {
+    if (!verifyResult.valid || !verifyResult.tokenId) {
       return NextResponse.json(
-        { error: verifyResult.error || "API Key không hợp lệ hoặc đã bị vô hiệu hóa" },
+        { error: verifyResult.error || "Không thể xác minh chính xác tokenId của API Key trên hệ thống." },
         { status: 400 }
       );
     }
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
           maskedKey,
           keyName: verifyResult.name || existingBinding.keyName,
           status: "ACTIVE",
-          userId: currentUserId || existingBinding.userId,
+          userId: existingBinding.userId || currentUserId,
           guestEmail: !currentUserId && email ? email.trim() : existingBinding.guestEmail,
           lastSyncedAt: new Date(),
         },
@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
     // Create new customer key binding
     const newBinding = await prisma.customerApiKeyBinding.create({
       data: {
-        upstreamTokenId: verifyResult.tokenId || Math.floor(Date.now() % 1000000000),
+        upstreamTokenId: verifyResult.tokenId,
         keyFingerprint: fingerprint,
         maskedKey,
         keyName: verifyResult.name || null,

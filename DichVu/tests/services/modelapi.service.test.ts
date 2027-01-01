@@ -656,6 +656,7 @@ describe("ModelApiService & TokenMutex Tests", () => {
         return Promise.reject(new Error("Unexpected endpoint: " + method + " " + urlStr));
       });
 
+      await prisma.customerApiKeyBinding.deleteMany({ where: { OR: [{ upstreamTokenId: 998877 }, { keyName: "custom_user_codex" }] } });
       const res = await ModelApiService.createCustomerKey({
         creditUsd: 10,
         name: "custom_user_codex",

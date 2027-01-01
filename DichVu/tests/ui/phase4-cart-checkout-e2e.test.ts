@@ -229,7 +229,7 @@ describe("Phase 4: Cart & Checkout End-to-End QA (10 Mandated Journeys)", () => 
       customerEmail: "coupon-user@example.com",
       items: [
         { productId: keyProdId, quantity: 1 }, // 50,000
-        { productId: smm1ProdId, quantity: 100 }, // 20,000 -> subtotal 70,000 >= 60,000
+        { productId: smm1ProdId, quantity: 100, targetLink: "https://www.tiktok.com/@test" }, // 20,000 -> subtotal 70,000 >= 60,000
       ],
       couponCode: COUPON_CODE,
     });
@@ -323,11 +323,11 @@ describe("Phase 4: Cart & Checkout End-to-End QA (10 Mandated Journeys)", () => 
 
     expect(order.orderItems).toHaveLength(2);
 
-    const item1 = order.orderItems.find((i) => i.productId === smm1ProdId);
+    const item1 = order.orderItems.find((i: any) => i.productId === smm1ProdId);
     expect(item1?.targetLink).toBe("https://www.tiktok.com/@channel_alpha");
     expect(item1?.customerNote).toBe("Tăng follow tự nhiên");
 
-    const item2 = order.orderItems.find((i) => i.productId === smm2ProdId);
+    const item2 = order.orderItems.find((i: any) => i.productId === smm2ProdId);
     expect(item2?.targetLink).toBe("https://www.facebook.com/post_beta");
     expect(item2?.customerNote).toBe("Like từ từ trong 2 tiếng");
 

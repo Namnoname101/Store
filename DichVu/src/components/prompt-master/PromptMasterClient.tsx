@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import { Check, Copy, History, Sparkles, Trash2, X } from "lucide-react";
 import {
   CategoryType,
@@ -302,7 +303,7 @@ export default function PromptMasterClient() {
 
   const handleCopyHistory = async (item: PromptHistoryItem) => {
     try {
-      await navigator.clipboard.writeText(item.masterPrompt);
+      await copyTextSafe(item.masterPrompt);
       setCopiedHistoryId(item.id);
       setTimeout(() => setCopiedHistoryId(null), 2000);
     } catch {

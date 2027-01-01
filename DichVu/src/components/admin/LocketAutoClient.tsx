@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   Zap,
   Play,
@@ -73,6 +73,7 @@ export default function LocketAutoClient() {
   const [sessionCookie, setSessionCookie] = useState<string>("");
   const [csrfToken, setCsrfToken] = useState<string>("");
   const [intervalSeconds, setIntervalSeconds] = useState<number>(60);
+  const formHydratedRef = useRef<boolean>(false);
 
   // Test feedback & alerts
   const [bannerMessage, setBannerMessage] = useState<{
@@ -92,7 +93,8 @@ export default function LocketAutoClient() {
         if (configData.ok) {
           setConfig(configData.config);
           setWorkerStatus(configData.workerStatus);
-          if (configData.config) {
+          if (configData.config && !formHydratedRef.current) {
+            formHydratedRef.current = true;
             setGoldPassUrl(configData.config.goldPassUrl || "");
             setSessionCookie(configData.config.sessionCookie || "");
             setCsrfToken(configData.config.csrfToken || "");

@@ -5,6 +5,8 @@ import { refundOrderToWallet } from "@/services/order-refund.service";
 describe("refundOrderToWallet", () => {
   beforeEach(async () => {
     await prisma.auditLog.deleteMany({});
+    await prisma.withdrawalRequest.deleteMany({});
+    await prisma.depositOrder.deleteMany({});
     await prisma.walletTransaction.deleteMany({});
     await prisma.orderItem.deleteMany({});
     await prisma.productItem.deleteMany({});

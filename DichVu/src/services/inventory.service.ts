@@ -1,6 +1,7 @@
 import { prisma, ItemStatus, FulfillmentType, OrderStatus } from "@/lib/prisma";
 import type { ProductItem } from "@prisma/client";
 import { isSlotEmailInviteProduct } from "@/lib/slot-invite";
+import { invalidateLiveStockCache } from "@/services/live-stock.service";
 
 /**
  * Retries a database operation on transient lock/write conflicts (e.g. SQLite busy or P2034)
@@ -57,43 +58,76 @@ export async function reserveItemsForOrder(
   }
 
   const execute = async (tx: any) => {
-    // Query top available items
-    const availableItems = await tx.productItem.findMany({
-      where: {
-        productId,
-        status: ItemStatus.AVAILABLE,
-      },
-      take: quantity,
-      orderBy: { createdAt: "asc" },
-    });
-
-    if (availableItems.length < quantity) {
-      throw new Error("Insufficient stock available");
-    }
-
-    const itemIds = availableItems.map((item: any) => item.id);
     const reservedUntil = new Date(Date.now() + durationMinutes * 60 * 1000);
+    const reservedIds: string[] = [];
+    let remaining = quantity;
 
-    // Atomic update with status guard to protect against concurrent updates
-    const updateResult = await tx.productItem.updateMany({
-      where: {
-        id: { in: itemIds },
-        status: ItemStatus.AVAILABLE,
-      },
-      data: {
-        status: ItemStatus.RESERVED,
-        orderId,
-        reservedUntil,
-      },
-    });
+    // Retry candidate selection on partial updateMany conflict so concurrent buyers don't get false OOS
+    for (let attempt = 0; attempt < 5 && remaining > 0; attempt++) {
+      const availableItems = await tx.productItem.findMany({
+        where: {
+          productId,
+          status: ItemStatus.AVAILABLE,
+        },
+        take: remaining,
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      });
 
-    if (updateResult.count < quantity) {
+      if (availableItems.length < remaining) {
+        if (reservedIds.length > 0) {
+          await tx.productItem.updateMany({
+            where: { id: { in: reservedIds }, orderId, status: ItemStatus.RESERVED },
+            data: { status: ItemStatus.AVAILABLE, orderId: null, reservedUntil: null },
+          });
+        }
+        throw new Error("Insufficient stock available");
+      }
+
+      const candidateIds = availableItems.map((item: any) => item.id);
+      const updateResult = await tx.productItem.updateMany({
+        where: {
+          id: { in: candidateIds },
+          status: ItemStatus.AVAILABLE,
+        },
+        data: {
+          status: ItemStatus.RESERVED,
+          orderId,
+          reservedUntil,
+        },
+      });
+
+      if (updateResult.count === remaining) {
+        reservedIds.push(...candidateIds);
+        remaining = 0;
+        break;
+      }
+
+      if (updateResult.count > 0) {
+        const claimedRows = await tx.productItem.findMany({
+          where: { id: { in: candidateIds }, orderId, status: ItemStatus.RESERVED },
+          select: { id: true },
+        });
+        reservedIds.push(...claimedRows.map((r: any) => r.id));
+        remaining = quantity - reservedIds.length;
+      }
+    }
+
+    if (remaining > 0) {
+      if (reservedIds.length > 0) {
+        await tx.productItem.updateMany({
+          where: { id: { in: reservedIds }, orderId, status: ItemStatus.RESERVED },
+          data: { status: ItemStatus.AVAILABLE, orderId: null, reservedUntil: null },
+        });
+      }
       throw new Error("Insufficient stock available");
     }
+
+    invalidateLiveStockCache(productId);
 
     return await tx.productItem.findMany({
       where: {
-        id: { in: itemIds },
+        id: { in: reservedIds },
         orderId,
         status: ItemStatus.RESERVED,
       },
@@ -239,26 +273,32 @@ export async function commitReservedItemsToSold(
           needed -= updateResult.count;
         }
 
-        // If still needing items, prioritize this paid order over any unconfirmed/unpaid reservations
+        // Only reclaim expired reservations or reservations belonging to EXPIRED/CANCELLED orders.
+        // NEVER steal stock actively reserved for another PENDING order within its payment window!
         if (needed > 0) {
-          const unconfirmedItems = await tx.productItem.findMany({
+          const reclaimableItems = await tx.productItem.findMany({
             where: {
               productId: orderItem.productId,
               status: ItemStatus.RESERVED,
               orderId: { not: orderId },
-              order: {
-                status: {
-                  in: [OrderStatus.PENDING, OrderStatus.EXPIRED, OrderStatus.CANCELLED],
+              OR: [
+                { reservedUntil: { lt: new Date() } },
+                {
+                  order: {
+                    status: {
+                      in: [OrderStatus.EXPIRED, OrderStatus.CANCELLED],
+                    },
+                  },
                 },
-              },
+              ],
             },
             take: needed,
             orderBy: { createdAt: "asc" },
             select: { id: true },
           });
 
-          if (unconfirmedItems.length > 0) {
-            const reclaimIds = unconfirmedItems.map((ri: any) => ri.id);
+          if (reclaimableItems.length > 0) {
+            const reclaimIds = reclaimableItems.map((ri: any) => ri.id);
             await tx.productItem.updateMany({
               where: {
                 id: { in: reclaimIds },
@@ -272,6 +312,7 @@ export async function commitReservedItemsToSold(
             });
           }
         }
+        invalidateLiveStockCache(orderItem.productId);
       }
     }
 

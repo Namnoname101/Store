@@ -16,7 +16,7 @@ async function main() {
     headers: {
       "Cookie": cookieHeader,
       "Content-Type": "application/json",
-      "x-internal-secret": process.env.CRON_SECRET || "internal_sync_secret_token"
+      "x-internal-secret": process.env.CRON_SECRET || (process.env.CRON_SECRET || "")
     },
   });
 

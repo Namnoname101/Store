@@ -13,7 +13,7 @@ async function main() {
         name: "Chợ Đầu Mối (DBot API)",
         type: "DBOT_API",
         baseUrl: "https://dbot.pro.vn",
-        apiKey: "dbot_ceb5d392136482bef5617717bb099c1f",
+        apiKey: (process.env.DBOT_API_KEY || ""),
         depositBankId: "ACB",
         depositAccountNo: "31597857",
         depositAccountName: "NGUYEN CUU DUC",

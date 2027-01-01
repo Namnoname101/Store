@@ -5,11 +5,24 @@ const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const PBKDF2_ITERATIONS = 100000;
 
 function getSecretKey(): string {
+  const userSecret = process.env.USER_SESSION_SECRET?.trim();
+  if (userSecret && userSecret.length >= 16) {
+    return userSecret;
+  }
+  const isStrictProd =
+    process.env.NODE_ENV === "production" &&
+    process.env.VITEST !== "true" &&
+    process.env.NEXT_PHASE !== "phase-production-build";
+  if (isStrictProd) {
+    throw new Error(
+      "SECURITY_CONFIG_ERROR: USER_SESSION_SECRET must be set (>= 16 chars) in production."
+    );
+  }
   return (
-    process.env.USER_SESSION_SECRET ||
+    userSecret ||
     process.env.ADMIN_SESSION_SECRET ||
     process.env.ADMIN_PASSWORD ||
-    "digistore-user-secure-fallback-secret-2026"
+    "digistore-user-dev-test-secret-only-2026"
   );
 }
 

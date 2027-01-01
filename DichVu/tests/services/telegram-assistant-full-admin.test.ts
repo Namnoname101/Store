@@ -104,6 +104,8 @@ describe("Telegram Assistant 100% Full Admin Parity", () => {
     await prisma.paymentTransaction.deleteMany({ where: { content: { contains: TAG } } });
     await prisma.order.deleteMany({ where: { userId: { in: [userId, ctvUserId] } } });
     await prisma.coupon.deleteMany({ where: { code: { contains: TAG.slice(-5).toUpperCase() } } });
+    await prisma.productItem.deleteMany({ where: { product: { categoryId } } });
+    await prisma.orderItem.deleteMany({ where: { product: { categoryId } } });
     await prisma.product.deleteMany({ where: { categoryId } });
     await prisma.supplier.deleteMany({ where: { id: { in: [supplierId, altSupplierId] } } });
     await prisma.user.deleteMany({ where: { id: { in: [userId, ctvUserId] } } });

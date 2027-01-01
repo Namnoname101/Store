@@ -1,8 +1,11 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { prisma, FulfillmentType } from "@/lib/prisma";
 import { getLiveProductStock } from "@/services/live-stock.service";
-import { isAllowManualFulfillmentProduct } from "@/lib/product-types";
+import {
+  isAllowManualFulfillmentProduct,
+  isSmmServiceTitleOrSlug,
+} from "@/lib/product-types";
 
 interface ValidateCartItemInput {
   productId: string;
@@ -22,35 +25,74 @@ export async function POST(request: Request) {
       );
     }
 
-    const productIds = items.map((i) => i.productId);
+    const productIds = Array.from(
+      new Set(
+        items
+          .map((i) => (typeof i?.productId === "string" ? i.productId : ""))
+          .filter(Boolean)
+      )
+    );
     const dbProducts = await prisma.product.findMany({
-      where: {
-        id: { in: productIds },
-      },
-      include: {
-        category: true,
-      },
+      where: { id: { in: productIds } },
+      include: { category: true },
     });
 
     const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+    // Aggregate requested quantity per productId to block duplicate-line limit bypass
+    const aggregatedQtyMap = new Map<string, number>();
+    for (const item of items) {
+      if (
+        typeof item?.productId === "string" &&
+        typeof item?.quantity === "number" &&
+        Number.isInteger(item.quantity) &&
+        Number.isFinite(item.quantity) &&
+        item.quantity > 0
+      ) {
+        aggregatedQtyMap.set(
+          item.productId,
+          (aggregatedQtyMap.get(item.productId) || 0) + item.quantity
+        );
+      }
+    }
+
     let isValid = true;
     let subtotalAmount = 0;
 
     const validatedItems = await Promise.all(
       items.map(async (item) => {
-        const dbProduct = productMap.get(item.productId);
+        const dbProduct = productMap.get(item?.productId);
 
         if (!dbProduct) {
           isValid = false;
           return {
-            productId: item.productId,
+            productId: item?.productId,
             title: "Sản phẩm không tồn tại",
             price: 0,
-            quantity: item.quantity,
+            quantity: item?.quantity,
             stockCount: 0,
             itemTotal: 0,
             hasError: true,
             errorMessage: "Sản phẩm không tồn tại trong hệ thống.",
+          };
+        }
+
+        if (
+          typeof item.quantity !== "number" ||
+          !Number.isInteger(item.quantity) ||
+          !Number.isFinite(item.quantity) ||
+          item.quantity <= 0
+        ) {
+          isValid = false;
+          return {
+            productId: dbProduct.id,
+            title: dbProduct.title,
+            price: dbProduct.price,
+            quantity: item.quantity,
+            stockCount: 0,
+            itemTotal: 0,
+            hasError: true,
+            errorMessage: "Số lượng sản phẩm phải là số nguyên dương hợp lệ.",
           };
         }
 
@@ -68,15 +110,20 @@ export async function POST(request: Request) {
           };
         }
 
-        const isSMM =
-          dbProduct.category?.slug === "dich-vu-mxh" ||
-          dbProduct.title.toLowerCase().includes("tiktok") ||
-          dbProduct.title.toLowerCase().includes("facebook");
+        const isSMM = isSmmServiceTitleOrSlug({
+          categorySlug: dbProduct.category?.slug,
+          title: dbProduct.title,
+          slug: dbProduct.slug,
+        });
 
-        const live = await getLiveProductStock(dbProduct.id);
+        // Bypass 30s cache for LOCAL_STOCK so immediate stock changes are always reflected
+        const forceRefreshStock = dbProduct.fulfillmentType === FulfillmentType.LOCAL_STOCK;
+        const live = await getLiveProductStock(dbProduct.id, forceRefreshStock);
         const liveStock = live.stockCount;
         const minQty = Math.max(1, dbProduct.minQuantity || (isSMM ? 50 : 1));
-        const maxQty = dbProduct.maxQuantity || (isSMM ? 100000 : liveStock);
+        const explicitMax = dbProduct.maxQuantity;
+        const effectiveMax = explicitMax || (isSMM ? 1_000_000 : 100);
+        const totalRequestedQty = aggregatedQtyMap.get(dbProduct.id) || item.quantity;
 
         if (item.quantity < minQty) {
           isValid = false;
@@ -92,7 +139,7 @@ export async function POST(request: Request) {
           };
         }
 
-        if (item.quantity > maxQty) {
+        if (explicitMax && totalRequestedQty > explicitMax) {
           isValid = false;
           return {
             productId: dbProduct.id,
@@ -102,12 +149,12 @@ export async function POST(request: Request) {
             stockCount: liveStock,
             itemTotal: dbProduct.price * item.quantity,
             hasError: true,
-            errorMessage: `Số lượng vượt quá giới hạn tối đa (${maxQty}).`,
+            errorMessage: `Số lượng vượt quá giới hạn tối đa (${explicitMax}).`,
           };
         }
 
         const allowsManual = isAllowManualFulfillmentProduct(dbProduct);
-        if (!isSMM && !allowsManual && liveStock < item.quantity) {
+        if (!isSMM && !allowsManual && liveStock < totalRequestedQty) {
           isValid = false;
           return {
             productId: dbProduct.id,
@@ -121,31 +168,44 @@ export async function POST(request: Request) {
           };
         }
 
+        if (totalRequestedQty > effectiveMax) {
+          isValid = false;
+          return {
+            productId: dbProduct.id,
+            title: dbProduct.title,
+            price: dbProduct.price,
+            quantity: item.quantity,
+            stockCount: liveStock,
+            itemTotal: dbProduct.price * item.quantity,
+            hasError: true,
+            errorMessage: `Số lượng vượt quá giới hạn tối đa (${effectiveMax}).`,
+          };
+        }
+
         const itemTotal = dbProduct.price * item.quantity;
         subtotalAmount += itemTotal;
 
         return {
           productId: dbProduct.id,
           title: dbProduct.title,
-          slug: dbProduct.slug,
-          price: dbProduct.price, // Authoritative price from database
+          price: dbProduct.price,
           quantity: item.quantity,
           stockCount: liveStock,
           itemTotal,
           hasError: false,
-          errorMessage: null,
         };
       })
     );
 
     return NextResponse.json({
       valid: isValid,
-      subtotalAmount,
       items: validatedItems,
+      subtotalAmount,
     });
   } catch (error: any) {
+    console.error("Cart Validation API Error:", error);
     return NextResponse.json(
-      { valid: false, error: error?.message || "Không thể xác thực giỏ hàng." },
+      { valid: false, error: "Lỗi máy chủ khi kiểm tra giỏ hàng." },
       { status: 500 }
     );
   }

@@ -3,8 +3,20 @@ import { requireAdminAuth } from "@/lib/admin-auth";
 import { LocketAutoService, SaveConfigData } from "@/services/locket-auto/locket-auto.service";
 import { LocketAutoWorker } from "@/services/locket-auto/locket-auto.worker";
 import { LocketPartnerClient } from "@/services/locket-auto/locket-partner.client";
+import { isMaskedSecretPlaceholder, maskSecretValue } from "@/lib/url-safety";
 
 export const dynamic = "force-dynamic";
+
+function maskLocketConfig(config: any) {
+  if (!config) return null;
+  return {
+    ...config,
+    sessionCookie: maskSecretValue(config.sessionCookie),
+    csrfToken: config.csrfToken ? maskSecretValue(config.csrfToken) : "",
+    hasSessionCookie: Boolean(config.sessionCookie),
+    hasCsrfToken: Boolean(config.csrfToken),
+  };
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -19,7 +31,6 @@ export async function GET(req: NextRequest) {
     const config = await LocketAutoService.getConfig();
     const worker = LocketAutoWorker.getInstance();
 
-    // Tự động khôi phục nhịp worker nếu cấu hình đang bật isActive mà worker chưa chạy
     if (config?.isActive && !worker.isRunning()) {
       worker.start().catch((err) => {
         console.error("[LocketAutoWorker] Background auto-start failed:", err);
@@ -28,7 +39,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      config,
+      config: maskLocketConfig(config),
       workerStatus: worker.getStatus(),
     });
   } catch (err: any) {
@@ -72,24 +83,42 @@ export async function POST(req: NextRequest) {
     if (body.passId !== undefined) savePayload.passId = body.passId;
     if (body.linkVersion !== undefined) savePayload.linkVersion = body.linkVersion;
     if (body.signature !== undefined) savePayload.signature = body.signature;
-    if (body.sessionCookie !== undefined) savePayload.sessionCookie = body.sessionCookie;
-    if (body.csrfToken !== undefined) savePayload.csrfToken = body.csrfToken;
+    // Only overwrite stored sessionCookie/csrfToken when caller submits real unmasked value
+    if (body.sessionCookie !== undefined && !isMaskedSecretPlaceholder(body.sessionCookie)) {
+      savePayload.sessionCookie = body.sessionCookie;
+    }
+    if (body.csrfToken !== undefined) {
+      if (body.csrfToken === "") {
+        savePayload.csrfToken = "";
+      } else if (!isMaskedSecretPlaceholder(body.csrfToken)) {
+        savePayload.csrfToken = body.csrfToken;
+      }
+    }
     if (body.targetUsername !== undefined) savePayload.targetUsername = body.targetUsername;
-    if (body.isActive !== undefined) savePayload.isActive = body.isActive;
-    if (body.intervalSeconds !== undefined) savePayload.intervalSeconds = Number(body.intervalSeconds);
+    if (body.isActive !== undefined) savePayload.isActive = Boolean(body.isActive);
+    if (body.intervalSeconds !== undefined) {
+      const parsedInterval = Number(body.intervalSeconds);
+      if (!Number.isFinite(parsedInterval)) {
+        return NextResponse.json(
+          { ok: false, error: "intervalSeconds phải là số hợp lệ." },
+          { status: 400 }
+        );
+      }
+      savePayload.intervalSeconds = Math.max(15, Math.min(86400, Math.round(parsedInterval)));
+    }
 
     const saved = await LocketAutoService.saveConfig(savePayload);
     const worker = LocketAutoWorker.getInstance();
 
     if (saved.isActive) {
-      await worker.start();
+      await worker.start({ forceRestart: body.intervalSeconds !== undefined });
     } else {
       worker.stop();
     }
 
     return NextResponse.json({
       ok: true,
-      config: saved,
+      config: maskLocketConfig(saved),
       workerStatus: worker.getStatus(),
     });
   } catch (err: any) {

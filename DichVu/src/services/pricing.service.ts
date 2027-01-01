@@ -360,8 +360,7 @@ export async function syncProductFromSupplier(
     !isDiscontinued &&
     !isManuallyDisabled &&
     activeCostForGuard > 0 &&
-    totalStock > 0 &&
-    (isPriceLocked || targetRetailPrice < activeCostForGuard)
+    totalStock > 0
   ) {
     const ctvRatePct = getProductCommissionRate(
       mapping.product.category?.name,
@@ -373,10 +372,10 @@ export async function syncProductFromSupplier(
     const ctvPayout = netAfterCoupon * r;
     const shopNetProfit = netAfterCoupon - ctvPayout - activeCostForGuard;
 
-    const costIncreased = activeCostForGuard > mapping.supplierPrice;
     const outrightLoss = targetRetailPrice < activeCostForGuard;
 
-    if ((costIncreased || outrightLoss) && shopNetProfit <= ctvPayout) {
+    // ALWAYS enforce Shop Net Profit > CTV Commission (never bypass on auto-sync or cached cost!)
+    if (outrightLoss || shopNetProfit <= ctvPayout) {
       // Extreme price spike (> 2.2x jump on items >= 10k) -> pause for admin verification instead of silently listing crazy price
       if (mapping.supplierPrice >= 10000 && activeCostForGuard > mapping.supplierPrice * 2.2) {
         pausedByPriceSpikeNow = true;
@@ -571,13 +570,28 @@ function withSyncTimeout<T>(promise: Promise<T>, timeoutMs: number, label: strin
  * pricing, inventory, failover promotion, anti-loss guards, and auto-hide/auto-restore
  * across suppliers in parallel, emitting one batched Telegram report when transitions occur.
  */
+let syncAllInFlight: Promise<BulkSyncResult> | null = null;
+
 export async function syncAllActiveSuppliers(): Promise<BulkSyncResult> {
+  if (syncAllInFlight) {
+    return await syncAllInFlight;
+  }
+  syncAllInFlight = executeSyncAllActiveSuppliers().finally(() => {
+    syncAllInFlight = null;
+  });
+  return await syncAllInFlight;
+}
+
+async function executeSyncAllActiveSuppliers(): Promise<BulkSyncResult> {
   const mappings = await prisma.supplierProductMapping.findMany({
     where: {
-      isAutoSync: true,
       supplier: {
         isActive: true,
       },
+      OR: [
+        { isAutoSync: true },
+        { product: { fulfillmentType: "API_DROPSHIP", isActive: true } },
+      ],
     },
     select: {
       id: true,
@@ -603,6 +617,7 @@ export async function syncAllActiveSuppliers(): Promise<BulkSyncResult> {
     "HACKLIKE17",
     "HACKLIKE17_API",
     "GENZSHOP",
+    "DSHOP_API",
   ]);
   const uniqueSuppliersMap = new Map<string, NonNullable<(typeof mappings)[number]["supplier"]>>();
   for (const m of mappings) {

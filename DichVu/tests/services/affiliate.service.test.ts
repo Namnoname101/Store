@@ -129,6 +129,7 @@ describe("Affiliate & CTV System Unit Tests", () => {
         username: `ctv_withdraw_${Date.now()}`,
         email: `ctv_w_${Date.now()}@test.com`,
         balance: 100000,
+        isAffiliate: true,
       },
     });
 

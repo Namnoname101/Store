@@ -2,26 +2,32 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import prisma, { SyncSnapshotStatus } from "@/lib/prisma";
 import { ModelApiService } from "@/services/modelapi/modelapi.service";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 async function computeAndSaveSnapshot() {
-  const sourceBalance = await ModelApiService.fetchSourceBalance();
+  const [sourceBalance, liveRemain] = await Promise.all([
+    ModelApiService.fetchSourceBalance(),
+    ModelApiService.fetchActiveTokensRemainSummary().catch(() => null),
+  ]);
 
-  // Sum total customer obligation quota
-  const activeBindings = await prisma.customerApiKeyBinding.findMany({
-    where: { status: "ACTIVE" },
-  });
-
-  // Calculate total credit topped up converted to quota
-  const totalCustomerObligationQuota = activeBindings.reduce(
-    (sum, b) => sum + ModelApiService.usdToQuota(b.totalCreditUsd),
-    0
-  );
+  let totalCustomerObligationQuota = 0;
+  if (liveRemain && typeof liveRemain.totalRemainQuota === "number") {
+    totalCustomerObligationQuota = liveRemain.totalRemainQuota;
+  } else {
+    const activeBindings = await prisma.customerApiKeyBinding.findMany({
+      where: { status: "ACTIVE" },
+      select: { totalCreditUsd: true },
+    });
+    totalCustomerObligationQuota = activeBindings.reduce(
+      (sum, b) => sum + ModelApiService.usdToQuota(b.totalCreditUsd),
+      0
+    );
+  }
 
   const sourceQuotaTotal = Number(sourceBalance.quota || 0);
   const sourceQuotaUsed = Number(sourceBalance.usedQuota || 0);
   const sourceBalanceUsd = Number(sourceBalance.balanceUsd || 0);
 
-  // Status calculation
   let status: string = SyncSnapshotStatus.HEALTHY;
   if (totalCustomerObligationQuota > 0) {
     const ratio = sourceQuotaTotal / totalCustomerObligationQuota;
@@ -32,7 +38,7 @@ async function computeAndSaveSnapshot() {
     }
   }
 
-  const snapshot = await prisma.modelApiSyncSnapshot.create({
+  return prisma.modelApiSyncSnapshot.create({
     data: {
       sourceQuotaTotal,
       sourceQuotaUsed,
@@ -41,12 +47,15 @@ async function computeAndSaveSnapshot() {
       status,
     },
   });
-
-  return snapshot;
 }
 
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     let latest = await prisma.modelApiSyncSnapshot.findFirst({
       orderBy: { createdAt: "desc" },
     });
@@ -62,14 +71,19 @@ export async function GET(_req: NextRequest) {
   } catch (err: any) {
     console.error("[GET /api/admin/codex/snapshot Error]:", err);
     return NextResponse.json(
-      { error: err.message || "Lỗi tải snapshot ModelAPI" },
+      { error: "Lỗi tải snapshot Codex Gateway" },
       { status: 500 }
     );
   }
 }
 
-export async function POST(_req: NextRequest) {
+export async function POST(req: NextRequest) {
   try {
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const snapshot = await computeAndSaveSnapshot();
     return NextResponse.json({
       success: true,
@@ -78,7 +92,7 @@ export async function POST(_req: NextRequest) {
   } catch (err: any) {
     console.error("[POST /api/admin/codex/snapshot Error]:", err);
     return NextResponse.json(
-      { error: err.message || "Lỗi cập nhật snapshot ModelAPI" },
+      { error: "Lỗi cập nhật snapshot Codex Gateway" },
       { status: 500 }
     );
   }

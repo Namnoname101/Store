@@ -1,7 +1,16 @@
+import { createAdminSessionToken, ADMIN_COOKIE_NAME } from "@/lib/admin-auth";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { prisma, ProductType, MarkupType, SupplierType } from "@/lib/prisma";
 import { PUT as updateProduct } from "@/app/api/admin/products/[id]/route";
 import { NextRequest } from "next/server";
+
+let __cachedAdminCookie = "";
+async function __getAdminCookieHeader() {
+  if (!__cachedAdminCookie) {
+    __cachedAdminCookie = `${ADMIN_COOKIE_NAME}=${await createAdminSessionToken()}`;
+  }
+  return __cachedAdminCookie;
+}
 
 describe("Admin Product Update API - Google Drive Thumbnail & Unified Pricing Mode", () => {
   const TEST_CAT_SLUG = "test-cat-admin-update";
@@ -68,7 +77,7 @@ describe("Admin Product Update API - Google Drive Thumbnail & Unified Pricing Mo
 
     const req = new NextRequest(`http://localhost:3000/api/admin/products/${testProductId}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
       body: JSON.stringify({
         thumbnailUrl: rawDriveUrl,
       }),
@@ -107,7 +116,7 @@ describe("Admin Product Update API - Google Drive Thumbnail & Unified Pricing Mo
     // Admin updates price to 59999 without specifying isAutoSync
     const req = new NextRequest(`http://localhost:3000/api/admin/products/${testProductId}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
       body: JSON.stringify({
         price: 59999,
       }),
@@ -131,7 +140,7 @@ describe("Admin Product Update API - Google Drive Thumbnail & Unified Pricing Mo
     // 15000 * 1.5 = 22500 -> rounded to nearest 1000 = 23000
     const req = new NextRequest(`http://localhost:3000/api/admin/products/${testProductId}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
       body: JSON.stringify({
         isAutoSync: true,
         markupType: "PERCENTAGE",
@@ -160,7 +169,7 @@ describe("Admin Product Update API - Google Drive Thumbnail & Unified Pricing Mo
 
     const req = new NextRequest(`http://localhost:3000/api/admin/products/${testProductId}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
       body: JSON.stringify({
         stock: 45,
       }),

@@ -3,9 +3,22 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { hashPassword, createUserSessionToken, getUserCookieOptions } from "@/lib/user-auth";
 import { isValidEmailAddress } from "@/lib/email-validation";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limiter";
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rate = checkRateLimit(`user-register:${clientIp}`, {
+      limit: 5,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!rate.success) {
+      return NextResponse.json(
+        { success: false, message: "Quá nhiều yêu cầu đăng ký. Vui lòng thử lại sau." },
+        { status: 429, headers: { "Retry-After": "900" } }
+      );
+    }
+
     const body = await req.json();
     const { username, password, email } = body;
 

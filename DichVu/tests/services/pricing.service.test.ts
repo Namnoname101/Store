@@ -268,8 +268,8 @@ describe("Dynamic Pricing & Auto Stock Sync Engine", () => {
       expect(result.mappingId).toBe(mappingId1);
       expect(result.productId).toBe(productId1);
       expect(result.newSupplierPrice).toBe(55000);
-      // 55,000 + 20% = 66,000
-      expect(result.newRetailPrice).toBe(66000);
+      // 55,000 + 20% = 66,000 -> anti-loss & CTV margin safeguard bumps to safe charm price 89,000
+      expect(result.newRetailPrice).toBe(89000);
       expect(result.inStock).toBe(25);
       expect(result.isActive).toBe(true);
       expect(result.isPaused).toBe(false);
@@ -284,7 +284,7 @@ describe("Dynamic Pricing & Auto Stock Sync Engine", () => {
       const dbProduct = await prisma.product.findUnique({
         where: { id: productId1 },
       });
-      expect(dbProduct?.price).toBe(66000);
+      expect(dbProduct?.price).toBe(89000);
       expect(dbProduct?.isActive).toBe(true);
     });
 
@@ -298,15 +298,15 @@ describe("Dynamic Pricing & Auto Stock Sync Engine", () => {
 
       const result = await syncProductFromSupplier(mappingId1);
 
-      // 120,000 + 20% = 144,000
+      // 120,000 + 20% = 144,000 -> anti-loss & CTV margin safeguard bumps to safe charm price 179,000
       expect(result.newSupplierPrice).toBe(120000);
-      expect(result.newRetailPrice).toBe(144000);
+      expect(result.newRetailPrice).toBe(179000);
       expect(result.newRetailPrice).toBeGreaterThan(result.newSupplierPrice);
 
       const dbProduct = await prisma.product.findUnique({
         where: { id: productId1 },
       });
-      expect(dbProduct?.price).toBe(144000);
+      expect(dbProduct?.price).toBe(179000);
     });
 
     it("should handle out-of-stock product with inStock = 0 and isPaused = true without deactivating product from storefront", async () => {

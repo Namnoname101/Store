@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import Link from "next/link";
 import {
   Terminal,
@@ -148,7 +149,7 @@ export default function UsageDashboardClient() {
 
   const handleCopyKey = () => {
     if (usage?.maskedKey) {
-      navigator.clipboard.writeText(usage.maskedKey);
+      copyTextSafe(apiKey.trim() || usage.maskedKey);
       setCopiedKey(true);
       setTimeout(() => setCopiedKey(false), 2000);
     }

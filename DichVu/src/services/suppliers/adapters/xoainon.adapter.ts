@@ -10,6 +10,7 @@ import { sanitizeDeliveredKeys } from "./taphoammo.adapter";
 export const XOAINON_API_ALIASES: Record<string, string> = {
   "51": "70",
   "34": "21",
+  "49": "21",
   "28": "71",
   "10": "33",
 };
@@ -62,26 +63,24 @@ export class XoaiNonAdapter implements ISupplierAdapter {
   }
 
   public async checkBalance(creds: SupplierCredentials): Promise<number> {
-    try {
-      const baseUrl = this.formatBaseUrl(creds.baseUrl);
-      const res = await fetch(`${baseUrl}/wallet/balance`, {
-        method: "GET",
-        headers: this.buildHeaders(creds.apiKey),
-        signal: AbortSignal.timeout(10000),
-      });
+    const baseUrl = this.formatBaseUrl(creds.baseUrl);
+    const res = await fetch(`${baseUrl}/wallet/balance`, {
+      method: "GET",
+      headers: this.buildHeaders(creds.apiKey),
+      signal: AbortSignal.timeout(10000),
+    });
 
-      if (!res.ok) {
-        const errText = await res.text().catch(() => "");
-        console.warn(`[XoaiNonAdapter] checkBalance failed (${res.status}): ${errText}`);
-        return 0;
-      }
-
-      const data = await res.json();
-      return Math.round(Number(data?.data?.vnd ?? data?.vnd ?? 0));
-    } catch (err) {
-      console.error("[XoaiNonAdapter] checkBalance error:", err);
-      return 0;
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`Xoài Non checkBalance failed (${res.status}): ${errText}`);
     }
+
+    const data = await res.json();
+    const rawBalance = data?.data?.vnd ?? data?.vnd;
+    if (rawBalance === undefined || rawBalance === null || !Number.isFinite(Number(rawBalance))) {
+      throw new Error("Xoài Non checkBalance response missing numeric balance");
+    }
+    return Math.round(Number(rawBalance));
   }
 
   public async fetchProductInfo(
@@ -168,16 +167,28 @@ export class XoaiNonAdapter implements ISupplierAdapter {
     const qty = quantity > 0 ? quantity : 1;
     const idempotencyKey = this.generateIdempotencyKey(orderCode);
 
-    const res = await fetch(`${baseUrl}/orders`, {
-      method: "POST",
-      headers: this.buildHeaders(creds.apiKey, idempotencyKey),
-      body: JSON.stringify({
-        items: [{ variant_id: targetId, quantity: qty }],
-        currency_code: "vnd",
-        payment_method: "wallet",
-      }),
-      signal: AbortSignal.timeout(15000),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${baseUrl}/orders`, {
+        method: "POST",
+        headers: this.buildHeaders(creds.apiKey, idempotencyKey),
+        body: JSON.stringify({
+          items: [{ variant_id: targetId, quantity: qty }],
+          currency_code: "vnd",
+          payment_method: "wallet",
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch (err: any) {
+      const isTimeout = err?.name === "AbortError" || err?.name === "TimeoutError" || /timeout|aborted|etimedout|econnreset/i.test(String(err?.message || ""));
+      return {
+        success: false,
+        deliveredKeys: [],
+        error: isTimeout
+          ? `Xoài Non POST /orders timeout/aborted: ${err?.message || err}`
+          : `Lỗi kết nối Shop Xoài Non: ${err?.message || err}`,
+      };
+    }
 
     if (res.status === 400) {
       const errJson = await res.json().catch(() => null);
@@ -305,10 +316,19 @@ export class XoaiNonAdapter implements ISupplierAdapter {
     } else if (root.content || root.credential || root.delivered || root.code) {
       rawList = [root.content || root.credential || root.delivered || root.code];
     } else {
-      rawList = [JSON.stringify(root)];
+      return [];
     }
 
-    const items = rawList.map((x) => (typeof x === "string" ? x : x.account || x.content || x.code || x.credential || JSON.stringify(x)));
+    const items = rawList
+      .map((x) => {
+        if (typeof x === "string") return x.trim();
+        if (x && typeof x === "object") {
+          const val = x.account || x.content || x.code || x.credential;
+          return typeof val === "string" ? val.trim() : "";
+        }
+        return "";
+      })
+      .filter(Boolean);
     return sanitizeDeliveredKeys(items);
   }
 }

@@ -38,7 +38,7 @@ export function calculateDiscount(coupon: Coupon, cartTotal: number): number {
   discount = Math.min(discount, cartTotal);
 
   // Floor safeguard: order total cannot drop below 1,000 VND
-  if (cartTotal > MIN_ORDER_PAYMENT_FLOOR && cartTotal - discount < MIN_ORDER_PAYMENT_FLOOR) {
+  if (cartTotal >= MIN_ORDER_PAYMENT_FLOOR && cartTotal - discount < MIN_ORDER_PAYMENT_FLOOR) {
     discount = cartTotal - MIN_ORDER_PAYMENT_FLOOR;
   }
 

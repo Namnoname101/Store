@@ -72,7 +72,12 @@ describe("Wallet Deposit API Routes", () => {
     const { deposit } = await createRes.json();
 
     const statusReq = new NextRequest(
-      `http://localhost:3000/api/wallet/deposit/${deposit.depositCode}/status`
+      `http://localhost:3000/api/wallet/deposit/${deposit.depositCode}/status`,
+      {
+        headers: {
+          cookie: `${USER_COOKIE_NAME}=${token}`,
+        },
+      }
     );
     const statusRes = await statusHandler(statusReq, {
       params: { depositCode: deposit.depositCode },

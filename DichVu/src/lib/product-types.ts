@@ -530,27 +530,31 @@ export function validateSmmTargetLink(
   }
 
   const meta = getSmmLinkMeta(title, categorySlug);
-  if (meta.isTikTok && !lower.includes("tiktok.com")) {
+  let hostname = "";
+  try {
+    hostname = new URL(trimmed).hostname.toLowerCase();
+  } catch {
+    return "Đường link không đúng định dạng URL.";
+  }
+  const hasHost = (...domains: string[]) =>
+    domains.some((d) => hostname === d || hostname.endsWith(`.${d}`));
+
+  if (meta.isTikTok && !hasHost("tiktok.com")) {
     return "Vui lòng dán đúng link TikTok (https://www.tiktok.com/...).";
   }
-  if (
-    meta.isFacebook &&
-    !lower.includes("facebook.com") &&
-    !lower.includes("fb.watch") &&
-    !lower.includes("fb.com")
-  ) {
+  if (meta.isFacebook && !hasHost("facebook.com", "fb.watch", "fb.com")) {
     return "Vui lòng dán đúng link Facebook.";
   }
-  if (meta.isInstagram && !lower.includes("instagram.com")) {
+  if (meta.isInstagram && !hasHost("instagram.com")) {
     return "Vui lòng dán đúng link Instagram (https://www.instagram.com/...).";
   }
-  if (meta.isTelegram && !lower.includes("t.me") && !lower.includes("telegram.me")) {
+  if (meta.isTelegram && !hasHost("t.me", "telegram.me")) {
     return "Vui lòng dán đúng link Telegram (https://t.me/...).";
   }
-  if (meta.isYoutube && !lower.includes("youtube.com") && !lower.includes("youtu.be")) {
+  if (meta.isYoutube && !hasHost("youtube.com", "youtu.be")) {
     return "Vui lòng dán đúng link video YouTube.";
   }
-  if (meta.isShopee && !lower.includes("shopee.vn") && !lower.includes("shope.ee") && !lower.includes("shp.ee")) {
+  if (meta.isShopee && !hasHost("shopee.vn", "shope.ee", "shp.ee")) {
     return "Vui lòng dán đúng link Shop hoặc Shopee Live.";
   }
   return null;

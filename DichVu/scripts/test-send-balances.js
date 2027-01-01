@@ -6,7 +6,7 @@ const env = fs.readFileSync('.env', 'utf8');
 const tokenMatch = env.match(/TELEGRAM_ASSISTANT_BOT_TOKEN=([^\r\n]+)/);
 const token = tokenMatch ? tokenMatch[1].trim().replace(/['"]/g, '') : '';
 const chatMatch = env.match(/TELEGRAM_ADMIN_CHAT_ID=([^\r\n]+)/);
-const chatId = chatMatch ? chatMatch[1].trim().replace(/['"]/g, '') : '1853328773';
+const chatId = chatMatch ? chatMatch[1].trim().replace(/['"]/g, '') : (process.env.TELEGRAM_ADMIN_CHAT_ID || "");
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return "";

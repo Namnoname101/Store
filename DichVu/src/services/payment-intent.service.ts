@@ -1,26 +1,28 @@
-import { getLiveProductStock } from "@/services/live-stock.service";
+import {
+  getLiveProductStock,
+  invalidateLiveStockCache,
+} from "@/services/live-stock.service";
 import {
   prisma,
   OrderStatus,
   ItemStatus,
   FulfillmentType,
   PaymentIntentStatus,
+  ReconciliationStatus,
 } from "@/lib/prisma";
 import { generateVietQrUrl } from "@/lib/vietqr";
 import {
   reserveItemsForOrder,
   releaseExpiredReservations,
-  getAvailableStockCount,
 } from "@/services/inventory.service";
-import { validateCoupon } from "@/services/coupon.service";
+import { validateCoupon, calculateDiscount, MIN_ORDER_PAYMENT_FLOOR } from "@/services/coupon.service";
+import { constantTimeEqualStr } from "@/lib/admin-auth";
+import { isSmmServiceTitleOrSlug } from "@/lib/product-types";
 import type { PaymentIntent } from "@prisma/client";
 
 export const QR_EXPIRY_MINUTES = 10;
 export const QR_EXPIRY_MS = QR_EXPIRY_MINUTES * 60 * 1000;
 
-/**
- * Creates an active 10-minute PaymentIntent for an order.
- */
 export async function createPaymentIntentForOrder(
   orderId: string,
   customAmount?: number,
@@ -36,7 +38,6 @@ export async function createPaymentIntentForOrder(
     throw new Error(`Order ${orderId} not found`);
   }
 
-  // Supersede any existing active intents
   await db.paymentIntent.updateMany({
     where: { orderId: order.id, status: PaymentIntentStatus.ACTIVE },
     data: { status: PaymentIntentStatus.SUPERSEDED },
@@ -57,7 +58,7 @@ export async function createPaymentIntentForOrder(
     "compact2"
   );
 
-  const paymentIntent = await db.paymentIntent.create({
+  return await db.paymentIntent.create({
     data: {
       orderId: order.id,
       intentCode,
@@ -67,14 +68,8 @@ export async function createPaymentIntentForOrder(
       status: PaymentIntentStatus.ACTIVE,
     },
   });
-
-  return paymentIntent;
 }
 
-/**
- * Retrieves the currently active PaymentIntent for an order.
- * If expired, updates its status to EXPIRED.
- */
 export async function getActivePaymentIntent(
   orderId: string
 ): Promise<PaymentIntent | null> {
@@ -108,19 +103,25 @@ export interface RegenerateResult {
   message?: string;
 }
 
+export interface RegenerateAuthOptions {
+  userId?: string;
+  isAdmin?: boolean;
+}
+
 /**
- * Safely regenerates an active 10-minute QR PaymentIntent for an existing pending order.
- * Re-validates live stock, product active status, prices, and coupon conditions.
+ * Safely regenerates an active 10-minute QR PaymentIntent for an existing pending/expired order.
+ * Enforces strict ownership, prevents reviving already-reconciled orders, and runs stock swap atomically.
  */
 export async function regeneratePaymentIntent(
   orderCode: string,
-  accessToken?: string | null
+  accessToken?: string | null,
+  auth?: RegenerateAuthOptions
 ): Promise<RegenerateResult> {
   const order = await prisma.order.findUnique({
     where: { orderCode },
     include: {
       orderItems: {
-        include: { product: true },
+        include: { product: { include: { category: true } } },
       },
       coupon: true,
     },
@@ -130,9 +131,30 @@ export async function regeneratePaymentIntent(
     throw new Error(`Đơn hàng #${orderCode} không tồn tại`);
   }
 
-  // Secure token validation for guest orders
-  if (accessToken && order.accessToken !== accessToken) {
-    throw new Error("Mã xác thực đơn hàng không hợp lệ");
+  // Strict ownership check (NEVER skip when accessToken is omitted!)
+  if (!auth?.isAdmin) {
+    if (order.userId) {
+      if (!auth?.userId || auth.userId !== order.userId) {
+        const tokenMatches =
+          accessToken &&
+          order.accessToken &&
+          (await constantTimeEqualStr(accessToken, order.accessToken));
+        if (!tokenMatches) {
+          throw new Error("Bạn không có quyền tạo lại mã QR cho đơn hàng này");
+        }
+      }
+    } else {
+      const isTokenExpired =
+        Date.now() - new Date(order.createdAt).getTime() > 30 * 24 * 60 * 60 * 1000;
+      if (
+        !accessToken ||
+        !order.accessToken ||
+        isTokenExpired ||
+        !(await constantTimeEqualStr(accessToken, order.accessToken))
+      ) {
+        throw new Error("Mã xác thực đơn hàng không hợp lệ");
+      }
+    }
   }
 
   if (order.status === OrderStatus.PAID) {
@@ -143,25 +165,19 @@ export async function regeneratePaymentIntent(
     throw new Error("Đơn hàng đã bị hủy, không thể tạo lại QR.");
   }
 
-  // 1. Release expired reservations first
+  // Do not regenerate QR for orders with pending bank reconciliation (overpaid/underpaid/expired_payment)
+  if (order.reconciliationStatus) {
+    throw new Error(
+      `Đơn hàng đang ở trạng thái đối soát (${order.reconciliationStatus}), vui lòng liên hệ CSKH để được hỗ trợ.`
+    );
+  }
+
   await releaseExpiredReservations();
 
-  // Release any items previously reserved for THIS order so they are counted as available
-  await prisma.productItem.updateMany({
-    where: {
-      orderId: order.id,
-      status: ItemStatus.RESERVED,
-    },
-    data: {
-      status: ItemStatus.AVAILABLE,
-      orderId: null,
-      reservedUntil: null,
-    },
-  });
-
-  // 2. Re-verify products and stock
+  // Check current products, prices, and live stock
   let newSubtotal = 0;
   let priceChanged = false;
+  const updatedItemPrices = new Map<string, number>();
 
   for (const item of order.orderItems) {
     const currentProduct = await prisma.product.findUnique({
@@ -173,17 +189,20 @@ export async function regeneratePaymentIntent(
       throw new Error(`Sản phẩm "${item.product?.title || item.productId}" hiện đã tạm dừng bán.`);
     }
 
-    // Check available stock with JIT Live Stock Verification
-    const isSMM =
-      currentProduct.category?.slug === "dich-vu-mxh" ||
-      currentProduct.title.toLowerCase().includes("tiktok") ||
-      currentProduct.title.toLowerCase().includes("facebook");
+    const isSMM = isSmmServiceTitleOrSlug({
+      categorySlug: currentProduct.category?.slug,
+      title: currentProduct.title,
+      slug: currentProduct.slug,
+    });
 
     if (!isSMM) {
-      const liveStock = await getLiveProductStock(currentProduct.id);
-      if (liveStock.stockCount < item.quantity) {
+      const ownReserved = await prisma.productItem.count({
+        where: { orderId: order.id, productId: item.productId, status: ItemStatus.RESERVED },
+      });
+      const liveStock = await getLiveProductStock(currentProduct.id, true);
+      if (liveStock.stockCount + ownReserved < item.quantity) {
         throw new Error(
-          `Kho chỉ còn ${liveStock.stockCount} sản phẩm khả dụng cho "${currentProduct.title}", không đủ đáp ứng số lượng ${item.quantity}. Vui lòng không chuyển khoản.`
+          `Kho chỉ còn ${liveStock.stockCount + ownReserved} sản phẩm khả dụng cho "${currentProduct.title}", không đủ đáp ứng số lượng ${item.quantity}. Vui lòng không chuyển khoản.`
         );
       }
     }
@@ -191,24 +210,34 @@ export async function regeneratePaymentIntent(
     if (currentProduct.price !== item.price) {
       priceChanged = true;
     }
-
+    updatedItemPrices.set(item.id, currentProduct.price);
     newSubtotal += currentProduct.price * item.quantity;
   }
 
-  // 3. Re-validate coupon if order has coupon
+  // Re-validate coupon (respect userId & keep this order's own coupon claim on 1-use coupons!)
   let discountAmount = 0;
   let validCouponId = order.couponId;
   if (order.coupon) {
-    const couponVal = await validateCoupon(order.coupon.code, newSubtotal);
+    const couponVal = await validateCoupon(
+      order.coupon.code,
+      newSubtotal,
+      order.userId || undefined
+    );
     if (couponVal.valid && couponVal.coupon) {
       discountAmount = couponVal.discountAmount;
+    } else if (
+      couponVal.reason === "EXHAUSTED" &&
+      order.status === OrderStatus.PENDING
+    ) {
+      // This PENDING order already holds 1 claimed slot of the coupon — preserve discount
+      discountAmount = calculateDiscount(order.coupon, newSubtotal);
     } else {
       validCouponId = null;
       discountAmount = 0;
     }
   }
 
-  const newTotal = Math.max(1000, newSubtotal - discountAmount);
+  const newTotal = Math.max(MIN_ORDER_PAYMENT_FLOOR, newSubtotal - discountAmount);
   const oldTotal = order.totalAmount;
   if (newTotal !== oldTotal) {
     priceChanged = true;
@@ -216,15 +245,38 @@ export async function regeneratePaymentIntent(
 
   const newExpiresAt = new Date(Date.now() + QR_EXPIRY_MS);
 
-  // 4. Atomic transaction: update order, re-reserve stock, and create fresh 10m PaymentIntent
   const result = await prisma.$transaction(async (tx) => {
-    // Supersede old active intents
+    // Release old reservations & re-reserve atomically inside the transaction
+    await tx.productItem.updateMany({
+      where: {
+        orderId: order.id,
+        status: ItemStatus.RESERVED,
+      },
+      data: {
+        status: ItemStatus.AVAILABLE,
+        orderId: null,
+        reservedUntil: null,
+      },
+    });
+
     await tx.paymentIntent.updateMany({
       where: { orderId: order.id, status: PaymentIntentStatus.ACTIVE },
       data: { status: PaymentIntentStatus.SUPERSEDED },
     });
 
-    // Update order
+    // Keep OrderItem.price synchronized when product price changed
+    if (priceChanged) {
+      for (const item of order.orderItems) {
+        const nextPrice = updatedItemPrices.get(item.id);
+        if (nextPrice !== undefined && nextPrice !== item.price) {
+          await tx.orderItem.update({
+            where: { id: item.id },
+            data: { price: nextPrice },
+          });
+        }
+      }
+    }
+
     await tx.order.update({
       where: { id: order.id },
       data: {
@@ -237,10 +289,8 @@ export async function regeneratePaymentIntent(
       },
     });
 
-    // Re-reserve items for LOCAL_STOCK items
     for (const item of order.orderItems) {
-      const product = item.product;
-      if (product.fulfillmentType === FulfillmentType.LOCAL_STOCK) {
+      if (item.product.fulfillmentType === FulfillmentType.LOCAL_STOCK) {
         await reserveItemsForOrder(
           item.productId,
           item.quantity,
@@ -251,7 +301,6 @@ export async function regeneratePaymentIntent(
       }
     }
 
-    // Create new PaymentIntent
     const intentCount = await tx.paymentIntent.count({ where: { orderId: order.id } });
     const intentCode = `PI_${order.orderCode}_${intentCount + 1}`;
     const bankId = process.env.BANK_ID || "MB";
@@ -264,7 +313,7 @@ export async function regeneratePaymentIntent(
       "compact2"
     );
 
-    const paymentIntent = await tx.paymentIntent.create({
+    return await tx.paymentIntent.create({
       data: {
         orderId: order.id,
         intentCode,
@@ -274,9 +323,9 @@ export async function regeneratePaymentIntent(
         status: PaymentIntentStatus.ACTIVE,
       },
     });
-
-    return paymentIntent;
   });
+
+  invalidateLiveStockCache();
 
   return {
     success: true,
@@ -291,13 +340,12 @@ export async function regeneratePaymentIntent(
 }
 
 /**
- * Sweeps all expired PaymentIntents and orders, releasing unconfirmed inventory reservations.
- * Can be called by background crons or periodic checks.
+ * Sweeps all expired PaymentIntents and PENDING orders (excluding OVERPAID held orders),
+ * releasing unconfirmed reservations and returning coupon usage slots.
  */
 export async function sweepExpiredPaymentIntents(): Promise<number> {
   const now = new Date();
 
-  // 1. Mark expired active payment intents
   const expiredIntents = await prisma.paymentIntent.updateMany({
     where: {
       status: PaymentIntentStatus.ACTIVE,
@@ -308,19 +356,38 @@ export async function sweepExpiredPaymentIntents(): Promise<number> {
     },
   });
 
-  // 2. Mark pending orders past expiration as EXPIRED
-  await prisma.order.updateMany({
+  const expirableOrders = await prisma.order.findMany({
     where: {
       status: OrderStatus.PENDING,
       expiresAt: { lt: now },
+      OR: [
+        { reconciliationStatus: null },
+        { reconciliationStatus: { not: ReconciliationStatus.OVERPAID } },
+      ],
     },
-    data: {
-      status: OrderStatus.EXPIRED,
-    },
+    select: { id: true, couponId: true },
+    take: 200,
   });
 
-  // 3. Release unconfirmed inventory reservations
+  for (const ord of expirableOrders) {
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.order.updateMany({
+        where: { id: ord.id, status: OrderStatus.PENDING },
+        data: { status: OrderStatus.EXPIRED },
+      });
+      if (updated.count === 1 && ord.couponId) {
+        await tx.coupon.updateMany({
+          where: { id: ord.couponId, usedCount: { gt: 0 } },
+          data: { usedCount: { decrement: 1 } },
+        });
+      }
+    });
+  }
+
   await releaseExpiredReservations();
+  if (expirableOrders.length > 0) {
+    invalidateLiveStockCache();
+  }
 
   return expiredIntents.count;
 }

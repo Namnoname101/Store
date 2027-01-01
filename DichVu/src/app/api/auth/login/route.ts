@@ -2,9 +2,25 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { verifyPassword, createUserSessionToken, getUserCookieOptions } from "@/lib/user-auth";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limiter";
+
+const DUMMY_PASSWORD_HASH =
+  "00000000000000000000000000000000:0000000000000000000000000000000000000000000000000000000000000000";
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rate = checkRateLimit(`user-login:${clientIp}`, {
+      limit: 10,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!rate.success) {
+      return NextResponse.json(
+        { success: false, message: "Quá nhiều lần thử đăng nhập. Vui lòng thử lại sau." },
+        { status: 429, headers: { "Retry-After": "900" } }
+      );
+    }
+
     const body = await req.json();
     const { username, password } = body;
 
@@ -17,7 +33,6 @@ export async function POST(req: NextRequest) {
 
     const cleanIdentifier = String(username).trim().toLowerCase();
 
-    // Query user by username or email
     const user = await prisma.user.findFirst({
       where: {
         OR: [
@@ -28,6 +43,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (!user || !user.passwordHash) {
+      await verifyPassword(String(password), DUMMY_PASSWORD_HASH).catch(() => false);
       return NextResponse.json(
         { success: false, message: "Tên đăng nhập hoặc mật khẩu không chính xác" },
         { status: 401 }

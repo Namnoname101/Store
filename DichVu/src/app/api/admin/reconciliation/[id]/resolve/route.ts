@@ -1,12 +1,18 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveReconciliation } from "@/services/admin-reconciliation.service";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 export async function POST(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id } = params;
     const body = await req.json().catch(() => ({}));
     const { action, orderCode, note, refundProof, refundStatus } = body;
@@ -23,7 +29,7 @@ export async function POST(
       note,
       refundProof,
       refundStatus,
-      performedBy: "OWNER",
+      performedBy: admin.username,
     });
 
     return NextResponse.json({ ...result }, { status: 200 });
@@ -31,7 +37,7 @@ export async function POST(
     console.error("Resolve reconciliation error:", error);
     return NextResponse.json(
       { error: error?.message || "Lỗi xử lý đối soát" },
-      { status: 500 }
+      { status: 400 }
     );
   }
 }

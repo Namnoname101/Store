@@ -284,9 +284,14 @@ describe("Milestone 3 Iteration 2 Empirical Challenger Stress Suite", () => {
       // Must not contain min-h-[40px]
       expect(cartContent).not.toContain("min-h-[40px]");
 
-      // Must have min-h-[44px] on coupon buttons
-      expect(cartContent).toContain('min-h-[44px] rounded-xl border border-border px-4 py-2.5 text-xs font-semibold text-destructive dark:text-rose-400');
-      expect(cartContent).toContain('min-h-[44px] rounded-xl bg-primary px-4 py-2.5');
+      // Must have min-h-[44px] on coupon controls (via shared CtvCouponBox)
+      const ctvBoxContent = readFileSync(
+        resolve(__dirname, "../../src/components/CtvCouponBox.tsx"),
+        "utf-8"
+      );
+      expect(cartContent).toContain("min-h-[44px]");
+      expect(cartContent).toContain("<CtvCouponBox");
+      expect(ctvBoxContent).toContain("min-h-[44px]");
     });
 
     it("verifies CartDrawer.tsx has no sub-44px touch targets", () => {

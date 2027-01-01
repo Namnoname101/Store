@@ -29,6 +29,7 @@ export class TrumtheAdapter implements ISupplierAdapter {
     const url = `${baseUrl}/api/balance`;
 
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
       method: "GET",
       headers: this.buildHeaders(creds),
     });
@@ -51,9 +52,10 @@ export class TrumtheAdapter implements ISupplierAdapter {
     supplierProductCode: string
   ): Promise<SupplierProductInfo> {
     const baseUrl = this.formatBaseUrl(creds.baseUrl);
-    const url = `${baseUrl}/api/products/${supplierProductCode}`;
+    const url = `${baseUrl}/api/products/${encodeURIComponent(supplierProductCode)}`;
 
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
       method: "GET",
       headers: this.buildHeaders(creds),
     });
@@ -84,6 +86,7 @@ export class TrumtheAdapter implements ISupplierAdapter {
 
     try {
       const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
         method: "POST",
         headers: this.buildHeaders(creds),
         body: JSON.stringify({
@@ -147,6 +150,16 @@ export class TrumtheAdapter implements ISupplierAdapter {
         json?.order_id ??
         json?.data?.id ??
         json?.id;
+
+      if (deliveredKeys.length === 0) {
+        return {
+          success: false,
+          upstreamOrderId: upstreamOrderId ? String(upstreamOrderId) : undefined,
+          deliveredKeys: [],
+          error: "Trumthe không trả về key/tài khoản bàn giao",
+          rawResponse: json,
+        };
+      }
 
       return {
         success: true,

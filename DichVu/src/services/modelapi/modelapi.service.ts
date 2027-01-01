@@ -201,31 +201,43 @@ export class ModelApiService {
     const timer = setTimeout(() => controller.abort(), this.getTimeoutMs());
 
     try {
-      const res = await fetch(`${this.getBaseUrl()}/api/token/?p=1&size=100`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${this.getSystemToken()}`,
-          Accept: "application/json",
-        },
-        signal: controller.signal,
-      });
-
+      const items: any[] = [];
+      let totalPages = 1;
+      for (let page = 1; page <= Math.min(totalPages, 20); page++) {
+        const res = await fetch(`${this.getBaseUrl()}/api/token/?p=${page}&size=100`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${this.getSystemToken()}`,
+            Accept: "application/json",
+          },
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          if (page === 1) {
+            clearTimeout(timer);
+            return { success: false, activeCount: 0, totalRemainQuota: 0, totalRemainUsd: 0 };
+          }
+          break;
+        }
+        const json = await res.json().catch(() => null);
+        if (!json?.success) {
+          if (page === 1) {
+            clearTimeout(timer);
+            return { success: false, activeCount: 0, totalRemainQuota: 0, totalRemainUsd: 0 };
+          }
+          break;
+        }
+        const pageItems = Array.isArray(json?.data?.items)
+          ? json.data.items
+          : Array.isArray(json?.data)
+          ? json.data
+          : [];
+        items.push(...pageItems);
+        const total = Number(json?.data?.total || 0);
+        if (total > 0) totalPages = Math.ceil(total / 100);
+        else if (pageItems.length < 100) break;
+      }
       clearTimeout(timer);
-
-      if (!res.ok) {
-        return { success: false, activeCount: 0, totalRemainQuota: 0, totalRemainUsd: 0 };
-      }
-
-      const json = await res.json().catch(() => null);
-      const items = Array.isArray(json?.data?.items)
-        ? json.data.items
-        : Array.isArray(json?.data)
-        ? json.data
-        : [];
-
-      if (!json?.success || !Array.isArray(items)) {
-        return { success: false, activeCount: 0, totalRemainQuota: 0, totalRemainUsd: 0 };
-      }
 
       const activeItems = items.filter((t: any) => t && t.status === 1 && !t.unlimited_quota);
       const totalRemainQuota = activeItems.reduce(
@@ -357,12 +369,20 @@ export class ModelApiService {
               ? searchJson.data.items
               : [];
             if (items.length > 0) {
+              const trimmedKey = apiKey.trim();
               token =
-                items.find(
-                  (t: any) =>
-                    (t.key && (apiKey.trim().includes(t.key.replace(/\*/g, "")) || t.key.includes(apiKey.trim().substring(0, 4)))) ||
-                    (tokenName && t.name === tokenName)
-                ) || items[0];
+                items.find((t: any) => {
+                  if (!t?.key || typeof t.key !== "string") return false;
+                  if (t.key === trimmedKey) return true;
+                  const starIdx = t.key.indexOf("*");
+                  if (starIdx >= 6) {
+                    const pfx = t.key.slice(0, starIdx);
+                    const sfx = t.key.slice(t.key.lastIndexOf("*") + 1);
+                    return pfx.length >= 6 && sfx.length >= 4 && trimmedKey.startsWith(pfx) && trimmedKey.endsWith(sfx);
+                  }
+                  return false;
+                }) ||
+                (tokenName ? items.find((t: any) => t.name === tokenName) : undefined);
             }
           }
         } catch {
@@ -452,7 +472,7 @@ export class ModelApiService {
                 : Array.isArray(searchJson?.data?.items)
                 ? searchJson.data.items
                 : [];
-              const found = items.find((t: any) => t.name === binding.keyName) || items[0];
+              const found = items.find((t: any) => t.name === binding.keyName);
               if (found?.id) {
                 resolvedTokenId = found.id;
                 await prisma.customerApiKeyBinding.update({
@@ -491,6 +511,15 @@ export class ModelApiService {
       }
 
       const tokenData = beforeJson.data;
+      if (tokenData.status !== undefined && tokenData.status !== 1) {
+        throw new Error(`API Key is disabled upstream (status=${tokenData.status})`);
+      }
+      if (tokenData.unlimited_quota === true) {
+        throw new Error("API Key has unlimited_quota enabled; refusing numeric topup");
+      }
+      if (typeof tokenData.expired_time === "number" && tokenData.expired_time > 0 && tokenData.expired_time * 1000 < Date.now()) {
+        throw new Error("API Key has expired upstream");
+      }
       quotaBefore = Number(tokenData.remain_quota || 0);
 
       // 3. Compute target quota
@@ -520,6 +549,10 @@ export class ModelApiService {
       if (!putRes.ok) {
         throw new Error(`Upstream PUT failed: HTTP ${putRes.status} ${putRes.statusText}`);
       }
+      const putJson = await putRes.json().catch(() => null);
+      if (putJson && putJson.success === false) {
+        throw new Error(`Upstream PUT rejected: ${putJson.message || "success=false"}`);
+      }
 
       // 5. Read snapshot quotaAfter from upstream GET /api/token/{id}
       const fetchAfterController = new AbortController();
@@ -545,7 +578,10 @@ export class ModelApiService {
       }
 
       const afterJson = await getAfterRes.json();
-      const quotaAfter = Number(afterJson?.data?.remain_quota ?? targetQuota);
+      const quotaAfter = Number(afterJson?.data?.remain_quota ?? quotaBefore);
+      if (quotaAdded > 0 && quotaAfter <= quotaBefore) {
+        throw new Error(`Upstream quota did not increase after PUT (before=${quotaBefore}, after=${quotaAfter}). Manual reconciliation required.`);
+      }
 
       // 6. Calculate discrepancy delta (consumed by AI models during update window)
       const discrepancyDelta = Math.max(0, targetQuota - quotaAfter);
@@ -722,13 +758,106 @@ export class ModelApiService {
     params: CreateCustomerKeyParams
   ): Promise<CreateCustomerKeyResult> {
     const quotaUnits = this.usdToQuota(params.creditUsd);
-    const tokenName = params.name || `KhoDEE_${Date.now()}`;
+    // Only pre-search before POST when tokenName is order-scoped (prevents cross-customer name collisions)
+    const isOrderScopedName = Boolean(params.name && /\bORD[A-Z0-9_-]{4,}/i.test(params.name.trim()));
+    const tokenName = params.name?.trim() || `KhoDEE_${Date.now()}`;
     const defaultGroup = this.getDefaultGroup();
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.getTimeoutMs());
 
     try {
+      let existingTokenData: any = null;
+      let existingTokenId: number | undefined;
+
+      // Idempotency recovery: if tokenName is order-scoped, search upstream BEFORE POST
+      // so retries never mint duplicate funded orphan tokens.
+      if (isOrderScopedName && this.getSystemToken()) {
+        try {
+          const preRes = await fetch(
+            `${this.getBaseUrl()}/api/token/search?keyword=${encodeURIComponent(tokenName)}`,
+            {
+              method: "GET",
+              headers: {
+                Authorization: `Bearer ${this.getSystemToken()}`,
+              },
+              signal: AbortSignal.timeout(this.getTimeoutMs()),
+            }
+          );
+          if (preRes.ok) {
+            const preJson = await preRes.json().catch(() => null);
+            const items = Array.isArray(preJson?.data?.items)
+              ? preJson.data.items
+              : Array.isArray(preJson?.data)
+              ? preJson.data
+              : [];
+            const match = items.find((t: any) => t?.name === tokenName && t?.id);
+            if (match) {
+              existingTokenId = match.id;
+              existingTokenData = match;
+            }
+          }
+        } catch {
+          // Proceed to POST if pre-search fails transiently
+        }
+      }
+
+      if (existingTokenId) {
+        let recoveredKey: string | undefined =
+          existingTokenData?.key && typeof existingTokenData.key === "string" && !existingTokenData.key.includes("*")
+            ? existingTokenData.key
+            : undefined;
+        if (!recoveredKey) {
+          const keyRes = await fetch(`${this.getBaseUrl()}/api/token/${existingTokenId}/key`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${this.getSystemToken()}`,
+            },
+            signal: AbortSignal.timeout(this.getTimeoutMs()),
+          }).catch(() => null);
+          if (keyRes?.ok) {
+            const keyJson = await keyRes.json().catch(() => null);
+            const fetchedKey = keyJson?.data?.key;
+            if (fetchedKey && typeof fetchedKey === "string") {
+              recoveredKey = fetchedKey.startsWith("sk-") ? fetchedKey : `sk-${fetchedKey}`;
+            }
+          }
+        }
+        if (recoveredKey) {
+          clearTimeout(timer);
+          const maskedKey = maskApiKey(recoveredKey);
+          const keyFingerprint = computeKeyFingerprint(recoveredKey);
+          const binding = await prisma.customerApiKeyBinding.upsert({
+            where: { upstreamTokenId: existingTokenId },
+            update: {
+              keyFingerprint,
+              maskedKey,
+              keyName: existingTokenData?.name || tokenName,
+              status: "ACTIVE",
+              lastSyncedAt: new Date(),
+            },
+            create: {
+              upstreamTokenId: existingTokenId,
+              keyFingerprint,
+              maskedKey,
+              keyName: existingTokenData?.name || tokenName,
+              status: "ACTIVE",
+              totalCreditUsd: params.creditUsd,
+              userId: params.userId || null,
+              guestEmail: params.guestEmail || null,
+              lastSyncedAt: new Date(),
+            },
+          });
+          return {
+            success: true,
+            key: recoveredKey,
+            maskedKey,
+            bindingId: binding.id,
+            upstreamTokenId: existingTokenId,
+            remainQuota: existingTokenData?.remain_quota ?? quotaUnits,
+          };
+        }
+      }
       const res = await fetch(`${this.getBaseUrl()}/api/token/`, {
         method: "POST",
         headers: {

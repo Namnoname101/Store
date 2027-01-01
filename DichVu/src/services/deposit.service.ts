@@ -2,6 +2,7 @@ import prisma, { DepositStatus } from "@/lib/prisma";
 import { generateVietQrUrl } from "@/lib/vietqr";
 
 export const MIN_DEPOSIT_AMOUNT = 20000;
+export const MAX_DEPOSIT_AMOUNT = 50000000;
 const DEPOSIT_EXPIRATION_MINUTES = 30;
 
 export interface DepositBankInfo {
@@ -38,41 +39,54 @@ export async function createDepositOrder(
   userId: string,
   amount: number
 ): Promise<DepositOrderResponse> {
-  if (!amount || typeof amount !== "number" || amount < MIN_DEPOSIT_AMOUNT) {
-    throw new Error(`Số tiền nạp tối thiểu là ${MIN_DEPOSIT_AMOUNT.toLocaleString("vi-VN")}đ`);
+  if (
+    typeof amount !== "number" ||
+    !Number.isSafeInteger(amount) ||
+    amount < MIN_DEPOSIT_AMOUNT
+  ) {
+    throw new Error(
+      `Số tiền nạp tối thiểu là ${MIN_DEPOSIT_AMOUNT.toLocaleString("vi-VN")}đ và phải là số nguyên hợp lệ`
+    );
+  }
+  if (amount > MAX_DEPOSIT_AMOUNT) {
+    throw new Error(
+      `Số tiền nạp tối đa mỗi lần là ${MAX_DEPOSIT_AMOUNT.toLocaleString("vi-VN")}đ`
+    );
   }
 
-  const cleanAmount = Math.floor(amount);
+  const cleanAmount = amount;
   const bankInfo = getDepositBankInfo();
   const expiresAt = new Date(Date.now() + DEPOSIT_EXPIRATION_MINUTES * 60 * 1000);
 
-  // Generate unique deposit code
-  let depositCode = generateDepositCode();
-  let attempts = 0;
-  while (attempts < 5) {
-    const existing = await prisma.depositOrder.findUnique({
-      where: { depositCode },
-    });
-    if (!existing) break;
-    depositCode = generateDepositCode();
-    attempts++;
+  let deposit: any = null;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const depositCode = generateDepositCode();
+    try {
+      deposit = await prisma.depositOrder.create({
+        data: {
+          depositCode,
+          userId,
+          amount: cleanAmount,
+          status: DepositStatus.PENDING,
+          expiresAt,
+        },
+      });
+      break;
+    } catch (err: any) {
+      if (err?.code === "P2002" && attempt < 7) continue;
+      throw err;
+    }
   }
 
-  const deposit = await prisma.depositOrder.create({
-    data: {
-      depositCode,
-      userId,
-      amount: cleanAmount,
-      status: DepositStatus.PENDING,
-      expiresAt,
-    },
-  });
+  if (!deposit) {
+    throw new Error("Không thể khởi tạo mã nạp tiền duy nhất. Vui lòng thử lại.");
+  }
 
   const qrCodeUrl = generateVietQrUrl(
     bankInfo.bankId,
     bankInfo.accountNo,
     cleanAmount,
-    depositCode,
+    deposit.depositCode,
     "compact2"
   );
 
@@ -108,7 +122,6 @@ export async function getDepositOrderStatus(
 ): Promise<DepositStatusResponse> {
   const deposit = await prisma.depositOrder.findUnique({
     where: { depositCode },
-    include: { user: true },
   });
 
   if (!deposit) {
@@ -123,12 +136,20 @@ export async function getDepositOrderStatus(
   let currentStatus = deposit.status;
   const isExpired = currentStatus === DepositStatus.PENDING && now > deposit.expiresAt;
 
-  if (isExpired && currentStatus !== DepositStatus.EXPIRED) {
-    await prisma.depositOrder.update({
-      where: { id: deposit.id },
+  if (isExpired && currentStatus === DepositStatus.PENDING) {
+    const expired = await prisma.depositOrder.updateMany({
+      where: { id: deposit.id, status: DepositStatus.PENDING },
       data: { status: DepositStatus.EXPIRED },
     });
-    currentStatus = DepositStatus.EXPIRED;
+    if (expired.count > 0) {
+      currentStatus = DepositStatus.EXPIRED;
+    } else {
+      const fresh = await prisma.depositOrder.findUnique({
+        where: { id: deposit.id },
+        select: { status: true },
+      });
+      if (fresh) currentStatus = fresh.status;
+    }
   }
 
   const bankInfo = getDepositBankInfo();

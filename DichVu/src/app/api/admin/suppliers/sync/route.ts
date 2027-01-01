@@ -4,9 +4,15 @@ import {
   syncProductFromSupplier,
   syncAllActiveSuppliers,
 } from "@/services/pricing.service";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 export async function POST(request: NextRequest) {
   try {
+    const admin = await requireAdminAuth(request, { allowInternalDaemon: true });
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await request.json().catch(() => null);
     const mappingId = body?.mappingId;
 
@@ -17,9 +23,9 @@ export async function POST(request: NextRequest) {
 
     const result = await syncAllActiveSuppliers();
     return NextResponse.json({ success: true, result }, { status: 200 });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { error: error?.message || "Failed to sync suppliers" },
+      { error: "Failed to sync suppliers" },
       { status: 500 }
     );
   }

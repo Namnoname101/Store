@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
+import { SUPPORTED_BANKS } from "@/lib/vietqr";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -29,6 +31,8 @@ export default function DepositCheckoutPage() {
   const [isPaid, setIsPaid] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number>(1800);
   const [isExpired, setIsExpired] = useState<boolean>(false);
+  const [checkingManual, setCheckingManual] = useState<boolean>(false);
+  const [manualNotice, setManualNotice] = useState<string | null>(null);
   const audioPlayedRef = useRef(false);
 
   const formatTimeLeft = (seconds: number) => {
@@ -61,7 +65,8 @@ export default function DepositCheckoutPage() {
   };
 
   // Fetch status helper
-  const checkStatus = async () => {
+  const checkStatus = async (isManual = false) => {
+    if (isManual) { setCheckingManual(true); setManualNotice(null); }
     try {
       const res = await fetch(`/api/wallet/deposit/${depositCode}/status`);
       const data = await res.json();
@@ -80,6 +85,8 @@ export default function DepositCheckoutPage() {
         if (data.deposit.isPaid && !isPaid) {
           setIsPaid(true);
           playSuccessChime();
+        } else if (isManual && !data.deposit.isPaid && !data.deposit.isExpired) {
+          setManualNotice("Chưa nhận được chuyển khoản. Vui lòng đợi 10–30 giây rồi kiểm tra lại.");
         }
       } else {
         setError(data.message || "Không thể tải thông tin lệnh nạp");
@@ -88,6 +95,7 @@ export default function DepositCheckoutPage() {
       // Background retry silently
     } finally {
       setLoading(false);
+      if (isManual) setCheckingManual(false);
     }
   };
 
@@ -112,19 +120,20 @@ export default function DepositCheckoutPage() {
     if (!depositCode) return;
     checkStatus();
 
+    if (isPaid || isExpired) return;
     const interval = setInterval(() => {
-      if (!isPaid && !isExpired) {
-        checkStatus();
-      }
+      checkStatus(false);
     }, 3000);
 
     return () => clearInterval(interval);
   }, [depositCode, isPaid, isExpired]);
 
-  const copyToClipboard = (text: string, fieldName: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedField(fieldName);
-    setTimeout(() => setCopiedField(null), 2000);
+  const copyToClipboard = async (text: string, fieldName: string) => {
+    const ok = await copyTextSafe(text);
+    if (ok) {
+      setCopiedField(fieldName);
+      setTimeout(() => setCopiedField(null), 2000);
+    }
   };
 
   if (loading) {
@@ -284,7 +293,7 @@ export default function DepositCheckoutPage() {
               {/* Ngân hàng */}
               <div className="flex justify-between items-center text-sm">
                 <span className="text-muted-foreground">Ngân hàng:</span>
-                <span className="font-bold text-foreground">{deposit.bankInfo.bankId} (Tiên Phong Bank)</span>
+                <span className="font-bold text-foreground">{SUPPORTED_BANKS[deposit.bankInfo.bankId]?.name || deposit.bankInfo.bankId}</span>
               </div>
 
               {/* Số tài khoản */}
@@ -362,6 +371,11 @@ export default function DepositCheckoutPage() {
             </div>
           </div>
 
+          {manualNotice && (
+            <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              {manualNotice}
+            </div>
+          )}
           <div className="mt-6 pt-4 border-t border-border flex flex-col sm:flex-row justify-between sm:items-center gap-3 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5 font-medium">
               <Clock className="h-4 w-4 text-amber-500" />
@@ -378,10 +392,10 @@ export default function DepositCheckoutPage() {
               </a>
               <button
                 type="button"
-                onClick={() => checkStatus()}
+                onClick={() => checkStatus(true)} disabled={checkingManual}
                 className="min-h-[44px] px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-primary font-semibold transition"
               >
-                Tôi đã chuyển khoản
+                {checkingManual ? "Đang kiểm tra..." : "Tôi đã chuyển khoản"}
               </button>
             </div>
           </div>

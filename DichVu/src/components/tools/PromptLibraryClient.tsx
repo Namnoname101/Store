@@ -1,4 +1,5 @@
-﻿"use client";
+"use client";
+import { copyTextSafe } from "@/lib/clipboard";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -264,7 +265,7 @@ function Workbench({
 
   const copyPrompt = async () => {
     try {
-      await navigator.clipboard.writeText(prompt);
+      await copyTextSafe(prompt);
       setCopied(true);
       setNotice("Đã sao chép trọn bộ Master Prompt vào bộ nhớ tạm!");
       window.setTimeout(() => setCopied(false), 2000);
@@ -527,7 +528,7 @@ export default function PromptLibraryClient() {
   const handleQuickCopy = async (item: StudentPromptItem) => {
     const rendered = interpolatePrompt(item.template, {}, item.variables);
     try {
-      await navigator.clipboard.writeText(rendered);
+      await copyTextSafe(rendered);
       setQuickCopiedId(item.id);
       window.setTimeout(() => setQuickCopiedId(null), 1800);
     } catch {

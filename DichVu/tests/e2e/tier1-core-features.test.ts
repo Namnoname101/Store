@@ -1,3 +1,4 @@
+import { createUserSessionToken, USER_COOKIE_NAME } from "@/lib/user-auth";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import {
   prisma,
@@ -156,12 +157,14 @@ describe("Tier 1: Core Feature Coverage (KhoDEE V2 Baseline)", () => {
   // --------------------------------------------------------------------------
   it("F1 & F2: should have semantic design tokens and typography defined in globals.css", () => {
     const globalsCssPath = path.resolve(process.cwd(), "src/app/globals.css");
+    const layoutPath = path.resolve(process.cwd(), "src/app/layout.tsx");
     expect(fs.existsSync(globalsCssPath)).toBe(true);
     const cssContent = fs.readFileSync(globalsCssPath, "utf-8");
+    const layoutContent = fs.readFileSync(layoutPath, "utf-8");
 
-    // Must define IBM Plex Sans (Vietnamese diacritics) and JetBrains Mono (code/keys)
-    expect(cssContent).toContain("IBM+Plex+Sans");
-    expect(cssContent).toContain("JetBrains+Mono");
+    // Must load Vietnamese-supporting display/body & monospace fonts via next/font/google
+    expect(layoutContent).toMatch(/Be_Vietnam_Pro|IBM_Plex_Sans/);
+    expect(layoutContent).toContain("JetBrains_Mono");
 
     // Must define semantic tokens (--bg-primary, --text-primary)
     expect(cssContent).toContain("--bg-primary");
@@ -283,11 +286,18 @@ describe("Tier 1: Core Feature Coverage (KhoDEE V2 Baseline)", () => {
   // Feature 15: VietQR Order Creation API
   // --------------------------------------------------------------------------
   it("F15: should create an order and generate a dynamic NAPAS VietQR link", async () => {
+    const u = await prisma.user.upsert({
+      where: { email: "tier1_guest@gmail.com" },
+      update: {},
+      create: { username: "tier1_guest_user", email: "tier1_guest@gmail.com", role: "CUSTOMER" },
+    });
+    const uCookie = `${USER_COOKIE_NAME}=${await createUserSessionToken({ userId: u.id, username: u.username || "tier1_guest_user", role: u.role })}`;
     const orderReq = new NextRequest("http://localhost:3000/api/orders", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "x-forwarded-for": "127.0.0.1",
+        cookie: uCookie,
       },
       body: JSON.stringify({
         items: [{ productId: keyProductId, quantity: 1 }],

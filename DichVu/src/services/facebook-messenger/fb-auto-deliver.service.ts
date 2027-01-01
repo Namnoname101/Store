@@ -14,6 +14,8 @@ import {
   setOrderAutoPushStage,
 } from "./fb-messenger-state.service";
 
+const inFlightAutoDeliveries = new Set<string>();
+
 export interface MessengerPushResult {
   pushed: boolean;
   via?: "smax_trigger" | "meta_graph";
@@ -201,6 +203,21 @@ export async function pushMessengerOrderAutoDelivery(
     return { pushed: false, orderCode: code, reason: "invalid_order_code" };
   }
 
+  if (inFlightAutoDeliveries.has(code)) {
+    return { pushed: false, orderCode: code, reason: "in_flight_duplicate" };
+  }
+  inFlightAutoDeliveries.add(code);
+  try {
+    return await pushMessengerOrderAutoDeliveryInner(code, options);
+  } finally {
+    inFlightAutoDeliveries.delete(code);
+  }
+}
+
+async function pushMessengerOrderAutoDeliveryInner(
+  code: string,
+  options?: { force?: boolean; fallbackPsid?: string }
+): Promise<MessengerPushResult> {
   const details = await getOrderDetails(code);
   if (!details) {
     return { pushed: false, orderCode: code, reason: "order_not_found" };
@@ -319,6 +336,12 @@ export async function pushMessengerOrderAutoDelivery(
     console.warn(
       `[FbAutoDeliver] Failed to push ${code} to psid=${owner.psid}: ${pushRes.error}`
     );
+    await notifyFacebookCustomerEscalation({
+      psid: owner.psid,
+      customerName: owner.name || "Khách Facebook",
+      messageText: `⚠️ Không thể tự động gửi đơn ${code} qua Messenger (${pushRes.error || "Meta 24h window / trigger lỗi"}). Vui lòng gửi tay cho khách!`,
+      matchedOrderCode: code,
+    }).catch(() => {});
   }
   return {
     pushed: false,

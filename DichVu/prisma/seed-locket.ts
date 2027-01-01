@@ -11,7 +11,7 @@ async function main() {
       name: "Nghiện Trick (Reseller API v1)",
       type: SupplierType.LOCKET_VN,
       baseUrl: "https://nghientrick-103-77-214-66.sslip.io/api/reseller/v1",
-      apiKey: "ntsh_V557Yo3W0TAPzEs4zvmRsVElLHbqekUn",
+      apiKey: (process.env.LOCKET_API_KEY || ""),
       isActive: true,
     },
     create: {
@@ -19,7 +19,7 @@ async function main() {
       code: "LOCKET_VN",
       type: SupplierType.LOCKET_VN,
       baseUrl: "https://nghientrick-103-77-214-66.sslip.io/api/reseller/v1",
-      apiKey: "ntsh_V557Yo3W0TAPzEs4zvmRsVElLHbqekUn",
+      apiKey: (process.env.LOCKET_API_KEY || ""),
       isActive: true,
     },
   });

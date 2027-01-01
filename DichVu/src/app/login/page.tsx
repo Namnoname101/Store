@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Lock, User, ArrowRight, AlertCircle } from "lucide-react";
 import BrandMark from "@/components/BrandMark";
+import { sanitizeCallbackUrl } from "@/lib/safe-redirect";
 
 function LoginForm() {
   const [identifier, setIdentifier] = useState("");
@@ -13,7 +14,7 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/profile";
+  const callbackUrl = sanitizeCallbackUrl(searchParams.get("callbackUrl"), "/profile");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

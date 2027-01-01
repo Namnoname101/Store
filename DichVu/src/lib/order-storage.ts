@@ -62,8 +62,14 @@ export function removeRecentOrder(orderCode: string): void {
  */
 export function clearRecentOrders(): void {
   if (typeof window === "undefined") return;
-
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    const keys = [
+      "khodee_recent_orders",
+      "daitruong_recent_orders",
+      "recent_orders",
+    ];
+    for (const k of keys) {
+      localStorage.removeItem(k);
+    }
   } catch {}
 }

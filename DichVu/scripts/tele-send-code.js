@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 
 const apiId = 30557242;
-const apiHash = "2ade2dd2c0c5a42e9d3e7b224dac9337";
+const apiHash = (process.env.TELEGRAM_API_HASH || "");
 const phoneNumber = "+84774483215";
 
 async function main() {

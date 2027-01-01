@@ -3,24 +3,29 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, ProductType } from "@/lib/prisma";
 import { getAllProductsAdmin } from "@/services/admin.service";
 import { normalizeThumbnailUrl } from "@/lib/catalog-grouping";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 function slugify(text: string): string {
   return text
     .toString()
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "") // remove accents
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)+/g, "");
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const admin = await requireAdminAuth(request);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const products = await getAllProductsAdmin();
     return NextResponse.json({ success: true, products }, { status: 200 });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { error: error.message || "Failed to fetch products" },
+      { error: "Failed to fetch products" },
       { status: 500 }
     );
   }
@@ -28,6 +33,10 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const admin = await requireAdminAuth(request);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const body = await request.json();
     const {
       title,
@@ -49,14 +58,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (price === undefined || isNaN(Number(price)) || Number(price) < 0) {
+    if (price === undefined || !Number.isFinite(Number(price)) || Number(price) < 0) {
       return NextResponse.json(
         { error: "Valid price (VND) is required" },
         { status: 400 }
       );
     }
 
-    // Determine category
     let finalCategoryId = categoryId;
 
     if (!finalCategoryId && categoryName && typeof categoryName === "string" && categoryName.trim()) {
@@ -74,7 +82,6 @@ export async function POST(request: NextRequest) {
     }
 
     if (!finalCategoryId) {
-      // Find default category or create a general one
       const defaultCat = await prisma.category.findFirst();
       if (defaultCat) {
         finalCategoryId = defaultCat.id;
@@ -90,16 +97,15 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Generate or sanitize slug
-    let targetSlug = slug && typeof slug === "string" && slug.trim()
-      ? slugify(slug.trim())
-      : slugify(title.trim());
+    let targetSlug =
+      slug && typeof slug === "string" && slug.trim()
+        ? slugify(slug.trim())
+        : slugify(title.trim());
 
     if (!targetSlug) {
       targetSlug = `product-${Date.now()}`;
     }
 
-    // Ensure unique slug
     const existing = await prisma.product.findUnique({
       where: { slug: targetSlug },
     });
@@ -113,7 +119,7 @@ export async function POST(request: NextRequest) {
         slug: targetSlug,
         description: (description && typeof description === "string" ? description.trim() : "") || title.trim(),
         price: Math.round(Number(price)),
-        originalPrice: originalPrice ? Math.round(Number(originalPrice)) : null,
+        originalPrice: originalPrice && Number.isFinite(Number(originalPrice)) ? Math.round(Number(originalPrice)) : null,
         type: Object.values(ProductType).includes(type) ? type : ProductType.LICENSE_KEY,
         thumbnailUrl: thumbnailUrl ? normalizeThumbnailUrl(thumbnailUrl) : null,
         isActive: Boolean(isActive),
@@ -125,9 +131,9 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json({ success: true, product }, { status: 201 });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { error: error.message || "Failed to create product" },
+      { error: "Failed to create product" },
       { status: 500 }
     );
   }

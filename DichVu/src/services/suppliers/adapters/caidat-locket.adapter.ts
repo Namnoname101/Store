@@ -152,25 +152,22 @@ export class CaidatLocketAdapter implements ISupplierAdapter {
   }
 
   public async checkBalance(creds: SupplierCredentials): Promise<number> {
-    try {
-      const baseUrl = this.formatBaseUrl(creds.baseUrl);
-      const res = await fetch(`${baseUrl}/me`, {
-        method: "GET",
-        headers: this.buildHeaders(creds.apiKey),
-        signal: AbortSignal.timeout(10000),
-      });
+    const baseUrl = this.formatBaseUrl(creds.baseUrl);
+    const res = await fetch(`${baseUrl}/me`, {
+      method: "GET",
+      headers: this.buildHeaders(creds.apiKey),
+      signal: AbortSignal.timeout(10000),
+    });
 
-      if (!res.ok) {
-        return 0;
-      }
-
-      const data = await res.json().catch(() => null);
-      if (!data?.ok) return 0;
-      return Math.round(Number(data.balance ?? 0));
-    } catch (err) {
-      console.error("[CaidatLocketAdapter] checkBalance error:", err);
-      return 0;
+    if (!res.ok) {
+      throw new Error(`Locket DNS checkBalance failed (HTTP ${res.status})`);
     }
+
+    const data = await res.json().catch(() => null);
+    if (!data?.ok || data.balance === undefined || !Number.isFinite(Number(data.balance))) {
+      throw new Error("Locket DNS checkBalance response invalid");
+    }
+    return Math.round(Number(data.balance));
   }
 
   private async fetchPlans(
@@ -316,6 +313,14 @@ export class CaidatLocketAdapter implements ISupplierAdapter {
         success: false,
         deliveredKeys: [],
         error: "Live supplier ordering disabled in CI environment.",
+      };
+    }
+
+    if (quantity > 1) {
+      return {
+        success: false,
+        deliveredKeys: [],
+        error: "Gói Locket Gold DNS chỉ hỗ trợ kích hoạt từng tài khoản (số lượng = 1 mỗi đơn).",
       };
     }
 

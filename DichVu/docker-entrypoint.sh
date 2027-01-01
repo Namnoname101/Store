@@ -45,6 +45,13 @@ else
   fi
 fi
 
+# Enable SQLite WAL pragmas at boot
+if [ -f /data/dev.db ]; then
+  node -e "const { PrismaClient } = require('@prisma/client'); const p = new PrismaClient(); (async () => { await p.\$executeRawUnsafe('PRAGMA journal_mode = WAL;'); await p.\$executeRawUnsafe('PRAGMA busy_timeout = 5000;'); await p.\$executeRawUnsafe('PRAGMA synchronous = NORMAL;'); await p.\$disconnect(); })().catch(() => process.exit(0));" || true
+fi
+
+# Run one-time boot content/mapping migrations once (or when RUN_BOOT_MIGRATIONS=true)
+if [ ! -f /data/.boot_migrations_v1 ] || [ "$RUN_BOOT_MIGRATIONS" = "true" ]; then
 # Ensure Claude API products are activated
 if [ -f scripts/activate-claude-products.js ]; then
   echo "[Entrypoint] Ensuring Claude API products are activated..."
@@ -74,6 +81,8 @@ if [ -f scripts/migrate-tele-to-api-mappings.js ]; then
   echo "[Entrypoint] Ensuring all product supplier mappings use active HTTP APIs..."
   node scripts/migrate-tele-to-api-mappings.js --heal-only || true
 fi
+  touch /data/.boot_migrations_v1
+fi
 
 # 2. Process Management & Signal Trap
 SWEEP_PID=""
@@ -101,9 +110,9 @@ trap cleanup SIGTERM SIGINT
 # 3. Start Payment Sweep Background Worker Daemon
 if [ -f scripts/payment-sweep-daemon.js ]; then
   echo "[Entrypoint] Starting background Payment Sweep Daemon..."
-  node scripts/payment-sweep-daemon.js &
+  (while true; do node scripts/payment-sweep-daemon.js || true; sleep 5; done) &
   SWEEP_PID=$!
-  echo "[Entrypoint] Payment Sweep Daemon started with PID $SWEEP_PID."
+  echo "[Entrypoint] Payment Sweep Daemon supervisor started with PID $SWEEP_PID."
 else
   echo "[Entrypoint] Warning: scripts/payment-sweep-daemon.js not found. Skipping daemon startup."
 fi
@@ -111,9 +120,9 @@ fi
 # 3.1 Start 24/7 Telegram Admin Assistant Daemon
 if [ -f scripts/telegram-assistant-daemon.js ]; then
   echo "[Entrypoint] Starting 24/7 Telegram Admin Assistant Daemon..."
-  node scripts/telegram-assistant-daemon.js &
+  (while true; do node scripts/telegram-assistant-daemon.js || true; sleep 5; done) &
   ASSISTANT_PID=$!
-  echo "[Entrypoint] Telegram Admin Assistant Daemon started with PID $ASSISTANT_PID."
+  echo "[Entrypoint] Telegram Admin Assistant Daemon supervisor started with PID $ASSISTANT_PID."
 fi
 
 # 4. Sync GenzShop Catalog (only if explicitly enabled to prevent rate-limit spam)

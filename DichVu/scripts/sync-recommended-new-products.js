@@ -48,7 +48,7 @@ const RESTOCK_UPDATES = [
     alternatives: [
       { supplierCode: "DKEY_API", supplierProductCode: "6b1aac0172c369a98d9c223e", supplierPrice: 119000 },
     ],
-    priceFloor: 169000,
+    priceFloor: 179000,
     replaceAlternatives: true,
     maxQuantity: 1,
     warrantyPolicy: "Bảo hành full 3 tháng (90 ngày) lỗi tụt Family hoặc lỗi kích hoạt trên đúng Gmail đã đặt.",

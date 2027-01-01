@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import prisma from "@/lib/prisma";
 import { GET } from "@/app/api/orders/[orderCode]/buff-progress/route";
 import * as buffService from "@/services/buff-progress.service";
 
@@ -17,6 +18,13 @@ describe("GET /api/orders/[orderCode]/buff-progress", () => {
   });
 
   it("returns 200 with buff progress data", async () => {
+    vi.spyOn(prisma.order, "findUnique").mockResolvedValue({
+      id: "ord_test_buff",
+      orderCode: "ORD999888",
+      userId: null,
+      accessToken: "buff-tok-123",
+      createdAt: new Date(),
+    } as any);
     vi.spyOn(buffService, "getBuffProgress").mockResolvedValue({
       orderCode: "ORD999888",
       isBuffOrder: true,
@@ -31,7 +39,7 @@ describe("GET /api/orders/[orderCode]/buff-progress", () => {
       providerName: "Máy chủ cấp phát DigiStore",
     });
 
-    const res = await GET(new Request("http://localhost"), {
+    const res = await GET(new Request("http://localhost?token=buff-tok-123"), {
       params: { orderCode: "ORD999888" },
     });
     const data = await res.json();

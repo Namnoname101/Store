@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import {
   Copy,
   Check,
@@ -67,7 +68,7 @@ export default function ResultStep({
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(activeText);
+      await copyTextSafe(activeText);
       setCopied(true);
       setTimeout(() => setCopied(false), 3000);
     } catch (err) {
@@ -87,7 +88,7 @@ export default function ResultStep({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const charCount = activeText.length;

@@ -12,37 +12,27 @@ export interface WorkerStatus {
 
 export class LocketAutoWorker {
   private timer: NodeJS.Timeout | null = null;
+  private isStarting = false;
   private isExecuting = false;
   private lastTickAt: Date | null = null;
   private lastStatus: string | null = null;
   private lastMessage: string | null = null;
   private intervalSeconds: number = 60;
 
-  /**
-   * Singleton instance helper with globalThis persistence in dev mode
-   */
   static getInstance(): LocketAutoWorker {
     const globalWithWorker = globalThis as typeof globalThis & {
       __locketAutoWorker?: LocketAutoWorker;
     };
-
     if (!globalWithWorker.__locketAutoWorker) {
       globalWithWorker.__locketAutoWorker = new LocketAutoWorker();
     }
-
     return globalWithWorker.__locketAutoWorker;
   }
 
-  /**
-   * Kiểm tra worker có đang chạy ngầm định kỳ hay không
-   */
   public isRunning(): boolean {
     return this.timer !== null;
   }
 
-  /**
-   * Lấy trạng thái hiện tại của worker
-   */
   public getStatus(): WorkerStatus {
     return {
       isRunning: this.isRunning(),
@@ -54,9 +44,6 @@ export class LocketAutoWorker {
     };
   }
 
-  /**
-   * Kích hoạt chạy một lượt (với khóa mutex chống trùng lặp)
-   */
   public async executeOnce(): Promise<TriggerPassResult> {
     if (this.isExecuting) {
       return {
@@ -81,7 +68,7 @@ export class LocketAutoWorker {
         };
       }
 
-      this.intervalSeconds = config.intervalSeconds || 60;
+      this.intervalSeconds = Math.max(15, Math.min(86400, config.intervalSeconds || 60));
 
       const result = await LocketPartnerClient.triggerUsePass({
         passId: config.passId,
@@ -108,6 +95,13 @@ export class LocketAutoWorker {
         lastStatus: result.status,
         lastMessage: result.message,
         ...(result.status === "SESSION_EXPIRED" ? { isActive: false } : {}),
+        // Persist refreshed credentials if partner client returned them
+        ...((result as any).refreshedCookie
+          ? { sessionCookie: (result as any).refreshedCookie }
+          : {}),
+        ...((result as any).refreshedCsrfToken
+          ? { csrfToken: (result as any).refreshedCsrfToken }
+          : {}),
       });
 
       if (result.status === "SESSION_EXPIRED") {
@@ -125,41 +119,63 @@ export class LocketAutoWorker {
       this.lastTickAt = new Date();
       this.lastStatus = errorResult.status;
       this.lastMessage = errorResult.message;
+
+      // Best-effort persist exception into DB log so admin sees failures
+      await LocketAutoService.recordLog({
+        status: "FAILED",
+        message: errorResult.message,
+        durationMs: 0,
+      }).catch(() => {});
+      await LocketAutoService.saveConfig({
+        lastRunAt: this.lastTickAt,
+        lastStatus: "FAILED",
+        lastMessage: errorResult.message,
+      }).catch(() => {});
+
       return errorResult;
     } finally {
       this.isExecuting = false;
     }
   }
 
-  /**
-   * Khởi động vòng lặp chạy tự động theo chu kỳ intervalSeconds
-   */
-  public async start(): Promise<void> {
-    if (this.timer) {
+  public async start(options?: { forceRestart?: boolean }): Promise<void> {
+    if (this.isStarting) return;
+    if (this.timer && !options?.forceRestart) {
       return;
     }
 
-    const config = await LocketAutoService.getConfig();
-    this.intervalSeconds = config?.intervalSeconds || 60;
+    this.isStarting = true;
+    try {
+      if (options?.forceRestart && this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
 
-    this.timer = setInterval(() => {
-      this.executeOnce().catch((err) => {
-        console.error("[LocketAutoWorker] Interval execution failed:", err);
-      });
-    }, this.intervalSeconds * 1000);
+      const config = await LocketAutoService.getConfig();
+      const nextInterval = Math.max(15, Math.min(86400, config?.intervalSeconds || 60));
+      this.intervalSeconds = nextInterval;
 
-    // Chạy ngay lượt đầu tiên khi bấm khởi động
-    await this.executeOnce();
+      if (this.timer) {
+        clearInterval(this.timer);
+      }
+
+      this.timer = setInterval(() => {
+        this.executeOnce().catch((err) => {
+          console.error("[LocketAutoWorker] Interval execution failed:", err);
+        });
+      }, this.intervalSeconds * 1000);
+
+      await this.executeOnce();
+    } finally {
+      this.isStarting = false;
+    }
   }
 
-  /**
-   * Dừng vòng lặp tự động
-   */
   public stop(): void {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
-    this.isExecuting = false;
+    // Never force-clear isExecuting while an HTTP execution is still in flight
   }
 }

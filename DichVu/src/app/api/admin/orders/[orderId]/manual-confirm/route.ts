@@ -8,22 +8,27 @@ import {
   AuditAction,
   PaymentIntentStatus,
   ItemStatus,
+  UpstreamStatus,
 } from "@/lib/prisma";
 import { commitReservedItemsToSold, reserveItemsForOrder } from "@/services/inventory.service";
 import { fulfillOrderViaUpstream } from "@/services/upstream-fulfillment.service";
+import { fulfillCodexCreditOrder, isCodexOrder } from "@/services/codex-fulfillment.service";
+import { processAffiliateCommission } from "@/services/affiliate.service";
 import { notifyOrderPaid } from "@/services/telegram-assistant/notification-dispatcher";
 import { pushMessengerOrderAutoDelivery } from "@/services/facebook-messenger/fb-auto-deliver.service";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 interface RouteParams {
-  params: {
-    orderId: string;
-  } | Promise<{
-    orderId: string;
-  }>;
+  params: { orderId: string } | Promise<{ orderId: string }>;
 }
 
 export async function POST(req: NextRequest, { params }: RouteParams) {
   try {
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
     const { orderId } = await Promise.resolve(params);
     const body = await req.json().catch(() => ({}));
     const note = body.note || "Duyệt đơn thủ công bởi Quản trị viên";
@@ -41,6 +46,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         orderItems: {
           include: { product: true },
         },
+        user: { select: { email: true } },
       },
     });
 
@@ -51,18 +57,13 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       );
     }
 
-    if (order.status === OrderStatus.PAID) {
-      return NextResponse.json(
-        { success: false, error: "Đơn hàng này đã được xác nhận thanh toán trước đó" },
-        { status: 400 }
-      );
-    }
-
-    // Atomic execution for manual confirmation
-    await prisma.$transaction(async (db) => {
-      // 1. Mark order as PAID
-      await db.order.update({
-        where: { id: order.id },
+    // Atomic execution with status != PAID precondition prevents double-fulfillment race
+    const transitioned = await prisma.$transaction(async (db) => {
+      const claim = await db.order.updateMany({
+        where: {
+          id: order.id,
+          status: { not: OrderStatus.PAID },
+        },
         data: {
           status: OrderStatus.PAID,
           paidAt: new Date(),
@@ -73,13 +74,15 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         },
       });
 
-      // 2. Mark active payment intents as PAID
+      if (claim.count === 0) {
+        return false;
+      }
+
       await db.paymentIntent.updateMany({
         where: { orderId: order.id, status: PaymentIntentStatus.ACTIVE },
         data: { status: PaymentIntentStatus.PAID },
       });
 
-      // 3. Create a PaymentTransaction record so accounting & audit match
       await db.paymentTransaction.create({
         data: {
           orderId: order.id,
@@ -94,12 +97,13 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         },
       });
 
-      // 4. Reserve stock if missing/expired, then commit
+      // Reserve stock if missing/expired (strictly scoped by productId for multi-item carts)
       for (const item of order.orderItems) {
         if (item.product.fulfillmentType === FulfillmentType.LOCAL_STOCK) {
           const reservedCount = await db.productItem.count({
             where: {
               orderId: order.id,
+              productId: item.productId,
               status: ItemStatus.RESERVED,
             },
           });
@@ -116,7 +120,6 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
 
       await commitReservedItemsToSold(order.id, db);
 
-      // 5. Create AuditLog
       await db.auditLog.create({
         data: {
           action: AuditAction.RECONCILE_MATCH,
@@ -130,33 +133,72 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
           }),
         },
       });
+
+      return true;
     });
 
-    // Notify Admin via Telegram Assistant
+    if (!transitioned) {
+      return NextResponse.json(
+        { success: false, error: "Đơn hàng này đã được xác nhận thanh toán trước đó" },
+        { status: 400 }
+      );
+    }
+
     notifyOrderPaid({
       orderCode: order.orderCode,
       totalAmount: order.totalAmount,
-      customerEmail: order.customerEmail || (order as any).user?.email,
+      customerEmail: order.customerEmail || order.user?.email,
       items: order.orderItems.map((item) => ({
         title: item.product?.title || "Sản phẩm",
         quantity: item.quantity,
       })),
     }).catch((err) => console.error("[TelegramAssistant] manual confirm notify err:", err));
 
-    // 6. Upstream dropship fulfillment if applicable
-    const hasDropship = order.orderItems.some(
-      (item) => item.product?.fulfillmentType === FulfillmentType.API_DROPSHIP
+    const hasCodex = isCodexOrder(order.orderItems);
+    const hasNonCodexDropship = order.orderItems.some(
+      (item) =>
+        item.product?.fulfillmentType === FulfillmentType.API_DROPSHIP &&
+        !isCodexOrder([item])
     );
 
-    if (hasDropship) {
+    let fulfillmentOk = true;
+
+    if (hasCodex) {
       try {
-        await fulfillOrderViaUpstream(order.id);
+        const res = await fulfillCodexCreditOrder(order.id);
+        if (!res.success) fulfillmentOk = false;
       } catch (err: any) {
+        fulfillmentOk = false;
+        console.error("Manual confirm Codex fulfillment error:", err);
+      }
+    }
+
+    if (hasNonCodexDropship) {
+      try {
+        const res = await fulfillOrderViaUpstream(order.id);
+        if (!res.success) fulfillmentOk = false;
+      } catch (err: any) {
+        fulfillmentOk = false;
         console.error("Manual confirm upstream fulfillment error:", err);
       }
     }
 
-    // 7. Proactively push auto-delivery to Messenger if order originated in Facebook Messenger
+    if (fulfillmentOk) {
+      const latest = await prisma.order.findUnique({
+        where: { id: order.id },
+        select: { upstreamStatus: true, deliveredItems: { select: { id: true } } },
+      });
+      const readyForCommission =
+        latest?.upstreamStatus === UpstreamStatus.COMPLETED ||
+        (latest?.upstreamStatus === UpstreamStatus.NOT_APPLICABLE &&
+          (latest.deliveredItems?.length || 0) > 0);
+      if (readyForCommission) {
+        await processAffiliateCommission(order.id).catch((err) =>
+          console.error("[ManualConfirm] Affiliate commission error:", err)
+        );
+      }
+    }
+
     await pushMessengerOrderAutoDelivery(order.orderCode).catch((err) =>
       console.error(`[FbAutoDeliver] manual-confirm push error for ${order.orderCode}:`, err)
     );
@@ -168,7 +210,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
   } catch (error: any) {
     console.error("Manual confirm error:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "Không thể duyệt đơn hàng" },
+      { success: false, error: "Không thể duyệt đơn hàng" },
       { status: 500 }
     );
   }

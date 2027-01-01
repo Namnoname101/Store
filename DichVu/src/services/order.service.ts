@@ -1,4 +1,7 @@
-import { getLiveProductStock } from "@/services/live-stock.service";
+import {
+  getLiveProductStock,
+  invalidateLiveStockCache,
+} from "@/services/live-stock.service";
 import { isValidEmailAddress } from "@/lib/email-validation";
 import {
   prisma,
@@ -6,9 +9,14 @@ import {
   ItemStatus,
   FulfillmentType,
   PaymentIntentStatus,
+  RefundStatus,
   UpstreamStatus,
 } from "@/lib/prisma";
-import { isAllowManualFulfillmentProduct } from "@/lib/product-types";
+import {
+  isAllowManualFulfillmentProduct,
+  isSmmServiceTitleOrSlug,
+  validateSmmTargetLink,
+} from "@/lib/product-types";
 import {
   reserveItemsForOrder,
   releaseExpiredReservations,
@@ -36,7 +44,9 @@ import {
   isLocketDnsProduct,
   LOCKET_USERNAME_MARKER,
 } from "@/lib/locket-username";
-import type { Order, OrderItem, Product } from "@prisma/client";
+import type { OrderItem, Product } from "@prisma/client";
+
+const MAX_ORDER_SUBTOTAL_VND = 500_000_000;
 
 export interface OrderItemInput {
   productId: string;
@@ -71,6 +81,7 @@ export interface OrderDetailsResponse {
   upstreamOrderId?: string | null;
   upstreamError?: string | null;
   refundInfo?: string | null;
+  refundStatus?: string | null;
   reconciliationStatus?: string | null;
   reconciliationNote?: string | null;
   activePaymentIntent?: any;
@@ -97,7 +108,6 @@ export interface OrderDetailsResponse {
  * Creates a new order with reserved inventory and VietQR checkout link.
  */
 export async function createOrder(data: CreateOrderInput) {
-  // Validate email if provided; allow omitted/null for guest checkout
   if (data.customerEmail !== undefined && data.customerEmail !== null) {
     if (!isValidEmailAddress(data.customerEmail)) {
       throw new Error("Invalid customer email address");
@@ -113,13 +123,14 @@ export async function createOrder(data: CreateOrderInput) {
       !item.productId ||
       typeof item.quantity !== "number" ||
       !Number.isInteger(item.quantity) ||
+      !Number.isFinite(item.quantity) ||
       item.quantity <= 0
     ) {
       throw new Error(`Invalid item quantity for product ${item.productId}`);
     }
   }
 
-  // Fetch products from DB to verify existence, active status, and calculate totalAmount
+  // Fetch products from DB
   const productIds = Array.from(new Set(data.items.map((i) => i.productId)));
   const products = await prisma.product.findMany({
     where: { id: { in: productIds } },
@@ -127,6 +138,15 @@ export async function createOrder(data: CreateOrderInput) {
   });
 
   const productMap = new Map(products.map((p) => [p.id, p]));
+
+  // Aggregate total requested quantity per productId to block duplicate-line bypasses
+  const aggregatedQtyByProduct = new Map<string, number>();
+  for (const item of data.items) {
+    aggregatedQtyByProduct.set(
+      item.productId,
+      (aggregatedQtyByProduct.get(item.productId) || 0) + item.quantity
+    );
+  }
 
   for (const item of data.items) {
     const product = productMap.get(item.productId);
@@ -136,15 +156,40 @@ export async function createOrder(data: CreateOrderInput) {
     if (!product.isActive) {
       throw new Error(`Product is not active: ${product.title}`);
     }
+    const isSMM = isSmmServiceTitleOrSlug({
+      categorySlug: product.category?.slug,
+      title: product.title,
+      slug: product.slug,
+    });
+    const totalQty = aggregatedQtyByProduct.get(product.id) || item.quantity;
     if (product.minQuantity && item.quantity < product.minQuantity) {
       throw new Error(`Số lượng đặt tối thiểu cho "${product.title}" là ${product.minQuantity}`);
     }
-    if (product.maxQuantity && item.quantity > product.maxQuantity) {
-      throw new Error(`Số lượng đặt tối đa cho "${product.title}" là ${product.maxQuantity}`);
+    const maxCap =
+      product.maxQuantity ??
+      (isSMM ? 1_000_000 : product.fulfillmentType === "LOCAL_STOCK" ? 10_000 : 100);
+    if (totalQty > maxCap) {
+      throw new Error(`Số lượng đặt tối đa cho "${product.title}" là ${maxCap}`);
+    }
+    if (isSMM) {
+      const linkToCheck = (
+        item.targetLink ||
+        item.customerNote ||
+        data.customerNote ||
+        ""
+      ).trim();
+      const linkError = validateSmmTargetLink(
+        linkToCheck,
+        product.title,
+        product.category?.slug
+      );
+      if (linkError) {
+        throw new Error(linkError);
+      }
     }
   }
 
-  // Enforce mandatory real 2FA & credentials for Account Upgrade products (Up Pro 5TB Chính Chủ)
+  // Enforce mandatory real 2FA & credentials for Account Upgrade products
   for (const item of data.items) {
     const product = productMap.get(item.productId);
     if (product && isAccountUpgradeProduct(product)) {
@@ -163,7 +208,10 @@ export async function createOrder(data: CreateOrderInput) {
       }
 
       if (check.formattedNote) {
-        data.customerNote = check.formattedNote;
+        item.customerNote = check.formattedNote;
+        if (data.items.length === 1) {
+          data.customerNote = check.formattedNote;
+        }
       }
     }
 
@@ -216,13 +264,14 @@ export async function createOrder(data: CreateOrderInput) {
     }
   }
 
-  // Validate existing Codex API key / saved key binding if provided by customer
+  // Validate existing Codex API key / saved key binding if provided
   const hasCodexProductItem = products.some((p) => isCodexProduct(p));
   if (hasCodexProductItem) {
+    const codexItems = data.items.filter((i) => isCodexProduct(productMap.get(i.productId)));
     const combinedNotes = [
-      data.customerNote || "",
-      ...data.items.map((i) => i.customerNote || ""),
-      ...data.items.map((i) => i.targetLink || ""),
+      data.items.length === 1 ? data.customerNote || "" : "",
+      ...codexItems.map((i) => i.customerNote || ""),
+      ...codexItems.map((i) => i.targetLink || ""),
     ].join(" ");
 
     const bindingId = extractTopupBindingId(combinedNotes);
@@ -258,20 +307,20 @@ export async function createOrder(data: CreateOrderInput) {
     }
   }
 
-  // Idempotency check: if an order with this idempotencyKey already exists, return it
+  // Idempotency check scoped to caller userId
   if (data.idempotencyKey && data.idempotencyKey.trim()) {
+    const cleanIdem = data.idempotencyKey.trim();
     const existingOrder = await prisma.order.findUnique({
-      where: { idempotencyKey: data.idempotencyKey.trim() },
+      where: { idempotencyKey: cleanIdem },
       include: {
-        orderItems: {
-          include: {
-            product: true,
-          },
-        },
+        orderItems: { include: { product: true } },
       },
     });
 
     if (existingOrder) {
+      if (existingOrder.userId !== (data.userId || null)) {
+        throw new Error("Idempotency key conflict");
+      }
       const bankId = process.env.BANK_ID || "MB";
       const bankAccountNo = process.env.BANK_ACCOUNT_NO || "0987654321";
       const vietQrUrl = generateVietQrUrl(
@@ -280,28 +329,32 @@ export async function createOrder(data: CreateOrderInput) {
         existingOrder.totalAmount,
         existingOrder.orderCode
       );
-      return {
-        ...existingOrder,
-        vietQrUrl,
-      };
+      return { ...existingOrder, vietQrUrl };
     }
   }
 
-  // Calculate gross subtotalAmount
+  // Calculate gross subtotalAmount with overflow guard
   const subtotalAmount = data.items.reduce((sum, item) => {
     const product = productMap.get(item.productId)!;
     return sum + product.price * item.quantity;
   }, 0);
 
-  // Validate and calculate coupon discount if provided
+  if (!Number.isSafeInteger(subtotalAmount) || subtotalAmount <= 0 || subtotalAmount > MAX_ORDER_SUBTOTAL_VND) {
+    throw new Error("Tổng giá trị đơn hàng không hợp lệ hoặc vượt quá giới hạn cho phép.");
+  }
+
+  // Validate coupon if provided
   let discountAmount = 0;
   let couponId: string | null = null;
+  let couponUsageLimit: number | null = null;
   if (data.couponCode && data.couponCode.trim()) {
     const hasNonDiscountable = products.some(
       (p) => p.slug === "up-gemini-pro-5tb-12-thang-chinh-chu-kbh"
     );
     if (hasNonDiscountable) {
-      throw new Error("Gói Up Pro 5TB Chính Chủ (19.000đ) là gói siêu ưu đãi không hỗ trợ áp thêm mã giảm giá.");
+      throw new Error(
+        "Gói Up Pro 5TB Chính Chủ (19.000đ) là gói siêu ưu đãi không hỗ trợ áp thêm mã giảm giá."
+      );
     }
     const validation = await validateCoupon(data.couponCode, subtotalAmount, data.userId);
     if (!validation.valid || !validation.coupon) {
@@ -309,9 +362,9 @@ export async function createOrder(data: CreateOrderInput) {
     }
     discountAmount = validation.discountAmount;
     couponId = validation.coupon.id;
+    couponUsageLimit = validation.coupon.usageLimit;
   }
 
-  // Net total amount customer pays (with 1,000 VND minimum floor)
   const totalAmount = Math.max(1000, subtotalAmount - discountAmount);
 
   // Generate unique orderCode
@@ -323,21 +376,19 @@ export async function createOrder(data: CreateOrderInput) {
       where: { orderCode },
       select: { id: true },
     });
-    if (!existing) {
-      isUnique = true;
-    }
+    if (!existing) isUnique = true;
   }
 
   const expiresAt = new Date(Date.now() + QR_EXPIRY_MINUTES * 60 * 1000);
 
-  // Pre-flight JIT Stock Verification for active dropship products
-  for (const item of data.items) {
-    const product = productMap.get(item.productId)!;
-    const isSMM =
-      product.category?.slug === "dich-vu-mxh" ||
-      Boolean(item.targetLink) ||
-      product.title.toLowerCase().includes("tiktok") ||
-      product.title.toLowerCase().includes("facebook");
+  // Pre-flight JIT Stock Verification using aggregated quantities (NEVER bypassed by item.targetLink!)
+  for (const [prodId, aggQty] of aggregatedQtyByProduct.entries()) {
+    const product = productMap.get(prodId)!;
+    const isSMM = isSmmServiceTitleOrSlug({
+      categorySlug: product.category?.slug,
+      title: product.title,
+      slug: product.slug,
+    });
 
     if (
       product.fulfillmentType === FulfillmentType.API_DROPSHIP &&
@@ -345,176 +396,229 @@ export async function createOrder(data: CreateOrderInput) {
       !isSMM
     ) {
       const live = await getLiveProductStock(product.id, true);
-      if (live.stockCount < item.quantity) {
+      if (live.stockCount < aggQty) {
         throw new Error(
-          `Sản phẩm "${product.title}" hiện chỉ còn ${live.stockCount} slot khả dụng trong kho (Insufficient stock), không đủ đáp ứng số lượng ${item.quantity}.`
+          `Sản phẩm "${product.title}" hiện chỉ còn ${live.stockCount} slot khả dụng trong kho (Insufficient stock), không đủ đáp ứng số lượng ${aggQty}.`
         );
       }
     }
   }
 
-  // Database transaction: create order, order items, and reserve stock
-  const order = await prisma.$transaction(
-    async (tx) => {
-      const createdOrder = await tx.order.create({
-        data: {
-          orderCode,
-          idempotencyKey: data.idempotencyKey?.trim() || null,
-          customerEmail: data.customerEmail?.trim() || null,
-          customerNote: data.customerNote ? data.customerNote.trim() : null,
-          userId: data.userId || null,
-          totalAmount,
-          subtotalAmount,
-          discountAmount,
-          couponId,
-          status: OrderStatus.PENDING,
-          paymentMethod: "VIETQR",
-          expiresAt,
-          orderItems: {
-            create: data.items.map((item) => ({
-              productId: item.productId,
-              price: productMap.get(item.productId)!.price,
-              quantity: item.quantity,
-              targetLink: item.targetLink ? item.targetLink.trim() : null,
-              customerNote: item.customerNote ? item.customerNote.trim() : null,
-            })),
-          },
-        },
-        include: {
-          orderItems: {
-            include: {
-              product: true,
+  // Database transaction: atomic coupon claim, order creation, and stock reservation
+  let order: any;
+  try {
+    order = await prisma.$transaction(
+      async (tx) => {
+        // Atomic coupon usageLimit check-and-increment INSIDE transaction
+        if (couponId) {
+          const updatedCoupon = await tx.coupon.updateMany({
+            where:
+              couponUsageLimit !== null
+                ? {
+                    id: couponId,
+                    isActive: true,
+                    usedCount: { lt: couponUsageLimit },
+                  }
+                : { id: couponId, isActive: true },
+            data: { usedCount: { increment: 1 } },
+          });
+          if (updatedCoupon.count !== 1) {
+            throw new Error("Mã giảm giá đã hết lượt sử dụng hoặc tạm ngưng.");
+          }
+        }
+
+        const createdOrder = await tx.order.create({
+          data: {
+            orderCode,
+            idempotencyKey: data.idempotencyKey?.trim() || null,
+            customerEmail: data.customerEmail?.trim() || null,
+            customerNote: data.customerNote ? data.customerNote.trim() : null,
+            userId: data.userId || null,
+            totalAmount,
+            subtotalAmount,
+            discountAmount,
+            couponId,
+            status: OrderStatus.PENDING,
+            paymentMethod: "VIETQR",
+            expiresAt,
+            orderItems: {
+              create: data.items.map((item) => ({
+                productId: item.productId,
+                price: productMap.get(item.productId)!.price,
+                quantity: item.quantity,
+                targetLink: item.targetLink ? item.targetLink.trim() : null,
+                customerNote: item.customerNote ? item.customerNote.trim() : null,
+              })),
             },
           },
-        },
-      });
-
-      // Increment coupon usage count atomically if coupon applied
-      if (couponId) {
-        await tx.coupon.update({
-          where: { id: couponId },
-          data: { usedCount: { increment: 1 } },
+          include: {
+            orderItems: { include: { product: true } },
+          },
         });
-      }
 
-      // 1. Release expired reservations first
-      await tx.productItem.updateMany({
-        where: {
-          status: ItemStatus.RESERVED,
-          reservedUntil: { lt: new Date() },
-        },
-        data: {
-          status: ItemStatus.AVAILABLE,
-          orderId: null,
-          reservedUntil: null,
-        },
-      });
-
-      // 2. If logged-in user has previous uncompleted PENDING orders holding reservations for these products,
-      // release them so the user's latest checkout can claim warehouse stock immediately.
-      if (data.userId) {
-        const productIds = data.items.map((i) => i.productId);
-        const userPendingItems = await tx.productItem.findMany({
+        // 1. Release expired reservations first
+        await tx.productItem.updateMany({
           where: {
             status: ItemStatus.RESERVED,
-            productId: { in: productIds },
-            order: {
-              userId: data.userId,
-              status: OrderStatus.PENDING,
-            },
+            reservedUntil: { lt: new Date() },
           },
-          select: { id: true },
-        });
-
-        if (userPendingItems.length > 0) {
-          await tx.productItem.updateMany({
-            where: {
-              id: { in: userPendingItems.map((upi: any) => upi.id) },
-              status: ItemStatus.RESERVED,
-            },
-            data: {
-              status: ItemStatus.AVAILABLE,
-              orderId: null,
-              reservedUntil: null,
-            },
-          });
-        }
-      }
-
-      // 3. Reserve stock: prioritize available warehouse stock for all items
-      for (const item of data.items) {
-        const product = productMap.get(item.productId)!;
-        const availCount = await tx.productItem.count({
-          where: {
-            productId: item.productId,
+          data: {
             status: ItemStatus.AVAILABLE,
+            orderId: null,
+            reservedUntil: null,
           },
         });
 
-        if (product.fulfillmentType === FulfillmentType.LOCAL_STOCK) {
-          if (availCount >= item.quantity) {
-            await reserveItemsForOrder(
-              item.productId,
-              item.quantity,
-              createdOrder.id,
-              QR_EXPIRY_MINUTES,
-              tx
+        // 2. If logged-in user has prior PENDING orders holding reservations for these products,
+        // expire those abandoned orders cleanly BEFORE releasing their reservations
+        if (data.userId) {
+          const userPendingItems = await tx.productItem.findMany({
+            where: {
+              status: ItemStatus.RESERVED,
+              productId: { in: productIds },
+              order: {
+                userId: data.userId,
+                status: OrderStatus.PENDING,
+                id: { not: createdOrder.id },
+              },
+            },
+            select: { id: true, orderId: true },
+          });
+
+          if (userPendingItems.length > 0) {
+            const abandonedOrderIds = Array.from(
+              new Set(userPendingItems.map((upi) => upi.orderId).filter(Boolean) as string[])
             );
-          } else {
-            if (isAllowManualFulfillmentProduct(product)) {
-              if (availCount > 0) {
-                await reserveItemsForOrder(
-                  item.productId,
-                  availCount,
-                  createdOrder.id,
-                  QR_EXPIRY_MINUTES,
-                  tx
-                );
-              }
-              createdOrder.upstreamStatus = UpstreamStatus.PENDING_MANUAL;
-              await tx.order.update({
-                where: { id: createdOrder.id },
-                data: {
-                  upstreamStatus: UpstreamStatus.PENDING_MANUAL,
-                  reconciliationNote:
-                    availCount > 0
-                      ? `[Thiếu kho sẵn]: Đã giữ ${availCount}/${item.quantity}, chờ Admin cấp phần còn lại`
-                      : "[Hết kho sẵn]: Chờ Admin cấp mã thủ công",
+            await tx.productItem.updateMany({
+              where: {
+                id: { in: userPendingItems.map((upi) => upi.id) },
+                status: ItemStatus.RESERVED,
+              },
+              data: {
+                status: ItemStatus.AVAILABLE,
+                orderId: null,
+                reservedUntil: null,
+              },
+            });
+            if (abandonedOrderIds.length > 0) {
+              await tx.order.updateMany({
+                where: {
+                  id: { in: abandonedOrderIds },
+                  status: OrderStatus.PENDING,
                 },
+                data: { status: OrderStatus.EXPIRED },
               });
-            } else {
-              throw new Error("Insufficient stock available");
+              await tx.paymentIntent.updateMany({
+                where: {
+                  orderId: { in: abandonedOrderIds },
+                  status: PaymentIntentStatus.ACTIVE,
+                },
+                data: { status: PaymentIntentStatus.EXPIRED },
+              });
             }
           }
-        } else {
-          // Dropship or external items: reserve available warehouse items first
-          if (availCount > 0) {
-            const reserveQty = Math.min(item.quantity, availCount);
+        }
+
+        // 3. Reserve stock using aggregated quantities
+        for (const [prodId, aggQty] of aggregatedQtyByProduct.entries()) {
+          const product = productMap.get(prodId)!;
+          const availCount = await tx.productItem.count({
+            where: {
+              productId: prodId,
+              status: ItemStatus.AVAILABLE,
+            },
+          });
+
+          if (product.fulfillmentType === FulfillmentType.LOCAL_STOCK) {
+            if (availCount >= aggQty) {
+              await reserveItemsForOrder(
+                prodId,
+                aggQty,
+                createdOrder.id,
+                QR_EXPIRY_MINUTES,
+                tx
+              );
+            } else {
+              if (isAllowManualFulfillmentProduct(product)) {
+                if (availCount > 0) {
+                  await reserveItemsForOrder(
+                    prodId,
+                    availCount,
+                    createdOrder.id,
+                    QR_EXPIRY_MINUTES,
+                    tx
+                  );
+                }
+                createdOrder.upstreamStatus = UpstreamStatus.PENDING_MANUAL;
+                await tx.order.update({
+                  where: { id: createdOrder.id },
+                  data: {
+                    upstreamStatus: UpstreamStatus.PENDING_MANUAL,
+                    reconciliationNote:
+                      availCount > 0
+                        ? `[Thiếu kho sẵn]: Đã giữ ${availCount}/${aggQty}, chờ Admin cấp phần còn lại`
+                        : "[Hết kho sẵn]: Chờ Admin cấp mã thủ công",
+                  },
+                });
+              } else {
+                throw new Error("Insufficient stock available");
+              }
+            }
+          } else if (availCount > 0) {
+            const reserveQty = Math.min(aggQty, availCount);
             try {
               await reserveItemsForOrder(
-                item.productId,
+                prodId,
                 reserveQty,
                 createdOrder.id,
                 QR_EXPIRY_MINUTES,
                 tx
               );
             } catch {
-              // Concurrently claimed by another order; proceed with full upstream dropship
+              // Proceed with full upstream dropship
             }
           }
         }
+
+        await createPaymentIntentForOrder(createdOrder.id, createdOrder.totalAmount, tx);
+
+        return createdOrder;
+      },
+      {
+        maxWait: 5000,
+        timeout: 10000,
       }
-
-      // Create initial 10-minute PaymentIntent
-      await createPaymentIntentForOrder(createdOrder.id, createdOrder.totalAmount, tx);
-
-      return createdOrder;
-    },
-    {
-      maxWait: 5000,
-      timeout: 10000,
+    );
+  } catch (err: any) {
+    if (
+      err?.code === "P2002" &&
+      data.idempotencyKey &&
+      String(err?.meta?.target || "").includes("idempotencyKey")
+    ) {
+      const existingOrder = await prisma.order.findUnique({
+        where: { idempotencyKey: data.idempotencyKey.trim() },
+        include: { orderItems: { include: { product: true } } },
+      });
+      if (existingOrder && existingOrder.userId === (data.userId || null)) {
+        const bankId = process.env.BANK_ID || "MB";
+        const bankAccountNo = process.env.BANK_ACCOUNT_NO || "0987654321";
+        return {
+          ...existingOrder,
+          vietQrUrl: generateVietQrUrl(
+            bankId,
+            bankAccountNo,
+            existingOrder.totalAmount,
+            existingOrder.orderCode
+          ),
+        };
+      }
     }
-  );
+    throw err;
+  }
+
+  for (const prodId of productIds) {
+    invalidateLiveStockCache(prodId);
+  }
 
   const bankId = process.env.BANK_ID || "MB";
   const bankAccountNo = process.env.BANK_ACCOUNT_NO || "0987654321";
@@ -532,51 +636,57 @@ export async function createOrder(data: CreateOrderInput) {
 }
 
 /**
- * Checks if an order is expired and cleans up reservations if needed.
+ * Checks if an order is expired, releases reservations, and refunds coupon usedCount atomically.
  */
 export async function checkAndExpireOrder(orderCode: string) {
   const order = await prisma.order.findUnique({
     where: { orderCode },
   });
 
-  if (!order) {
-    return null;
-  }
-
-  if (order.status !== OrderStatus.PENDING) {
-    return order;
-  }
-
-  const now = new Date();
-  if (now <= order.expiresAt) {
-    return order;
-  }
+  if (!order) return null;
+  if (order.status !== OrderStatus.PENDING) return order;
+  if (new Date() <= order.expiresAt) return order;
 
   await prisma.$transaction(async (tx) => {
-    await tx.order.update({
-      where: { id: order.id },
+    const expired = await tx.order.updateMany({
+      where: {
+        id: order.id,
+        status: OrderStatus.PENDING,
+        expiresAt: { lt: new Date() },
+      },
       data: { status: OrderStatus.EXPIRED },
     });
 
-    await tx.paymentIntent.updateMany({
-      where: { orderId: order.id, status: PaymentIntentStatus.ACTIVE },
-      data: { status: PaymentIntentStatus.EXPIRED },
-    });
+    if (expired.count === 1) {
+      await tx.paymentIntent.updateMany({
+        where: { orderId: order.id, status: PaymentIntentStatus.ACTIVE },
+        data: { status: PaymentIntentStatus.EXPIRED },
+      });
 
-    await tx.productItem.updateMany({
-      where: {
-        orderId: order.id,
-        status: ItemStatus.RESERVED,
-      },
-      data: {
-        status: ItemStatus.AVAILABLE,
-        orderId: null,
-        reservedUntil: null,
-      },
-    });
+      await tx.productItem.updateMany({
+        where: {
+          orderId: order.id,
+          status: ItemStatus.RESERVED,
+        },
+        data: {
+          status: ItemStatus.AVAILABLE,
+          orderId: null,
+          reservedUntil: null,
+        },
+      });
+
+      // Return coupon usage slot when unpaid order expires
+      if (order.couponId) {
+        await tx.coupon.updateMany({
+          where: { id: order.couponId, usedCount: { gt: 0 } },
+          data: { usedCount: { decrement: 1 } },
+        });
+      }
+    }
   });
 
   await releaseExpiredReservations();
+  invalidateLiveStockCache();
 
   return await prisma.order.findUnique({
     where: { id: order.id },
@@ -584,7 +694,7 @@ export async function checkAndExpireOrder(orderCode: string) {
 }
 
 /**
- * Gets order details and securely filters sensitive content based on payment status.
+ * Gets order details and securely filters sensitive content based on payment/refund status.
  */
 export async function getOrderDetails(
   orderCode: string
@@ -608,14 +718,11 @@ export async function getOrderDetails(
     },
   });
 
-  if (!order) {
-    return null;
-  }
+  if (!order) return null;
 
   let currentStatus = order.status;
   const now = new Date();
 
-  // If pending and expired, trigger expiration update
   if (currentStatus === OrderStatus.PENDING && now > order.expiresAt) {
     await checkAndExpireOrder(orderCode);
     currentStatus = OrderStatus.EXPIRED;
@@ -648,9 +755,13 @@ export async function getOrderDetails(
     status: string;
   }> = [];
 
-  // Expose secretContent ONLY when PAID
-  if (currentStatus === OrderStatus.PAID) {
-    const items = await prisma.productItem.findMany({
+  // Expose secretContent ONLY when PAID and NOT refunded
+  if (
+    currentStatus === OrderStatus.PAID &&
+    order.refundStatus !== RefundStatus.REFUNDED &&
+    order.upstreamStatus !== UpstreamStatus.REFUNDED
+  ) {
+    deliveredItems = await prisma.productItem.findMany({
       where: { orderId: order.id },
       select: {
         id: true,
@@ -659,7 +770,6 @@ export async function getOrderDetails(
         status: true,
       },
     });
-    deliveredItems = items;
   }
 
   return {
@@ -679,6 +789,7 @@ export async function getOrderDetails(
     upstreamOrderId: order.upstreamOrderId,
     upstreamError: order.upstreamError,
     refundInfo: order.refundInfo,
+    refundStatus: order.refundStatus,
     reconciliationStatus: order.reconciliationStatus,
     reconciliationNote: order.reconciliationNote,
     activePaymentIntent: activeIntent,
@@ -695,6 +806,7 @@ export async function getOrderDetails(
 
 export interface LookupOrderSummary {
   orderCode: string;
+  userId?: string | null;
   customerEmail?: string | null;
   totalAmount: number;
   status: string;
@@ -708,58 +820,35 @@ export interface LookupOrderSummary {
   }>;
 }
 
-/**
- * Searches orders by orderCode or customerEmail.
- */
 export async function lookupOrders(query: string): Promise<LookupOrderSummary[]> {
   const cleanQuery = query?.trim();
   if (!cleanQuery) return [];
 
   const isEmail = cleanQuery.includes("@");
-  let orders;
-
-  if (isEmail) {
-    orders = await prisma.order.findMany({
-      where: {
-        customerEmail: {
-          equals: cleanQuery.toLowerCase(),
-        },
-      },
-      include: {
-        orderItems: {
-          include: {
-            product: {
-              select: { title: true },
-            },
+  const orders = isEmail
+    ? await prisma.order.findMany({
+        where: { customerEmail: { equals: cleanQuery.toLowerCase() } },
+        include: {
+          orderItems: {
+            include: { product: { select: { title: true } } },
           },
         },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-    });
-  } else {
-    // Lookup by orderCode (case-insensitive via uppercase)
-    orders = await prisma.order.findMany({
-      where: {
-        orderCode: {
-          equals: cleanQuery.toUpperCase(),
-        },
-      },
-      include: {
-        orderItems: {
-          include: {
-            product: {
-              select: { title: true },
-            },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      })
+    : await prisma.order.findMany({
+        where: { orderCode: { equals: cleanQuery.toUpperCase() } },
+        include: {
+          orderItems: {
+            include: { product: { select: { title: true } } },
           },
         },
-      },
-      take: 5,
-    });
-  }
+        take: 5,
+      });
 
   return orders.map((order) => ({
     orderCode: order.orderCode,
+    userId: order.userId,
     customerEmail: order.customerEmail,
     totalAmount: order.totalAmount,
     status: order.status,
@@ -773,4 +862,3 @@ export async function lookupOrders(query: string): Promise<LookupOrderSummary[]>
     })),
   }));
 }
-

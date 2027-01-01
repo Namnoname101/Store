@@ -53,9 +53,9 @@ async function main() {
   const products = [
     // --- Claude AI ---
     {
-      title: "API Claude 3.5 Sonnet (1300 Request)",
-      slug: "api-claude-3-5-sonnet-1300-request",
-      description: "API Anthropic Claude 3.5 Sonnet tốc độ cao, hỗ trợ coding Cursor/Cline. Hạn mức 1300 Request.",
+      title: "API Claude 5.5 Sonnet (1300 Request)",
+      slug: "api-claude-5-5-sonnet-1300-request",
+      description: "API Anthropic Claude 5.5 Sonnet tốc độ cao, hỗ trợ coding Cursor/Cline. Hạn mức 1300 Request.",
       price: 180000,
       originalPrice: 220000,
       categoryId: catAiApi.id,
@@ -64,9 +64,9 @@ async function main() {
       brand: "claude",
     },
     {
-      title: "API Claude 3.5 Sonnet (700 Request)",
-      slug: "api-claude-3-5-sonnet-700-request",
-      description: "API Anthropic Claude 3.5 Sonnet, hạn mức 700 Request dùng cho lập trình và viết lách.",
+      title: "API Claude 5.5 Sonnet (700 Request)",
+      slug: "api-claude-5-5-sonnet-700-request",
+      description: "API Anthropic Claude 5.5 Sonnet, hạn mức 700 Request dùng cho lập trình và viết lách.",
       price: 105000,
       originalPrice: 130000,
       categoryId: catAiApi.id,
@@ -75,8 +75,8 @@ async function main() {
       brand: "claude",
     },
     {
-      title: "API Claude 3.5 Sonnet (50$ Credit)",
-      slug: "api-claude-3-5-sonnet-50-credit",
+      title: "API Claude 5.5 Sonnet (50$ Credit)",
+      slug: "api-claude-5-5-sonnet-50-credit",
       description: "Hạn mức 50$ số dư API Claude chính hãng, không giới hạn request/phút.",
       price: 250000,
       originalPrice: 300000,
@@ -101,7 +101,7 @@ async function main() {
     {
       title: "API Cursor AI Pro (700 Request)",
       slug: "api-cursor-ai-pro-700-request",
-      description: "Gói API Cursor 700 Request, phản hồi siêu nhanh, hỗ trợ đa mô hình Claude và GPT-4o.",
+      description: "Gói API Cursor 700 Request, phản hồi siêu nhanh, hỗ trợ đa mô hình Claude và GPT-6 / OpenAI o3.",
       price: 110000,
       originalPrice: 140000,
       categoryId: catAiApi.id,
@@ -115,7 +115,7 @@ async function main() {
       title: "Gói Codex 10$ Credit",
       slug: "codex-credit-10usd",
       description: "5.000.000 Quota Points — Thích hợp dùng thử cá nhân hoặc test bot, tra cứu logs real-time.",
-      price: 22000,
+      price: 29000,
       originalPrice: 45000,
       categoryId: catAiApi.id,
       type: "CODEX_CREDIT",
@@ -126,7 +126,7 @@ async function main() {
       title: "Gói Codex 50$ Credit",
       slug: "codex-credit-50usd",
       description: "25.000.000 Quota Points — Gói phổ biến nhất cho Developer và Freelancer.",
-      price: 110000,
+      price: 119000,
       originalPrice: 190000,
       categoryId: catAiApi.id,
       type: "CODEX_CREDIT",
@@ -164,7 +164,7 @@ async function main() {
     {
       title: "ChatGPT Plus K12 - 2 Năm",
       slug: "chatgpt-plus-k12-2-nam",
-      description: "Tài khoản ChatGPT Plus 2 năm không giới hạn mô hình GPT-4o, phân tích dữ liệu, tạo ảnh DALL-E 3.",
+      description: "Tài khoản ChatGPT Plus 2 năm không giới hạn mô hình GPT-6 / OpenAI o3, phân tích dữ liệu, tạo ảnh DALL-E 3.",
       price: 195000,
       originalPrice: 350000,
       categoryId: catAiApi.id,

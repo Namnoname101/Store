@@ -7,8 +7,13 @@ import {
 
 describe("Admin Users & Balance Management Service", () => {
   beforeEach(async () => {
+    await prisma.withdrawalRequest.deleteMany({});
     await prisma.walletTransaction.deleteMany({});
     await prisma.depositOrder.deleteMany({});
+    await prisma.paymentTransaction.deleteMany({});
+    await prisma.paymentIntent.deleteMany({});
+    await prisma.creditTopupOrder.deleteMany({});
+    await prisma.productItem.updateMany({ data: { orderId: null } });
     await prisma.orderItem.deleteMany({});
     await prisma.order.deleteMany({});
     await prisma.user.deleteMany({});

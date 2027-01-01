@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import confetti from "canvas-confetti";
 import {
   CheckCircle2,
@@ -109,7 +110,7 @@ export default function YoutubePremiumCelebrationHub({
   }, []);
 
   const handleCopyEmail = (emailToCopy: string) => {
-    navigator.clipboard.writeText(emailToCopy);
+    copyTextSafe(emailToCopy);
     setCopiedEmail(true);
     setTimeout(() => setCopiedEmail(false), 2000);
   };

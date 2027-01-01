@@ -4,6 +4,7 @@ import { prisma, ProductType } from "@/lib/prisma";
 import { normalizeThumbnailUrl } from "@/lib/catalog-grouping";
 import { calculateRetailPrice } from "@/services/pricing.service";
 import { getAvailableStockCount } from "@/services/inventory.service";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 function slugify(text: string): string {
   return text
@@ -16,10 +17,15 @@ function slugify(text: string): string {
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const admin = await requireAdminAuth(request);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const product = await prisma.product.findUnique({
       where: { id: params.id },
       include: {
@@ -29,19 +35,13 @@ export async function GET(
     });
 
     if (!product) {
-      return NextResponse.json(
-        { error: "Product not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
     const availableStock = await getAvailableStockCount(product.id);
     return NextResponse.json({ success: true, product: { ...product, availableStock } }, { status: 200 });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error?.message || "Failed to fetch product" },
-      { status: 500 }
-    );
+  } catch {
+    return NextResponse.json({ error: "Failed to fetch product" }, { status: 500 });
   }
 }
 
@@ -50,6 +50,11 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const admin = await requireAdminAuth(request);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await request.json();
     const {
       title,
@@ -69,20 +74,14 @@ export async function PUT(
     });
 
     if (!existingProduct) {
-      return NextResponse.json(
-        { error: "Product not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
     const dataToUpdate: any = {};
 
     if (title !== undefined) {
       if (typeof title !== "string" || !title.trim()) {
-        return NextResponse.json(
-          { error: "Product title cannot be empty" },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: "Product title cannot be empty" }, { status: 400 });
       }
       dataToUpdate.title = title.trim();
     }
@@ -92,18 +91,15 @@ export async function PUT(
     }
 
     if (price !== undefined) {
-      if (isNaN(Number(price)) || Number(price) < 0) {
-        return NextResponse.json(
-          { error: "Valid price is required" },
-          { status: 400 }
-        );
+      if (!Number.isFinite(Number(price)) || Number(price) < 0) {
+        return NextResponse.json({ error: "Valid price is required" }, { status: 400 });
       }
       dataToUpdate.price = Math.round(Number(price));
     }
 
     if (originalPrice !== undefined) {
       dataToUpdate.originalPrice =
-        originalPrice !== null && !isNaN(Number(originalPrice)) && Number(originalPrice) > 0
+        originalPrice !== null && Number.isFinite(Number(originalPrice)) && Number(originalPrice) > 0
           ? Math.round(Number(originalPrice))
           : null;
     }
@@ -154,12 +150,10 @@ export async function PUT(
       if (isAutoSync !== undefined) {
         mappingUpdate.isAutoSync = Boolean(isAutoSync);
       } else if (price !== undefined) {
-        // Price Lock Guard: When admin explicitly edits price without specifying isAutoSync,
-        // automatically lock the price to prevent background sync overwrites.
         mappingUpdate.isAutoSync = false;
       }
 
-      if (markupValue !== undefined && !isNaN(Number(markupValue))) {
+      if (markupValue !== undefined && Number.isFinite(Number(markupValue))) {
         mappingUpdate.markupValue = Number(markupValue);
       }
       if (markupType !== undefined) {
@@ -182,8 +176,6 @@ export async function PUT(
           ? mappingUpdate.isAutoSync
           : existingMapping.isAutoSync;
 
-      // When auto-sync is active and markup was updated (and price was not manually fixed),
-      // dynamically recalculate retail price based on supplierPrice
       if (
         willBeAutoSync &&
         price === undefined &&
@@ -207,7 +199,7 @@ export async function PUT(
       }
     }
 
-    if (stock !== null && stock !== undefined && !isNaN(Number(stock))) {
+    if (stock !== null && stock !== undefined && Number.isFinite(Number(stock))) {
       const cleanStock = Math.max(0, Math.floor(Number(stock)));
       if (existingProduct.fulfillmentType === "API_DROPSHIP") {
         await prisma.supplierProductMapping.updateMany({
@@ -231,19 +223,21 @@ export async function PUT(
       { success: true, product: { ...updatedProduct, availableStock } },
       { status: 200 }
     );
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error?.message || "Failed to update product" },
-      { status: 500 }
-    );
+  } catch {
+    return NextResponse.json({ error: "Failed to update product" }, { status: 500 });
   }
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const admin = await requireAdminAuth(request);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const existing = await prisma.product.findUnique({
       where: { id: params.id },
       include: {
@@ -257,7 +251,6 @@ export async function DELETE(
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
-    // If order items exist, soft-delete by deactivating
     if (existing._count.orderItems > 0) {
       const softDeleted = await prisma.product.update({
         where: { id: params.id },
@@ -273,7 +266,6 @@ export async function DELETE(
       );
     }
 
-    // Otherwise, clean up items and mapping then delete
     await prisma.$transaction([
       prisma.supplierProductMapping.deleteMany({ where: { productId: params.id } }),
       prisma.productItem.deleteMany({ where: { productId: params.id } }),
@@ -284,10 +276,7 @@ export async function DELETE(
       { success: true, message: "Đã xóa sản phẩm thành công." },
       { status: 200 }
     );
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error?.message || "Failed to delete product" },
-      { status: 500 }
-    );
+  } catch {
+    return NextResponse.json({ error: "Failed to delete product" }, { status: 500 });
   }
 }

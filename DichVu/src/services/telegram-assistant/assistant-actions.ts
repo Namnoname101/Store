@@ -80,6 +80,9 @@ export async function updateProductPrice(
   newPrice: number,
   newResellerPrice?: number
 ): Promise<{ success: boolean; message: string; product?: any }> {
+  if (!Number.isFinite(newPrice) || newPrice <= 0) {
+    return { success: false, message: "Giá bán mới phải là số dương hợp lệ." };
+  }
   const prod = await prisma.product.findFirst({
     where: {
       OR: [{ id: slugOrId }, { slug: slugOrId }, { title: { contains: slugOrId } }],
@@ -92,6 +95,13 @@ export async function updateProductPrice(
   }
 
   const oldPrice = prod.price;
+  const currentCost = prod.supplierMapping?.supplierPrice || 0;
+  if (currentCost > 0 && newPrice < currentCost) {
+    return {
+      success: false,
+      message: `Từ chối cập nhật: Giá bán mới (${newPrice.toLocaleString("vi-VN")}đ) thấp hơn giá vốn NCC (${currentCost.toLocaleString("vi-VN")}đ) — vi phạm quy tắc chống bán lỗ!`,
+    };
+  }
 
   let updatedConfig = prod.supplierMapping?.customConfig;
   if (prod.supplierMapping) {
@@ -310,7 +320,9 @@ export async function getSuppliersBalances() {
       depositBankId: s.depositBankId || "MB",
       depositAccountNo: s.depositAccountNo || "Chưa cập nhật",
       depositAccountName: s.depositAccountName || s.name,
-      depositSyntax: s.depositSyntax || "NAP 1853328773",
+      depositSyntax:
+        s.depositSyntax ||
+        (process.env.TELEGRAM_ADMIN_CHAT_ID ? `NAP ${process.env.TELEGRAM_ADMIN_CHAT_ID}` : "Liên hệ Admin"),
       productCount: s.mappings.length,
     })),
   };

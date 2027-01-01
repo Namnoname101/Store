@@ -76,7 +76,10 @@ interface PersistedFbState {
   updatedAt: string;
 }
 
-const DEFAULT_VERIFY_TOKEN = "daitruongstore_fb_verify_2026";
+const DEFAULT_VERIFY_TOKEN =
+  process.env.NODE_ENV === "test" || process.env.VITEST === "true"
+    ? "daitruongstore_fb_verify_2026"
+    : "";
 const HISTORY_LIMIT = 14;
 const HISTORY_TTL_MS = 24 * 60 * 60 * 1000;
 const SEEN_MID_CAP = 1000;
@@ -210,7 +213,7 @@ export function saveStoredFbConfig(patch: Partial<FbMessengerConfig>): FbMesseng
   try {
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    const tmp = `${filePath}.tmp`;
+    const tmp = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(next, null, 2), "utf8");
     fs.renameSync(tmp, filePath);
   } catch (err: any) {
@@ -326,7 +329,7 @@ function writeState(state: PersistedFbState): void {
       orderOwners: Object.fromEntries(ownerEntries),
       updatedAt: new Date().toISOString(),
     };
-    const tmp = `${filePath}.tmp`;
+    const tmp = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(trimmed, null, 2), "utf8");
     fs.renameSync(tmp, filePath);
   } catch (err: any) {
@@ -527,6 +530,16 @@ export function resumeAiForCustomer(psid: string): FbCustomerSession {
   return upsertCustomerSession(psid, { humanPausedUntil: 0 });
 }
 
+function redactSensitiveTurnText(raw: string): string {
+  let out = String(raw || "");
+  if (/Bàn giao đơn ORD/i.test(out)) {
+    return out.split("\n")[0] + "\n[ĐÃ ẨN NỘI DUNG BÀN GIAO NHẠY CẢM]";
+  }
+  out = out.replace(/sk-[a-zA-Z0-9_\-]{8,}/g, "sk-[REDACTED]");
+  out = out.replace(/\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\s*\|\s*[^\n|]{3,}(\s*\|\s*[^\n]+)?/g, "$1|[REDACTED]");
+  return out;
+}
+
 export function appendConversationTurn(
   psid: string,
   role: "user" | "model",
@@ -536,7 +549,7 @@ export function appendConversationTurn(
   const state = readState();
   const existing = state.sessions[psid] || { psid, lastMessageAt: now };
   const prev = (existing.history || []).filter((t) => now - t.ts < HISTORY_TTL_MS);
-  prev.push({ role, text: text.slice(0, 500), ts: now });
+  prev.push({ role, text: redactSensitiveTurnText(text).slice(0, 500), ts: now });
   state.sessions[psid] = {
     ...existing,
     psid,

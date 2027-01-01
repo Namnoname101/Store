@@ -230,37 +230,35 @@ export function validateSmmTargetLinkForMessenger(
 ): string | null {
   const trimmed = link.trim();
   if (!trimmed) return "thiếu link cần buff r";
-  const lower = trimmed.toLowerCase();
-  if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
-    return "link phải bắt đầu bằng https:// hoặc http://";
+  let hostname = "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return "link phải bắt đầu bằng https:// hoặc http://";
+    }
+    hostname = parsed.hostname.toLowerCase();
+  } catch {
+    return "link chưa đúng định dạng https://...";
   }
+  const matchesHost = (domains: string[]) =>
+    domains.some((d) => hostname === d || hostname.endsWith("." + d));
   const meta = getSmmLinkMeta(productTitle, categorySlug);
-  if (meta.isTikTok && !lower.includes("tiktok.com")) {
+  if (meta.isTikTok && !matchesHost(["tiktok.com"])) {
     return "link này k phải link TikTok";
   }
-  if (
-    meta.isFacebook &&
-    !lower.includes("facebook.com") &&
-    !lower.includes("fb.watch") &&
-    !lower.includes("fb.com")
-  ) {
+  if (meta.isFacebook && !matchesHost(["facebook.com", "fb.watch", "fb.com"])) {
     return "link này k phải link Facebook";
   }
-  if (meta.isInstagram && !lower.includes("instagram.com")) {
+  if (meta.isInstagram && !matchesHost(["instagram.com"])) {
     return "link này k phải link Instagram";
   }
-  if (meta.isTelegram && !lower.includes("t.me") && !lower.includes("telegram.me")) {
+  if (meta.isTelegram && !matchesHost(["t.me", "telegram.me"])) {
     return "link này k phải link Telegram (https://t.me/...)";
   }
-  if (meta.isYoutube && !lower.includes("youtube.com") && !lower.includes("youtu.be")) {
+  if (meta.isYoutube && !matchesHost(["youtube.com", "youtu.be"])) {
     return "link này k phải link YouTube";
   }
-  if (
-    meta.isShopee &&
-    !lower.includes("shopee.vn") &&
-    !lower.includes("shope.ee") &&
-    !lower.includes("shp.ee")
-  ) {
+  if (meta.isShopee && !matchesHost(["shopee.vn", "shope.ee", "shp.ee"])) {
     return "link này k phải link Shopee";
   }
   return null;

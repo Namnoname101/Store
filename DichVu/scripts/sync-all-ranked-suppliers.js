@@ -7,7 +7,7 @@ const SUPPLIERS = [
     name: "DKey Shop (Canboso API)",
     type: "CANBOSO_BUYER",
     baseUrl: "https://canboso.com",
-    apiKey: "tgb_67d29cc012c999717a1f645ca0fb0079de354bf09d5af05e",
+    apiKey: (process.env.CANBOSO_API_KEY || ""),
     isActive: true,
   },
   {
@@ -15,7 +15,7 @@ const SUPPLIERS = [
     name: "Shop HXN (Canboso API)",
     type: "CANBOSO_BUYER",
     baseUrl: "https://canboso.com",
-    apiKey: "tgb_8813c30a3c6f232192884ca050d9e5822e8955989ad932f2",
+    apiKey: (process.env.CANBOSO_API_KEY || ""),
     isActive: true,
   },
   {
@@ -23,7 +23,7 @@ const SUPPLIERS = [
     name: "Chợ Đầu Mối (DBot API)",
     type: "DBOT_API",
     baseUrl: "https://dbot.pro.vn",
-    apiKey: "dbot_ceb5d392136482bef5617717bb099c1f",
+    apiKey: (process.env.DBOT_API_KEY || ""),
     isActive: true,
   },
   {
@@ -31,7 +31,7 @@ const SUPPLIERS = [
     name: "Kho MMO (Partner API)",
     type: "KHOMMO_API",
     baseUrl: "https://api.khommo.vn/api/partner/v1",
-    apiKey: "brk_66ba6f1e26e8df69df2dab56bf7400d3354ceb001d074023",
+    apiKey: (process.env.KHOMMO_API_KEY || ""),
     isActive: true,
   },
 ];

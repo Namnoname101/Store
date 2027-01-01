@@ -1,3 +1,4 @@
+import { createUserSessionToken, USER_COOKIE_NAME } from "@/lib/user-auth";
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { prisma, ItemStatus, OrderStatus } from "@/lib/prisma";
 import {
@@ -491,10 +492,19 @@ describe("Order Creation & Checkout Service", () => {
 
   describe("API Routes", () => {
     describe("POST /api/orders", () => {
+      let apiUserCookie = "";
+      beforeEach(async () => {
+        const u = await prisma.user.upsert({
+          where: { email: TEST_CUSTOMER_EMAIL },
+          update: {},
+          create: { username: "order_api_user", email: TEST_CUSTOMER_EMAIL, role: "CUSTOMER" },
+        });
+        apiUserCookie = `${USER_COOKIE_NAME}=${await createUserSessionToken({ userId: u.id, username: u.username || "order_api_user", role: u.role })}`;
+      });
       it("returns 400 for invalid payload", async () => {
         const req = new Request("http://localhost:3000/api/orders", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", cookie: apiUserCookie },
           body: JSON.stringify({
             customerEmail: "bad-email",
             items: [],
@@ -510,7 +520,7 @@ describe("Order Creation & Checkout Service", () => {
       it("returns 400 when stock is insufficient", async () => {
         const req = new Request("http://localhost:3000/api/orders", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", cookie: apiUserCookie },
           body: JSON.stringify({
             customerEmail: TEST_CUSTOMER_EMAIL,
             items: [{ productId: testProduct1Id, quantity: 10 }],
@@ -528,7 +538,7 @@ describe("Order Creation & Checkout Service", () => {
 
         const req = new Request("http://localhost:3000/api/orders", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", cookie: apiUserCookie },
           body: JSON.stringify({
             customerEmail: TEST_CUSTOMER_EMAIL,
             items: [{ productId: testProduct1Id, quantity: 1 }],

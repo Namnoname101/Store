@@ -67,12 +67,15 @@ model Product {
   orderItems      OrderItem[]
   createdAt       DateTime                @default(now())
   updatedAt       DateTime                @updatedAt
+
+  @@index([categoryId, isActive])
+  @@index([isActive, createdAt])
 }
 
 model ProductItem {
   id            String      @id @default(uuid())
   productId     String
-  product       Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product       Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
   secretContent String      // Key, credentials (email|pass), or link
   status        String      @default("AVAILABLE") // ItemStatus: AVAILABLE, RESERVED, SOLD
   orderId       String?
@@ -80,6 +83,10 @@ model ProductItem {
   reservedUntil DateTime?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
+
+  @@index([productId, status, createdAt])
+  @@index([orderId, status])
+  @@index([status, reservedUntil])
 }
 
 model Order {
@@ -123,6 +130,12 @@ model Order {
   isCommissionPaid    Boolean              @default(false) // Trạng thái đã cộng tiền vào ví CTV chưa
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
+
+  @@index([status, expiresAt])
+  @@index([userId, createdAt])
+  @@index([upstreamStatus])
+  @@index([reconciliationStatus])
+  @@index([paidAt])
 }
 
 model PaymentIntent {
@@ -136,6 +149,9 @@ model PaymentIntent {
   status     String   @default("ACTIVE") // ACTIVE, EXPIRED, PAID, SUPERSEDED, CANCELLED
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@index([orderId, status])
+  @@index([status, expiresAt])
 }
 
 model Coupon {
@@ -151,7 +167,7 @@ model Coupon {
   isActive        Boolean   @default(true)
   affiliateUserId String?   // CTV sở hữu mã này
   affiliateUser   User?     @relation("AffiliateCoupons", fields: [affiliateUserId], references: [id], onDelete: SetNull)
-  affiliateRate   Float?    @default(15.0) // % hoa hồng mặc định
+  affiliateRate   Float?    @default(10.0) // % hoa hồng mặc định
   affiliateFixed  Int?      @default(0)    // Thưởng cố định VND mỗi đơn
   orders          Order[]
   createdAt       DateTime  @default(now())
@@ -194,6 +210,8 @@ model SupplierProductMapping {
   lastSyncAt          DateTime?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
+
+  @@index([supplierId])
 }
 
 model OrderItem {
@@ -206,6 +224,9 @@ model OrderItem {
   quantity     Int
   targetLink   String?  // Link kênh / video / profile riêng của từng sản phẩm SMM
   customerNote String?  // Ghi chú riêng theo từng item
+
+  @@index([orderId])
+  @@index([productId])
 }
 
 model PaymentTransaction {
@@ -227,6 +248,9 @@ model PaymentTransaction {
   resolvedAt           DateTime?
   resolvedBy           String?       // "OWNER"
   createdAt            DateTime      @default(now())
+
+  @@index([orderId])
+  @@index([reconciliationStatus, createdAt])
 }
 
 model AuditLog {
@@ -237,13 +261,16 @@ model AuditLog {
   details     String?  // JSON string of changes / notes
   performedBy String   @default("OWNER")
   createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
 }
 
 model DepositOrder {
   id           String               @id @default(uuid())
   depositCode  String               @unique // Ví dụ: NAP582914
   userId       String
-  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
   amount       Int                  // Số tiền nạp VND (tối thiểu 20.000 VND)
   status       String               @default("PENDING") // PENDING | COMPLETED | EXPIRED | CANCELLED
   expiresAt    DateTime             // Hết hạn sau 30 phút
@@ -252,14 +279,14 @@ model DepositOrder {
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt
 
-  @@index([depositCode])
+  @@index([status, expiresAt])
   @@index([userId])
 }
 
 model WalletTransaction {
   id            String   @id @default(uuid())
   userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   type          String   // TOPUP | ORDER_PAYMENT | REFUND | ADMIN_ADJUST
   amount        Int      // Số tiền thay đổi (+nạp, -thanh toán)
   balanceBefore Int      // Số dư trước biến động
@@ -320,7 +347,6 @@ model CustomerApiKeyBinding {
   updatedAt        DateTime          @updatedAt
 
   @@index([userId])
-  @@index([keyFingerprint])
 }
 
 model CreditTopupOrder {
@@ -345,7 +371,7 @@ model CreditTopupOrder {
 model CreditLedger {
   id                 String                @id @default(uuid())
   bindingId          String
-  binding            CustomerApiKeyBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
+  binding            CustomerApiKeyBinding @relation(fields: [bindingId], references: [id], onDelete: Restrict)
   topupOrderId       String?
   upstreamTokenId    Int
   quotaBefore        Int                   // Quota đọc từ modelapi trước khi nạp
@@ -374,7 +400,7 @@ model WithdrawalRequest {
   id             String    @id @default(uuid())
   withdrawalCode String    @unique // Mã rút tiền: WTHxxxxxx
   userId         String
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Restrict)
   amount         Int       // Số tiền yêu cầu rút (VND, tối thiểu 50.000)
   bankName       String
   accountNumber  String

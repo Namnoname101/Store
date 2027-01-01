@@ -8,6 +8,7 @@ import { createUserSessionToken, USER_COOKIE_NAME } from "@/lib/user-auth";
 import { buildSlotInviteNote } from "@/lib/slot-invite";
 
 vi.mock("@/services/live-stock.service", () => ({
+  invalidateLiveStockCache: vi.fn(),
   getLiveProductStock: vi.fn().mockResolvedValue({
     productId: "mock",
     slug: "gemini-pro-5tb-1-nam-slot-chinh-chu",

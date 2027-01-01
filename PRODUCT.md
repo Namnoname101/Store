@@ -12,7 +12,7 @@ Next.js 14 (App Router), TypeScript, Tailwind CSS, Prisma ORM, PostgreSQL, Fly.i
 
 ## Users
 
-- Lập trình viên, kỹ sư AI, nhà sáng tạo nội dung và dân MMO tại Việt Nam cần mua tài nguyên số (API Claude 3.5/3.7, Codex Credit, Cursor AI, ChatGPT Plus, CapCut Pro...).
+- Lập trình viên, kỹ sư AI, nhà sáng tạo nội dung và dân MMO tại Việt Nam cần mua tài nguyên số (API Claude 5.5/5.6, OpenAI GPT-6 / Codex Credit, Gemini 4 Argon, Cursor AI, ChatGPT Plus, CapCut Pro...).
 - Người dùng tìm kiếm giải pháp thanh toán tự động, nhận key bản quyền tức thì qua VietQR NAPAS 24/7 mà không cần chờ duyệt thủ công.
 
 ## Product Purpose

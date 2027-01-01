@@ -46,7 +46,12 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { customerEmail, items, customerNote, couponCode } = body || {};
+    const { customerEmail, items, customerNote, couponCode, idempotencyKey } = body || {};
+    const headerIdemKey = request.headers.get("idempotency-key") || undefined;
+    const effectiveIdemKey =
+      (typeof idempotencyKey === "string" && idempotencyKey.trim()) ||
+      (headerIdemKey && headerIdemKey.trim()) ||
+      undefined;
 
     // 2. Tự động lấy email từ tài khoản người dùng nếu chưa có email nhập tay
     // (Không tự động điền email tài khoản cho sản phẩm Slot Chính Chủ nếu khách chưa nhập email nâng cấp)
@@ -97,6 +102,7 @@ export async function POST(request: Request) {
       userId: session.userId,
       customerNote,
       couponCode,
+      idempotencyKey: effectiveIdemKey ? `${session.userId}:${effectiveIdemKey}` : undefined,
     });
 
     return NextResponse.json(

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import {
   Ticket,
   Plus,
@@ -62,7 +63,7 @@ export default function CouponsManagerClient({
   const totalUsed = coupons.reduce((sum, c) => sum + c.usedCount, 0);
 
   const handleCopy = (couponCode: string) => {
-    navigator.clipboard.writeText(couponCode);
+    copyTextSafe(couponCode);
     setCopiedCode(couponCode);
     setTimeout(() => setCopiedCode(null), 2000);
   };
@@ -401,6 +402,7 @@ export default function CouponsManagerClient({
                     type="number"
                     required
                     min={1}
+                    max={type === "PERCENT" ? 100 : undefined}
                     value={value}
                     onChange={(e) => setValue(Number(e.target.value))}
                     placeholder={type === "PERCENT" ? "10" : "20000"}

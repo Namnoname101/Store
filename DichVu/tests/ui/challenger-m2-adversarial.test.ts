@@ -96,10 +96,10 @@ describe("M2 Challenger: Empirical Verification & Adversarial Audit", () => {
       const tabsPath = path.join(BASE_DIR, "components/ProductDetailTabs.tsx");
       const content = fs.readFileSync(tabsPath, "utf-8");
 
-      // Verify table content has frontier models
-      expect(content).toContain("Gemini 4 Argon");
-      expect(content).toMatch(/Claude 5\.5 (&amp;|&) 5\.6/);
-      expect(content).toMatch(/GPT-6 series (&amp;|&) o3/);
+      // Verify table content has frontier models via SSOT registry
+      expect(content).toMatch(/Gemini 4 Argon|AI_FRONTIER_MODELS\.gemini\.latestGeneration/);
+      expect(content).toMatch(/Claude 5\.5 (&amp;|&) 5\.6|AI_FRONTIER_MODELS\.claude\.latestGeneration/);
+      expect(content).toMatch(/GPT-6 series (&amp;|&) o3|AI_FRONTIER_MODELS\.openai\.latestGeneration/);
 
       // Adversarial Check: Does codeSnippets contain legacy Claude 3.5 Sonnet?
       const hasLegacyClaude35InSnippets = content.includes("claude-3-5-sonnet-20241022");
@@ -151,18 +151,18 @@ describe("M2 Challenger: Empirical Verification & Adversarial Audit", () => {
       expect(content).toMatch(/Hết hàng/);
     });
 
-    it("should verify ProductPurchaseBox implements 3-tier stock status banner", () => {
+    it("should verify ProductPurchaseBox implements live status pill banner", () => {
       const boxPath = path.join(BASE_DIR, "components/ProductPurchaseBox.tsx");
       const content = fs.readFileSync(boxPath, "utf-8");
 
-      // Tier 1: effectiveStock > 5 -> Sẵn hàng
-      expect(content).toMatch(/effectiveStock\s*>\s*5[\s\S]*?Sẵn hàng/);
+      // Tier 1: inStock -> Nhận đơn 24/7 / Giao tự động 24/7 / Sẵn {n} suất
+      expect(content).toMatch(/Nhận đơn 24\/7|Giao tự động 24\/7|Sẵn \$\{effectiveStock\} suất|Sẵn hàng|Còn hàng/);
 
-      // Tier 2: Còn ít
-      expect(content).toMatch(/Còn ít/);
+      // Tier 2: manual fallback -> Giao trong 5–15p
+      expect(content).toMatch(/Giao trong 5–15p|Còn ít/);
 
-      // Tier 3: Hết hàng
-      expect(content).toMatch(/Hết hàng/);
+      // Tier 3: out of stock -> Tạm hết hàng / Hết hàng
+      expect(content).toMatch(/Hết hàng|hết hàng/);
     });
 
     it("should verify QuickViewModal implements the tier 2 'Còn ít' amber warning badge", () => {

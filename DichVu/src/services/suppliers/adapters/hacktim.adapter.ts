@@ -123,15 +123,18 @@ export function computeSplitOrderChunks(
   const chunks: number[] = Array(fullCount).fill(target);
 
   if (remainder > 0) {
-    if (remainder >= minChunk) {
+    if (remainder >= minChunk && chunks.length < maxChunks) {
       chunks.push(remainder);
     } else if (chunks.length > 0 && chunks[chunks.length - 1] + remainder <= maxChunk) {
       chunks[chunks.length - 1] += remainder;
-    } else if (chunks.length > 0) {
+    } else if (chunks.length > 0 && chunks.length < maxChunks) {
       const combined = chunks.pop()! + remainder;
       const first = Math.floor(combined / 2);
       const second = combined - first;
       chunks.push(first, second);
+    } else if (chunks.length > 0) {
+      // Preserve totalQuantity === sum(chunks) without dropping paid units
+      chunks.push(remainder);
     } else {
       chunks.push(remainder);
     }
@@ -195,6 +198,7 @@ export class HackTimAdapter implements ISupplierAdapter {
     });
 
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
@@ -239,6 +243,7 @@ export class HackTimAdapter implements ISupplierAdapter {
       });
 
       const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
@@ -317,6 +322,7 @@ export class HackTimAdapter implements ISupplierAdapter {
 
     try {
       const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
@@ -393,7 +399,7 @@ export class HackTimAdapter implements ISupplierAdapter {
       }
 
       const upstreamOrderId = res.upstreamOrderId || "";
-      const deliveredMessage = `Đơn dịch vụ đã được khởi tạo tự động thành công trên hệ thống.\nMã theo dõi đơn hàng: #${upstreamOrderId}\nĐích đến (Link): ${link}\nSố lượng: ${singleQty}`;
+      const deliveredMessage = `Đơn dịch vụ đã được khởi tạo tự động thành công trên hệ thống.\nMã theo dõi đơn hàng: #${upstreamOrderId}\nĐích đến (Link): ${link}\nSố lượng: ${singleQty}\n[SPLIT_PLACED_QTY:${singleQty}]`;
 
       return {
         success: true,
@@ -485,7 +491,7 @@ export class HackTimAdapter implements ISupplierAdapter {
       `Đơn dịch vụ đã được khởi tạo tự động thành công trên hệ thống (tự động chia ${splitSummary} để tăng tốc).\n` +
       `Mã theo dõi đơn hàng: ${previewIds}\n` +
       `Đích đến (Link): ${link}\n` +
-      `Số lượng: ${deliveredQty}`;
+      `Số lượng: ${deliveredQty}\n[SPLIT_PLACED_QTY:${deliveredQty}]`;
 
     return {
       success: true,
@@ -523,6 +529,7 @@ export class HackTimAdapter implements ISupplierAdapter {
 
       try {
         const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
           method: "POST",
           headers: {
             "Content-Type": "application/x-www-form-urlencoded",
@@ -690,6 +697,7 @@ export class HackTimAdapter implements ISupplierAdapter {
 
     try {
       const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",

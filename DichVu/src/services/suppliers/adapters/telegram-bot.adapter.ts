@@ -611,18 +611,36 @@ export function matchesProductStrictly(code: string, text: string): boolean {
 
 export class TelegramBotAdapter implements ISupplierAdapter {
   private client: TelegramClient | null = null;
+  private botLocks = new Map<string, Promise<unknown>>();
+
+  private async withBotLock<T>(botKey: string, fn: () => Promise<T>): Promise<T> {
+    const key = (botKey || "__default__").toLowerCase().trim();
+    const prev = this.botLocks.get(key) || Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const nextChain = prev.then(() => gate, () => gate);
+    this.botLocks.set(key, nextChain);
+    await prev.catch(() => {});
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.botLocks.get(key) === nextChain) {
+        this.botLocks.delete(key);
+      }
+    }
+  }
 
   private resolveConfig(creds: SupplierCredentials) {
-    let apiId = 30557242;
-    let apiHash = "2ade2dd2c0c5a42e9d3e7b224dac9337";
+    let apiId = Number(process.env.TELEGRAM_API_ID || 0);
+    let apiHash = process.env.TELEGRAM_API_HASH || "";
 
     if (creds.apiSecret && creds.apiSecret.includes(":")) {
       const parts = creds.apiSecret.split(":");
       apiId = Number(parts[0]) || apiId;
       apiHash = parts[1] || apiHash;
-    } else if (process.env.TELEGRAM_API_ID && process.env.TELEGRAM_API_HASH) {
-      apiId = Number(process.env.TELEGRAM_API_ID) || apiId;
-      apiHash = process.env.TELEGRAM_API_HASH || apiHash;
     }
 
     const sessionString =
@@ -652,6 +670,7 @@ export class TelegramBotAdapter implements ISupplierAdapter {
 
   public async checkBalance(creds: SupplierCredentials): Promise<number> {
     const { botUsername } = this.resolveConfig(creds);
+    return this.withBotLock(botUsername, async () => {
     const client = await this.getClient(creds);
 
     if (botUsername.includes("xoainon")) {
@@ -683,6 +702,7 @@ export class TelegramBotAdapter implements ISupplierAdapter {
       return this.checkDShopBalance(client, botUsername);
     }
     return this.checkNghienTrickBalance(client, botUsername);
+    });
   }
 
   /**
@@ -1089,7 +1109,6 @@ export class TelegramBotAdapter implements ISupplierAdapter {
     if (
       process.env.NODE_ENV === "test" ||
       process.env.VITEST ||
-      process.env.CI ||
       process.env.JEST_WORKER_ID !== undefined
     ) {
       return {};
@@ -1114,6 +1133,7 @@ export class TelegramBotAdapter implements ISupplierAdapter {
     supplierProductCode: string
   ): Promise<SupplierProductInfo> {
     const { botUsername } = this.resolveConfig(creds);
+    return this.withBotLock(botUsername, async () => {
 
     if (botUsername.includes("xoainon")) {
       // 1. Try live parsed catalog first
@@ -1207,9 +1227,23 @@ export class TelegramBotAdapter implements ISupplierAdapter {
       price: 0,
       inStock: 0,
     };
+    });
   }
 
   public async buyProduct(
+    creds: SupplierCredentials,
+    supplierProductCode: string,
+    quantity: number,
+    orderCode: string,
+    extra?: any
+  ): Promise<SupplierOrderResult> {
+    const { botUsername } = this.resolveConfig(creds);
+    return this.withBotLock(botUsername, () =>
+      this.buyProductUnlocked(creds, supplierProductCode, quantity, orderCode, extra)
+    );
+  }
+
+  private async buyProductUnlocked(
     creds: SupplierCredentials,
     supplierProductCode: string,
     quantity: number,
@@ -1228,7 +1262,6 @@ export class TelegramBotAdapter implements ISupplierAdapter {
       !extra?.mockClient &&
       (process.env.NODE_ENV === "test" ||
         process.env.VITEST ||
-        process.env.CI ||
         process.env.JEST_WORKER_ID !== undefined)
     ) {
       return {

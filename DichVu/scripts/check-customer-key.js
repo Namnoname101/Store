@@ -6,7 +6,7 @@ const token = env.match(/^\s*FLY_API_TOKEN\s*=\s*['"]?(.*?)['"]?\s*$/m)?.[1]?.tr
 const code = `
 const { ModelApiService } = require('./dist/services/modelapi/modelapi.service');
 // Or use direct fetch with ModelAPI
-const apiKey = 'sk-D0wq8qqqIQKHo2NMPSO2xi0udXbdIWbtXpj6FaGiBU7IC67B';
+const apiKey = (process.env.TEST_MODELAPI_KEY || "");
 const baseUrl = process.env.MODELAPI_BASE_URL || 'https://modelapi.vn';
 
 async function check() {

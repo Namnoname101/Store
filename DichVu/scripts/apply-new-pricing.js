@@ -80,7 +80,7 @@ const updates = [
   // 3. Nhóm Phần Mềm & Tiện Ích Bản Quyền
   {
     slug: 'capcut-pro-7-ngay',
-    price: 9900,
+    price: 19000,
     originalPrice: 90000,
     costPrice: 3900,
   },

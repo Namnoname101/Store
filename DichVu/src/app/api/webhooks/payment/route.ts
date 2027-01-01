@@ -7,10 +7,9 @@ import {
 } from "@/services/payment.service";
 
 function timingSafeEqualStr(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+  const hashA = crypto.createHash("sha256").update(a).digest();
+  const hashB = crypto.createHash("sha256").update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
 }
 
 export function verifyPayOsSignature(data: any, signature: string, checksumKey: string): boolean {
@@ -20,11 +19,19 @@ export function verifyPayOsSignature(data: any, signature: string, checksumKey: 
     const signData = sortedKeys
       .map((key) => {
         const val = data[key];
-        const strVal = val === null || val === undefined ? "" : typeof val === "object" ? JSON.stringify(val) : String(val);
+        const strVal =
+          val === null || val === undefined
+            ? ""
+            : typeof val === "object"
+              ? JSON.stringify(val)
+              : String(val);
         return `${key}=${strVal}`;
       })
       .join("&");
-    const calculatedSignature = crypto.createHmac("sha256", checksumKey).update(signData).digest("hex");
+    const calculatedSignature = crypto
+      .createHmac("sha256", checksumKey)
+      .update(signData)
+      .digest("hex");
     return timingSafeEqualStr(calculatedSignature.toLowerCase(), signature.toLowerCase());
   } catch {
     return false;
@@ -39,7 +46,6 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  // 1. Flexible Body parsing (JSON or Form Data)
   let body: any;
   const contentType = request.headers.get("content-type") || "";
 
@@ -53,7 +59,7 @@ export async function POST(request: Request) {
     } else {
       body = await request.json();
     }
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       { error: "Invalid JSON payload" },
       { status: 400 }
@@ -61,23 +67,34 @@ export async function POST(request: Request) {
   }
 
   // 2. Authentication Check (SePay Apikey / Header Secret / PayOS HMAC Checksum)
-  const webhookSecret = process.env.PAYMENT_WEBHOOK_SECRET || process.env.PAYOS_CHECKSUM_KEY;
-  const isSecretConfigured =
+  const webhookSecret =
+    process.env.PAYMENT_WEBHOOK_SECRET ||
+    process.env.SEPAY_WEBHOOK_SECRET ||
+    process.env.PAYOS_CHECKSUM_KEY;
+  const isSecretConfigured = Boolean(
     webhookSecret &&
-    webhookSecret.trim() !== "" &&
-    webhookSecret !== "secret_token_here" &&
-    webhookSecret !== "your_secret_token_here";
+      webhookSecret.trim() !== "" &&
+      webhookSecret !== "secret_token_here" &&
+      webhookSecret !== "your_secret_token_here"
+  );
 
-  if (process.env.NODE_ENV === "production" && !isSecretConfigured) {
-    console.warn(
-      "[SECURITY NOTICE] PAYMENT_WEBHOOK_SECRET is not configured; running in permissive webhook mode."
+  const isStrictProd =
+    process.env.NODE_ENV === "production" && process.env.VITEST !== "true";
+
+  // Fail closed in production when webhook secret is missing or placeholder
+  if (isStrictProd && !isSecretConfigured) {
+    console.error(
+      "[CRITICAL] PAYMENT_WEBHOOK_SECRET / SEPAY_WEBHOOK_SECRET is not configured. Rejecting webhook."
+    );
+    return NextResponse.json(
+      { error: "Webhook authentication is not configured" },
+      { status: 503 }
     );
   }
 
-  if (isSecretConfigured) {
+  if (isSecretConfigured && webhookSecret) {
     let isAuthenticated = false;
 
-    // A. Check Header / Query Token (SePay / Custom gateway)
     const url = new URL(request.url);
     const headerSecret =
       request.headers.get("x-webhook-secret") ||
@@ -95,15 +112,17 @@ export async function POST(request: Request) {
       }
     }
 
-    const querySecret =
-      url.searchParams.get("token") || url.searchParams.get("secret");
+    // Disallow query-string secrets in production to prevent log leakage
+    const querySecret = isStrictProd
+      ? null
+      : url.searchParams.get("token") || url.searchParams.get("secret");
     const providedSecret = headerSecret || authSecret || querySecret;
 
     if (providedSecret && timingSafeEqualStr(providedSecret, webhookSecret)) {
       isAuthenticated = true;
     }
 
-    // B. Check PayOS HMAC-SHA256 signature if body.signature is present
+    // PayOS HMAC-SHA256 signature verification
     if (!isAuthenticated && body && typeof body === "object" && body.signature && body.data) {
       const payosKey = process.env.PAYOS_CHECKSUM_KEY || webhookSecret;
       if (verifyPayOsSignature(body.data, body.signature, payosKey)) {
@@ -119,52 +138,100 @@ export async function POST(request: Request) {
     }
   }
 
-  // 3. Sanitize logging (avoid printing raw auth secrets/passwords)
-  const safeLog = body && typeof body === "object"
-    ? {
-        transactionId: (body as any).transactionId || (body as any).id || (body as any).trans_id || "[MASKED]",
-        amount: (body as any).amount,
-        content: (body as any).content || (body as any).description,
-        bankCode: (body as any).bankCode || (body as any).gateway,
-      }
-    : "[NON-OBJECT]";
+  // 3. Sanitize logging
+  const safeLog =
+    body && typeof body === "object"
+      ? {
+          transactionId:
+            body.transactionId || body.id || body.trans_id || "[MASKED]",
+          amount: body.amount ?? body.transferAmount,
+          transferType: body.transferType,
+          content:
+            typeof body.content === "string"
+              ? body.content.slice(0, 120)
+              : undefined,
+          bankCode: body.bankCode || body.gateway,
+        }
+      : { raw: "[MASKED]" };
   console.log("[Webhook Received]:", JSON.stringify(safeLog));
 
-  // 3. Normalization & validation
-  const normalizedPayload = normalizeTransactionPayload(body);
-  if (!normalizedPayload) {
+  // Ignore outgoing SePay bank transfers immediately with HTTP 200
+  if (
+    body &&
+    typeof body === "object" &&
+    typeof body.transferType === "string" &&
+    body.transferType.trim().toLowerCase() !== "in"
+  ) {
     return NextResponse.json(
       {
-        error:
-          "Malformed payload: transactionId and positive amount are required",
+        success: true,
+        ignored: true,
+        message: `Ignored non-incoming transferType (${body.transferType})`,
+      },
+      { status: 200 }
+    );
+  }
+
+  const normalized = normalizeTransactionPayload(body);
+
+  if (!normalized) {
+    return NextResponse.json(
+      {
+        error: "Invalid webhook payload: could not extract transactionId and positive amount",
       },
       { status: 400 }
     );
   }
 
-  // 4. Process transaction
   try {
-    const result = await handleIncomingTransaction(normalizedPayload);
+    const result = await handleIncomingTransaction(normalized);
 
-    if (result.error?.includes("Invalid transaction payload")) {
-      return NextResponse.json({ error: result.error }, { status: 400 });
+    if (result.ignored) {
+      return NextResponse.json(result, { status: 200 });
     }
 
-    // Always respond with HTTP 200 and success: true for gateways
+    if (result.isDuplicate) {
+      return NextResponse.json(
+        {
+          success: true,
+          isDuplicate: true,
+          message: result.message || "Transaction already processed",
+          orderCode: result.orderCode,
+          depositCode: result.depositCode,
+        },
+        { status: 200 }
+      );
+    }
+
+    if (result.success) {
+      return NextResponse.json(
+        {
+          success: true,
+          orderCode: result.orderCode,
+          depositCode: result.depositCode,
+          status: result.status,
+          reconciliationStatus: result.reconciliationStatus,
+          message: result.message,
+        },
+        { status: 200 }
+      );
+    }
+
     return NextResponse.json(
       {
         success: true,
+        processed: false,
         orderCode: result.orderCode,
-        status: result.status,
-        isDuplicate: result.isDuplicate,
-        message: result.message || (result.success ? "Processed" : result.error),
+        depositCode: result.depositCode,
+        reconciliationStatus: result.reconciliationStatus,
+        error: result.error,
       },
       { status: 200 }
     );
   } catch (error: any) {
-    console.error("[Webhook Error]:", error);
+    console.error("[Webhook Processing Error]:", error);
     return NextResponse.json(
-      { error: error?.message || "Internal server error" },
+      { error: "Internal server error processing webhook" },
       { status: 500 }
     );
   }

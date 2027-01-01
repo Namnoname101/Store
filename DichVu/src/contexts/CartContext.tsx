@@ -59,7 +59,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          setItems(parsed);
+          const sanitized = parsed
+            .filter((i: any) => i && typeof i.productId === "string" && typeof i.price === "number" && Number.isFinite(i.price) && i.price >= 0)
+            .map((i: any) => {
+              const minQ = Number.isFinite(Number(i.minQuantity)) && Number(i.minQuantity) >= 1 ? Math.floor(Number(i.minQuantity)) : 1;
+              const rawQ = Number(i.quantity);
+              const safeQ = Number.isFinite(rawQ) && rawQ >= minQ ? Math.floor(rawQ) : minQ;
+              return { ...i, minQuantity: minQ, quantity: safeQ, selected: Boolean(i.selected) };
+            });
+          setItems(sanitized);
         }
       }
     } catch {

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import dns from "node:dns";
 import https from "node:https";
 import { ModelApiService } from "@/services/modelapi/modelapi.service";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limiter";
 
 // Ensure Node.js prioritizes IPv6 to avoid Cloudflare/Imunify360 WAF blocking datacenter IPv4 on upstream
 try {
@@ -141,6 +142,18 @@ async function callUpstream(payload: Record<string, any>, signal?: AbortSignal):
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rate = checkRateLimit(`check-usage:${clientIp}`, {
+      limit: 20,
+      windowMs: 60 * 1000,
+    });
+    if (!rate.success) {
+      return NextResponse.json(
+        { success: false, error: "Quá nhiều yêu cầu kiểm tra. Vui lòng thử lại sau 1 phút." },
+        { status: 429, headers: { "Retry-After": "60" } }
+      );
+    }
+
     const body = await req.json().catch(() => ({}));
     const { apiKey, action, page, limit } = body;
 
@@ -189,8 +202,7 @@ export async function POST(req: NextRequest) {
         {
           success: false,
           error:
-            "Hệ thống đang bảo trì kết nối tự động. Quý khách vui lòng bấm nút bên dưới để mở trang tra cứu trực tiếp từ máy chủ dịch vụ.",
-          directUrl: "https://genzshop.vn/check-usage",
+            "Hệ thống đang bảo trì kết nối tự động. Quý khách vui lòng thử lại sau ít phút hoặc liên hệ CSKH Telegram @daitruongstore.",
         },
         { status: 403 }
       );
@@ -201,48 +213,20 @@ export async function POST(req: NextRequest) {
         {
           success: false,
           error: `Máy chủ kiểm tra trả về mã lỗi ${upstreamStatus}. Vui lòng thử lại sau.`,
-          directUrl: "https://genzshop.vn/check-usage",
         },
         { status: upstreamStatus || 502 }
       );
     }
 
-    // If GenzShop reports key not found or inactive, check KhoDEE database auto-recovery or ModelAPI
+    // Fallback to Kho DEE Codex Gateway if key not found on primary gateway
     if (
       !data.success &&
       data.error &&
       (data.error.includes("không tồn tại") || data.error.includes("chưa được kích hoạt"))
     ) {
-      // 1. Auto-recovery: If user bought key on KhoDEE with a minor typo/OCR issue
-      try {
-        if (cleanKey.startsWith("sk-ant-") && cleanKey.length >= 25) {
-          const prefix = cleanKey.slice(0, 20);
-          const prisma = (await import("@/lib/prisma")).default;
-          const foundItem = await prisma.productItem.findFirst({
-            where: { secretContent: { startsWith: prefix } },
-            select: { secretContent: true },
-          });
-
-          if (foundItem?.secretContent && foundItem.secretContent !== cleanKey) {
-            const retryPayload = { ...payload, apiKey: foundItem.secretContent };
-            const retryResult = await callUpstream(retryPayload, controller.signal);
-            if (retryResult.data?.success) {
-              data = retryResult.data;
-              upstreamStatus = retryResult.status;
-              data.correctedKey = foundItem.secretContent;
-            }
-          }
-        }
-      } catch (err) {
-        // Silent database search fallback
-      }
-
-      // 2. Fallback to ModelAPI if still not found
-      if (!data.success) {
-        const modelApiResult = await tryHandleModelApiFallback(cleanKey, action, page, limit);
-        if (modelApiResult) {
-          return modelApiResult;
-        }
+      const modelApiResult = await tryHandleModelApiFallback(cleanKey, action, page, limit);
+      if (modelApiResult) {
+        return modelApiResult;
       }
     }
 
@@ -321,7 +305,7 @@ async function handleModelApiKey(cleanKey: string, action?: string, page?: numbe
         dailyCostUsed: 0,
         fallbackRemainPercent: remainPct,
         status: "Hoạt động",
-        tierName: "Gói ModelAPI / Codex",
+        tierName: "Gói Kho DEE Codex Gateway",
       },
       daily: [],
       overage: null,
@@ -330,7 +314,7 @@ async function handleModelApiKey(cleanKey: string, action?: string, page?: numbe
     });
   } catch (err: any) {
     return NextResponse.json(
-      { success: false, error: err?.message || "Không thể kiểm tra API Key ModelAPI." },
+      { success: false, error: "Không thể kiểm tra API Key Codex Gateway." },
       { status: 400 }
     );
   }

@@ -11,7 +11,7 @@ const { TelegramClient } = require('telegram');
 const { StringSession } = require('telegram/sessions');
 
 const apiId = 30557242;
-const apiHash = "2ade2dd2c0c5a42e9d3e7b224dac9337";
+const apiHash = (process.env.TELEGRAM_API_HASH || "");
 const sessionStr = process.env.TELEGRAM_USER_SESSION || "${process.env.TELEGRAM_USER_SESSION || ''}";
 
 async function run() {

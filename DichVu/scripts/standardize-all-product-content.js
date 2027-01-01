@@ -612,13 +612,93 @@ run(process.env.SYNC_LABEL || 'LOCAL').catch(e => { console.error(e); process.ex
 `;
 }
 
+async function runLocalInProcess() {
+  const { PrismaClient } = require('@prisma/client');
+  const prisma = new PrismaClient();
+  const label = process.env.SYNC_LABEL || 'LOCAL';
+  console.log('=== [' + label + '] UPDATING PRODUCT DESCRIPTIONS & ORIGINAL PRICES ===');
+  let count = 0;
+  try {
+    for (const item of PRODUCT_CONTENT_STANDARDS) {
+      const res = await prisma.product.updateMany({
+        where: { slug: item.slug },
+        data: { description: item.description, originalPrice: item.originalPrice },
+      });
+      if (res.count > 0) count++;
+    }
+    const categories = await prisma.category.findMany();
+    const activeApiSuppliers = await prisma.supplier.findMany({
+      where: { isActive: true, type: { not: 'TELEGRAM_BOT' } },
+    });
+    for (const np of NEW_OR_REACTIVATED_PRODUCTS) {
+      const cat = categories.find((c) => np.categoryMatch.some((m) => c.slug.toLowerCase().includes(m))) || categories[0];
+      if (!cat) continue;
+      const existingProd = await prisma.product.findUnique({
+        where: { slug: np.slug },
+        include: { supplierMapping: { include: { supplier: true } } },
+      });
+      let prod;
+      if (existingProd) {
+        prod = await prisma.product.update({
+          where: { id: existingProd.id },
+          data: {
+            description: np.description,
+            thumbnailUrl: np.thumbnailUrl,
+            ...(existingProd.originalPrice && existingProd.originalPrice > existingProd.price
+              ? {}
+              : { originalPrice: Math.max(np.originalPrice, Math.round((existingProd.price * 1.5) / 1000) * 1000) }),
+          },
+        });
+      } else {
+        prod = await prisma.product.create({
+          data: {
+            slug: np.slug,
+            title: np.title,
+            price: np.price,
+            originalPrice: np.originalPrice,
+            description: np.description,
+            thumbnailUrl: np.thumbnailUrl,
+            type: np.type,
+            fulfillmentType: np.fulfillmentType,
+            categoryId: cat.id,
+            isActive: np.slug !== 'grok-premium-cursor-ai',
+          },
+        });
+      }
+      const hasValidApiMapping =
+        existingProd?.supplierMapping &&
+        existingProd.supplierMapping.supplier?.isActive &&
+        existingProd.supplierMapping.supplier?.type !== 'TELEGRAM_BOT';
+      if (!hasValidApiMapping && !existingProd?.supplierMapping) {
+        const sup = activeApiSuppliers.find((s) =>
+          np.supplierMatch.some((m) => s.code.toUpperCase().includes(m) || s.name.toUpperCase().includes(m))
+        );
+        if (sup) {
+          await prisma.supplierProductMapping.create({
+            data: {
+              productId: prod.id,
+              supplierId: sup.id,
+              supplierProductCode: np.supplierProductCode,
+              supplierPrice: np.supplierPrice,
+              supplierStock: np.stockCount,
+              markupType: 'FIXED_AMOUNT',
+              markupValue: Math.max(0, prod.price - np.supplierPrice),
+              isAutoSync: true,
+              customConfig: JSON.stringify({ priceLock: true, retailPrice: prod.price, alternativeSuppliers: [] }),
+            },
+          });
+        }
+      }
+    }
+    console.log('=== [' + label + '] UPDATED ' + count + ' EXISTING + ' + NEW_OR_REACTIVATED_PRODUCTS.length + ' CONTENT ITEMS ===');
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
 async function main() {
   const code = buildRunner();
-  const tmp = path.join(__dirname, '.tmp-content-sync.js');
-  fs.writeFileSync(tmp, code, 'utf8');
-  const localRes = spawnSync('node', [tmp], { stdio: 'inherit', encoding: 'utf8' });
-  fs.unlinkSync(tmp);
-  if (localRes.status !== 0) throw new Error('Local content sync failed');
+  await runLocalInProcess();
 
   if (process.argv.includes('--fly')) {
     console.log('\n>>> Pushing standardized descriptions to Fly.io...');

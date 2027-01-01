@@ -64,6 +64,7 @@ export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
       prisma.order.count({ where: { status: OrderStatus.PAID } }),
       prisma.order.count({ where: { status: OrderStatus.PENDING } }),
       prisma.product.findMany({
+        where: { isActive: true },
         select: {
           id: true,
           fulfillmentType: true,
@@ -90,21 +91,68 @@ export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
               },
             },
           },
-          transactions: true,
+          transactions: {
+            select: {
+              id: true,
+              orderId: true,
+              depositOrderId: true,
+              transactionId: true,
+              amount: true,
+              bankCode: true,
+              content: true,
+              reconciliationStatus: true,
+              reconciliationNote: true,
+              refundStatus: true,
+              refundProof: true,
+              refundedAt: true,
+              resolvedAt: true,
+              resolvedBy: true,
+              createdAt: true,
+            },
+          },
         },
       }),
     ]);
+
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setHours(0, 0, 0, 0);
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+  const recentPaid = await prisma.order.findMany({
+    where: { status: OrderStatus.PAID, paidAt: { gte: sevenDaysAgo } },
+    select: { paidAt: true, totalAmount: true },
+  });
+  const trendMap = new Map<string, { revenue: number; orderCount: number }>();
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    trendMap.set(d.toISOString().slice(0, 10), { revenue: 0, orderCount: 0 });
+  }
+  for (const o of recentPaid) {
+    if (!o.paidAt) continue;
+    const key = o.paidAt.toISOString().slice(0, 10);
+    const cur = trendMap.get(key);
+    if (cur) {
+      cur.revenue += o.totalAmount || 0;
+      cur.orderCount += 1;
+    }
+  }
+  const dailyTrends: DailyTrendItem[] = Array.from(trendMap.entries()).map(([date, val]) => ({
+    date,
+    revenue: val.revenue,
+    orderCount: val.orderCount,
+  }));
 
   const totalRevenue = revenueAgg._sum.totalAmount || 0;
   const lowStockProductsCount = productsWithStock.filter((p) => {
     const available =
       p.fulfillmentType === "API_DROPSHIP"
-        ? p.supplierMapping?.supplierStock ?? 0
+        ? (p.supplierMapping?.supplierStock ?? 0) + p._count.items
         : p._count.items;
     return available <= 5;
   }).length;
 
   return {
+    dailyTrends,
     totalRevenue,
     totalOrders,
     paidOrders,
@@ -118,43 +166,49 @@ export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
  * Returns all products along with their category and breakdown of stock status.
  */
 export async function getAllProductsAdmin(): Promise<AdminProductItem[]> {
-  const products = await prisma.product.findMany({
-    orderBy: { createdAt: "desc" },
-    include: {
-      category: true,
-      items: {
-        select: { status: true },
+  const [products, itemGroups] = await Promise.all([
+    prisma.product.findMany({
+      orderBy: { createdAt: "desc" },
+      include: {
+        category: true,
+        supplierMapping: {
+          select: { supplierStock: true },
+        },
       },
-      supplierMapping: {
-        select: { supplierStock: true },
-      },
-    },
-  });
+    }),
+    prisma.productItem.groupBy({
+      by: ["productId", "status"],
+      _count: { _all: true },
+    }),
+  ]);
 
-  return products.map(({ items, supplierMapping, ...product }) => {
-    let availableStock = 0;
-    let reservedStock = 0;
-    let soldStock = 0;
+  const countsMap = new Map<string, { avail: number; resv: number; sold: number; total: number }>();
+  for (const g of itemGroups) {
+    const cur = countsMap.get(g.productId) || { avail: 0, resv: 0, sold: 0, total: 0 };
+    const n = g._count._all;
+    cur.total += n;
+    if (g.status === ItemStatus.AVAILABLE) cur.avail += n;
+    else if (g.status === ItemStatus.RESERVED) cur.resv += n;
+    else if (g.status === ItemStatus.SOLD) cur.sold += n;
+    countsMap.set(g.productId, cur);
+  }
 
-    for (const item of items) {
-      if (item.status === ItemStatus.AVAILABLE) availableStock++;
-      else if (item.status === ItemStatus.RESERVED) reservedStock++;
-      else if (item.status === ItemStatus.SOLD) soldStock++;
-    }
-
-    if (product.fulfillmentType === "API_DROPSHIP") {
-      availableStock = supplierMapping?.supplierStock ?? 0;
-    }
+  return products.map(({ supplierMapping, ...product }) => {
+    const c = countsMap.get(product.id) || { avail: 0, resv: 0, sold: 0, total: 0 };
+    const availableStock =
+      product.fulfillmentType === "API_DROPSHIP"
+        ? (supplierMapping?.supplierStock ?? 0) + c.avail
+        : c.avail;
 
     return {
       ...product,
       availableStock,
-      reservedStock,
-      soldStock,
+      reservedStock: c.resv,
+      soldStock: c.sold,
       totalStock:
         product.fulfillmentType === "API_DROPSHIP"
-          ? availableStock + soldStock
-          : items.length,
+          ? availableStock + c.sold
+          : c.total,
     };
   });
 }
@@ -163,13 +217,18 @@ export async function getAllProductsAdmin(): Promise<AdminProductItem[]> {
  * Returns all orders with delivered keys and payment transactions, optionally filtered by status.
  */
 export async function getAllOrdersAdmin(
-  status?: string
+  status?: string,
+  options?: { take?: number; skip?: number }
 ): Promise<AdminOrderDetail[]> {
   const where = status ? { status } : {};
+  const take = Math.min(Math.max(1, options?.take ?? 200), 500);
+  const skip = Math.max(0, options?.skip ?? 0);
 
   const orders = await prisma.order.findMany({
     where,
     orderBy: { createdAt: "desc" },
+    take,
+    skip,
     include: {
       orderItems: {
         include: {
@@ -184,7 +243,25 @@ export async function getAllOrdersAdmin(
         },
       },
       deliveredItems: true,
-      transactions: true,
+      transactions: {
+        select: {
+          id: true,
+          orderId: true,
+          depositOrderId: true,
+          transactionId: true,
+          amount: true,
+          bankCode: true,
+          content: true,
+          reconciliationStatus: true,
+          reconciliationNote: true,
+          refundStatus: true,
+          refundProof: true,
+          refundedAt: true,
+          resolvedAt: true,
+          resolvedBy: true,
+          createdAt: true,
+        },
+      },
     },
   });
 

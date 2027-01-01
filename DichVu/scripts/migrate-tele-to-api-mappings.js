@@ -295,6 +295,7 @@ async function main() {
     );
   }
 
+  if (!healOnly) {
   console.log("\n=== CLEAN *_TELE FALLBACKS ===");
   for (const item of FALLBACK_CLEANUPS) {
     const product = await prisma.product.findUnique({
@@ -350,6 +351,8 @@ async function main() {
     console.log(
       `- ENABLED LIVE SYNC ${slug} (${product.supplierMapping.supplier.code}, retail=${product.price}đ locked)`
     );
+  }
+
   }
 
   console.log("\n=== ZERO STALE TELEGRAM_BOT STOCK ===");

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -274,7 +275,7 @@ export default function CodexTopupClient() {
   };
 
   const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
+    copyTextSafe(text);
     setCopiedMemo(true);
     setTimeout(() => setCopiedMemo(false), 2000);
   };

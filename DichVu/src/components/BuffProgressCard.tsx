@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import {
   RefreshCw,
   CheckCircle2,
@@ -232,7 +233,7 @@ export default function BuffProgressCard({
 
   const handleCopyLink = (text?: string) => {
     if (!text) return;
-    navigator.clipboard.writeText(text);
+    copyTextSafe(text);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };

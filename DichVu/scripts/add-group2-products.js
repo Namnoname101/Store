@@ -104,7 +104,7 @@ async function main() {
         name: "DKey Shop (Canboso API)",
         type: "CANBOSO_BUYER",
         baseUrl: "https://canboso.com",
-        apiKey: "tgb_67d29cc012c999717a1f645ca0fb0079de354bf09d5af05e",
+        apiKey: (process.env.CANBOSO_API_KEY || ""),
         depositBankId: "BIDV",
         depositAccountNo: "963869DKEY",
         depositAccountName: "DKEYSHOP MMO",

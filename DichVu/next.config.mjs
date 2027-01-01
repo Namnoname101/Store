@@ -3,6 +3,7 @@ const nextConfig = {
   output: "standalone",
   experimental: {
     cpus: 1,
+    instrumentationHook: true,
   },
   eslint: {
     ignoreDuringBuilds: true,
@@ -15,18 +16,6 @@ const nextConfig = {
       config.cache = false;
     }
     return config;
-  },
-  async rewrites() {
-    return [
-      {
-        source: "/v1/:path*",
-        destination: "https://modelapi.vn/v1/:path*",
-      },
-      {
-        source: "/gw/:path*",
-        destination: "https://1gw.gwai.cloud/:path*",
-      },
-    ];
   },
 };
 

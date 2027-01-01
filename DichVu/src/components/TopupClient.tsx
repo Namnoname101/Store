@@ -61,6 +61,10 @@ export default function TopupClient() {
     setError(null);
 
     const amount = selectedAmount;
+    if (amount > 50000000) {
+      setError("Số tiền nạp tối đa mỗi giao dịch là 50.000.000đ");
+      return;
+    }
     if (!amount || isNaN(amount) || amount < 20000) {
       setError("Số tiền nạp tối thiểu là 20.000đ");
       return;

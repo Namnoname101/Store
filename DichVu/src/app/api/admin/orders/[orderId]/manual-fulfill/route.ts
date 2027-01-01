@@ -1,19 +1,22 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma, ItemStatus, UpstreamStatus, OrderStatus } from "@/lib/prisma";
+import { prisma, ItemStatus, UpstreamStatus, OrderStatus, RefundStatus } from "@/lib/prisma";
 import { normalizeDeliveredItemStrings } from "@/services/suppliers/secret-parser";
 import { pushMessengerOrderAutoDelivery } from "@/services/facebook-messenger/fb-auto-deliver.service";
+import { processAffiliateCommission } from "@/services/affiliate.service";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 interface RouteParams {
-  params: {
-    orderId: string;
-  } | Promise<{
-    orderId: string;
-  }>;
+  params: { orderId: string } | Promise<{ orderId: string }>;
 }
 
 export async function POST(req: NextRequest, { params }: RouteParams) {
   try {
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
     const { orderId } = await Promise.resolve(params);
     const body = await req.json().catch(() => ({}));
     const { secrets, note } = body;
@@ -44,7 +47,23 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       );
     }
 
-    // Parse secrets list (supports array or newline-separated string) and normalize supplier wrappers
+    if (
+      order.refundStatus === RefundStatus.REFUNDED ||
+      order.upstreamStatus === UpstreamStatus.REFUNDED
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Không thể cấp hàng cho đơn đã hoàn tiền." },
+        { status: 400 }
+      );
+    }
+
+    if (order.status === OrderStatus.CANCELLED) {
+      return NextResponse.json(
+        { success: false, error: "Không thể cấp hàng cho đơn đã hủy." },
+        { status: 400 }
+      );
+    }
+
     let secretList: string[] = [];
     if (Array.isArray(secrets)) {
       secretList = secrets
@@ -77,9 +96,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       );
     }
 
-    // Atomic transaction: create ProductItems and mark order as COMPLETED
     await prisma.$transaction(async (tx) => {
-      // 1. Insert ProductItems as SOLD
       await tx.productItem.createMany({
         data: secretList.map((secretContent) => ({
           productId: primaryProductId,
@@ -89,7 +106,6 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         })),
       });
 
-      // 2. Mark order as PAID & upstreamStatus as COMPLETED
       await tx.order.update({
         where: { id: order.id },
         data: {
@@ -103,7 +119,6 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         },
       });
 
-      // 3. Create AuditLog entry
       await tx.auditLog
         .create({
           data: {
@@ -115,18 +130,21 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
               itemCount: secretList.length,
               note: note || "Cấp hàng thủ công từ Admin",
             }),
-            performedBy: "ADMIN",
+            performedBy: admin.username,
           },
         })
         .catch(() => {});
     });
 
-    // 4. Push newly fulfilled credentials straight to Messenger if this order originated in Messenger
+    // Credit affiliate commission once order is manually fulfilled
+    await processAffiliateCommission(order.id).catch((err) =>
+      console.error("[ManualFulfill] Affiliate commission err:", err)
+    );
+
     await pushMessengerOrderAutoDelivery(order.orderCode).catch((err) =>
       console.error(`[FbAutoDeliver] manual-fulfill push error for ${order.orderCode}:`, err)
     );
 
-    // 5. Fetch refreshed order with newly delivered items
     const refreshedOrder = await prisma.order.findUnique({
       where: { id: order.id },
       include: {
@@ -153,11 +171,11 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       itemsDelivered: secretList.length,
       message: `Đã bàn giao thành công ${secretList.length} mã/tài khoản cho đơn hàng #${order.orderCode}!`,
     });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || "Đã xảy ra lỗi khi cấp hàng thủ công",
+        error: "Đã xảy ra lỗi khi cấp hàng thủ công",
       },
       { status: 500 }
     );

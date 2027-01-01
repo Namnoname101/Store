@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -116,7 +117,7 @@ export default function AffiliateDashboardPage() {
 
   const handleCopyCode = () => {
     if (!data?.affiliateCode) return;
-    navigator.clipboard.writeText(data.affiliateCode);
+    copyTextSafe(data.affiliateCode);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2000);
   };
@@ -125,7 +126,7 @@ export default function AffiliateDashboardPage() {
     if (!data?.affiliateCode) return;
     const origin = typeof window !== "undefined" ? window.location.origin : "";
     const shareUrl = `${origin}/?coupon=${data.affiliateCode}`;
-    navigator.clipboard.writeText(shareUrl);
+    copyTextSafe(shareUrl);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };

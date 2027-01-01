@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import Link from "next/link";
 import {
   Copy,
@@ -148,7 +149,7 @@ export default function ClaudeApiGuideHub({
   const isCustomKeyEntered = Boolean(customKey.trim() || apiKey);
 
   const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
+    copyTextSafe(text);
     setCopiedKey(id);
     setTimeout(() => {
       setCopiedKey(null);
@@ -158,7 +159,7 @@ export default function ClaudeApiGuideHub({
   const vscodeSettingsJson = `{
   "env": {
     "ANTHROPIC_AUTH_TOKEN": "${currentKey}",
-    "ANTHROPIC_BASE_URL": "https://1gw.gwai.cloud",
+    "ANTHROPIC_BASE_URL": "https://daitruongstore.fly.dev/gw",
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-5-5",
@@ -183,7 +184,7 @@ export default function ClaudeApiGuideHub({
     "mode": "replace",
     "providers": {
       "gwai": {
-        "baseUrl": "https://1gw.gwai.cloud",
+        "baseUrl": "https://daitruongstore.fly.dev/gw",
         "apiKey": "${currentKey}",
         "api": "anthropic-messages",
         "headers": {
@@ -648,10 +649,10 @@ export default function ClaudeApiGuideHub({
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                           <span className="text-slate-500 font-sans text-xs">Gateway Base URL:</span>
                           <div className="flex items-center gap-2">
-                            <code className="text-slate-900 dark:text-emerald-400 font-bold select-all">https://1gw.gwai.cloud</code>
+                            <code className="text-slate-900 dark:text-emerald-400 font-bold select-all">https://daitruongstore.fly.dev/gw</code>
                             <button
                               type="button"
-                              onClick={() => handleCopy("gw-url", "https://1gw.gwai.cloud")}
+                              onClick={() => handleCopy("gw-url", "https://daitruongstore.fly.dev/gw")}
                               className="min-h-[44px] px-3.5 inline-flex items-center justify-center rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 transition shrink-0"
                             >
                               {copiedKey === "gw-url" ? "Đã chép" : "Chép"}
@@ -739,11 +740,11 @@ export default function ClaudeApiGuideHub({
                         <span className="text-slate-500 font-sans text-xs">Override Base URL:</span>
                         <div className="flex items-center gap-2">
                           <code className="text-slate-900 dark:text-emerald-400 font-bold select-all">
-                            https://1gw.gwai.cloud
+                            https://daitruongstore.fly.dev/gw
                           </code>
                           <button
                             type="button"
-                            onClick={() => handleCopy("cursor-url", "https://1gw.gwai.cloud")}
+                            onClick={() => handleCopy("cursor-url", "https://daitruongstore.fly.dev/gw")}
                             className="min-h-[44px] px-3.5 inline-flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 transition shrink-0"
                           >
                             {copiedKey === "cursor-url" ? "Đã chép" : "Chép"}
@@ -968,7 +969,7 @@ export default function ClaudeApiGuideHub({
                           onClick={() =>
                             handleCopy(
                               "claude-curl",
-                              `curl https://1gw.gwai.cloud/v1/messages \\\n  -H "x-api-key: ${currentKey}" \\\n  -H "anthropic-version: 2023-06-01" \\\n  -H "content-type: application/json" \\\n  -d '{\n    "model": "claude-sonnet-5-5",\n    "max_tokens": 1024,\n    "messages": [{"role": "user", "content": "Xin chào Claude 5.5!"}]\n  }'`
+                              `curl https://daitruongstore.fly.dev/gw/v1/messages \\\n  -H "x-api-key: ${currentKey}" \\\n  -H "anthropic-version: 2023-06-01" \\\n  -H "content-type: application/json" \\\n  -d '{\n    "model": "claude-sonnet-5-5",\n    "max_tokens": 1024,\n    "messages": [{"role": "user", "content": "Xin chào Claude 5.5!"}]\n  }'`
                             )
                           }
                           className="absolute top-2 right-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition shadow-2xs"
@@ -976,7 +977,7 @@ export default function ClaudeApiGuideHub({
                         >
                           {copiedKey === "claude-curl" ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
                         </button>
-                        <pre className="overflow-x-auto pr-12 text-muted-foreground leading-relaxed">{`curl https://1gw.gwai.cloud/v1/messages \\
+                        <pre className="overflow-x-auto pr-12 text-muted-foreground leading-relaxed">{`curl https://daitruongstore.fly.dev/gw/v1/messages \\
   -H "x-api-key: ${currentKey}" \\
   -H "anthropic-version: 2023-06-01" \\
   -H "content-type: application/json" \\
@@ -995,7 +996,7 @@ export default function ClaudeApiGuideHub({
                           onClick={() =>
                             handleCopy(
                               "claude-python",
-                              `import anthropic\n\nclient = anthropic.Anthropic(\n    api_key="${currentKey}",\n    base_url="https://1gw.gwai.cloud"\n)\n\nmessage = client.messages.create(\n    model="claude-sonnet-5-5",\n    max_tokens=1024,\n    messages=[{"role": "user", "content": "Xin chào Claude 5.5!"}]\n)\nprint(message.content[0].text)`
+                              `import anthropic\n\nclient = anthropic.Anthropic(\n    api_key="${currentKey}",\n    base_url="https://daitruongstore.fly.dev/gw"\n)\n\nmessage = client.messages.create(\n    model="claude-sonnet-5-5",\n    max_tokens=1024,\n    messages=[{"role": "user", "content": "Xin chào Claude 5.5!"}]\n)\nprint(message.content[0].text)`
                             )
                           }
                           className="absolute top-2 right-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition shadow-2xs"
@@ -1007,7 +1008,7 @@ export default function ClaudeApiGuideHub({
 
 client = anthropic.Anthropic(
     api_key="${currentKey}",
-    base_url="https://1gw.gwai.cloud"
+    base_url="https://daitruongstore.fly.dev/gw"
 )
 
 message = client.messages.create(
@@ -1026,7 +1027,7 @@ print(message.content[0].text)`}</pre>
                           onClick={() =>
                             handleCopy(
                               "claude-node",
-                              `import Anthropic from "@anthropic-ai/sdk";\n\nconst anthropic = new Anthropic({\n  apiKey: "${currentKey}",\n  baseURL: "https://1gw.gwai.cloud",\n});\n\nconst response = await anthropic.messages.create({\n  model: "claude-sonnet-5-5",\n  max_tokens: 1024,\n  messages: [{ role: "user", content: "Xin chào Claude 5.5!" }],\n});\n\nconsole.log(response.content[0].text);`
+                              `import Anthropic from "@anthropic-ai/sdk";\n\nconst anthropic = new Anthropic({\n  apiKey: "${currentKey}",\n  baseURL: "https://daitruongstore.fly.dev/gw",\n});\n\nconst response = await anthropic.messages.create({\n  model: "claude-sonnet-5-5",\n  max_tokens: 1024,\n  messages: [{ role: "user", content: "Xin chào Claude 5.5!" }],\n});\n\nconsole.log(response.content[0].text);`
                             )
                           }
                           className="absolute top-2 right-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition shadow-2xs"
@@ -1038,7 +1039,7 @@ print(message.content[0].text)`}</pre>
 
 const anthropic = new Anthropic({
   apiKey: "${currentKey}",
-  baseURL: "https://1gw.gwai.cloud",
+  baseURL: "https://daitruongstore.fly.dev/gw",
 });
 
 const response = await anthropic.messages.create({
@@ -1058,7 +1059,7 @@ console.log(response.content[0].text);`}</pre>
                           onClick={() =>
                             handleCopy(
                               "claude-env",
-                              `ANTHROPIC_BASE_URL="https://1gw.gwai.cloud"\nANTHROPIC_API_KEY="${currentKey}"\nANTHROPIC_DEFAULT_MODEL="claude-sonnet-5-5"`
+                              `ANTHROPIC_BASE_URL="https://daitruongstore.fly.dev/gw"\nANTHROPIC_API_KEY="${currentKey}"\nANTHROPIC_DEFAULT_MODEL="claude-sonnet-5-5"`
                             )
                           }
                           className="absolute top-2 right-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition shadow-2xs"
@@ -1066,7 +1067,7 @@ console.log(response.content[0].text);`}</pre>
                         >
                           {copiedKey === "claude-env" ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
                         </button>
-                        <pre className="overflow-x-auto pr-12 text-muted-foreground leading-relaxed">{`ANTHROPIC_BASE_URL="https://1gw.gwai.cloud"
+                        <pre className="overflow-x-auto pr-12 text-muted-foreground leading-relaxed">{`ANTHROPIC_BASE_URL="https://daitruongstore.fly.dev/gw"
 ANTHROPIC_API_KEY="${currentKey}"
 ANTHROPIC_DEFAULT_MODEL="claude-sonnet-5-5"`}</pre>
                       </div>
@@ -1089,7 +1090,7 @@ ANTHROPIC_DEFAULT_MODEL="claude-sonnet-5-5"`}</pre>
                     </div>
                     <div className="p-2.5 rounded-lg bg-muted/40 border border-border">
                       <span className="text-muted-foreground font-sans text-[11px]">Base URL: </span>
-                      <span className="text-emerald-600 dark:text-emerald-400 font-bold select-all">https://1gw.gwai.cloud</span>
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold select-all">https://daitruongstore.fly.dev/gw</span>
                     </div>
                   </div>
                 </div>

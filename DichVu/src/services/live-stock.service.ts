@@ -24,6 +24,18 @@ const STOCK_CACHE_TTL_MS = 30 * 1000; // 30 seconds debounce window
 const stockCache = new Map<string, StockCacheEntry>();
 const inFlightRequests = new Map<string, Promise<LiveStockResult>>();
 
+export function invalidateLiveStockCache(productIdOrSlug?: string): void {
+  if (!productIdOrSlug) {
+    stockCache.clear();
+    return;
+  }
+  const key = productIdOrSlug.trim();
+  const entry = stockCache.get(key);
+  stockCache.delete(key);
+  if (entry?.data?.productId) stockCache.delete(entry.data.productId);
+  if (entry?.data?.slug) stockCache.delete(entry.data.slug);
+}
+
 /**
  * Checks live stock for a product on-demand.
  * Uses Single-Flight Request Deduplication to prevent spamming upstream bots/APIs
@@ -202,13 +214,13 @@ async function executeLiveStockCheck(productIdOrSlug: string): Promise<LiveStock
 
     if (primarySucceeded || anyAltSucceeded || primaryNotFound) {
       try {
-        // Persist updated stock & code (zeroing stale stock when product is removed upstream)
+        // Persist updated stock & code ONLY — never overwrite supplierPrice here so pricing.service.ts
+        // anti-loss costIncreased spike guard is never poisoned by page-view probes.
         await prisma.supplierProductMapping.update({
           where: { id: product.supplierMapping.id },
           data: {
             supplierProductCode: detectedSupplierCode,
             supplierStock: liveSupplierStock,
-            supplierPrice: supplierPrice,
             lastSyncAt: new Date(),
           },
         });

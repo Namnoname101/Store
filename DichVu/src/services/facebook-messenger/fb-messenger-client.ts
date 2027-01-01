@@ -45,8 +45,10 @@ export function verifyMetaWebhookSignature(
   explicitAppSecret?: string
 ): boolean {
   const appSecret = (explicitAppSecret ?? getEffectiveFbConfig().appSecret).trim();
-  // If no App Secret is configured yet, allow webhook traffic during initial setup
-  if (!appSecret) return true;
+  // Fail closed outside test runtime when App Secret is unset
+  if (!appSecret) {
+    return isTestRuntime();
+  }
   if (!signatureHeader || !signatureHeader.startsWith("sha256=")) return false;
 
   const providedHex = signatureHeader.slice("sha256=".length).trim();

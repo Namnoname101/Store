@@ -27,8 +27,9 @@ export function sanitizeDeliveredKeys(input: unknown): string[] {
           const o = item as Record<string, unknown>;
           const v = o.account ?? o.content ?? o.credential ?? o.code;
           if (typeof v === "string" && v.trim()) return sanitizeDeliveredKeys(v);
+          return [];
         }
-        return [JSON.stringify(item)];
+        return [];
       })
       .map((k) => k.trim())
       .filter((k) => k.length > 0);
@@ -63,6 +64,7 @@ export class TaphoammoAdapter implements ISupplierAdapter {
     const url = `${baseUrl}/api/user/balance`;
 
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
       method: "GET",
       headers: this.buildHeaders(creds.apiKey),
     });
@@ -85,9 +87,10 @@ export class TaphoammoAdapter implements ISupplierAdapter {
     supplierProductCode: string
   ): Promise<SupplierProductInfo> {
     const baseUrl = this.formatBaseUrl(creds.baseUrl);
-    const url = `${baseUrl}/api/products/${supplierProductCode}`;
+    const url = `${baseUrl}/api/products/${encodeURIComponent(supplierProductCode)}`;
 
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
       method: "GET",
       headers: this.buildHeaders(creds.apiKey),
     });
@@ -118,6 +121,7 @@ export class TaphoammoAdapter implements ISupplierAdapter {
 
     try {
       const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
         method: "POST",
         headers: this.buildHeaders(creds.apiKey),
         body: JSON.stringify({
@@ -158,6 +162,16 @@ export class TaphoammoAdapter implements ISupplierAdapter {
         json.orderId ??
         json.data?.order_id ??
         json.data?.id;
+
+      if (deliveredKeys.length === 0) {
+        return {
+          success: false,
+          upstreamOrderId: upstreamOrderId ? String(upstreamOrderId) : undefined,
+          deliveredKeys: [],
+          error: "Taphoammo không trả về key/tài khoản bàn giao",
+          rawResponse: json,
+        };
+      }
 
       return {
         success: true,

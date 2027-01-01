@@ -164,11 +164,20 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         </button>
       </div>
 
+      {/* Mobile Drawer Backdrop */}
+      {isMobileNavOpen && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-30 md:hidden"
+          onClick={() => setIsMobileNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Sidebar Navigation */}
       <aside
         className={`${
-          isMobileNavOpen ? "block" : "hidden"
-        } md:block md:w-64 shrink-0 border-r border-white/5 bg-slate-950/90 backdrop-blur-2xl z-40 md:sticky md:top-0 md:h-screen md:overflow-y-auto no-scrollbar`}
+          isMobileNavOpen ? "fixed inset-y-0 left-0 w-64 block" : "hidden"
+        } md:block md:w-64 shrink-0 border-r border-white/5 bg-slate-950/95 backdrop-blur-2xl z-40 md:sticky md:top-0 md:h-screen md:overflow-y-auto no-scrollbar`}
       >
         <div className="flex min-h-full flex-col justify-between p-4">
           <div className="space-y-6">
@@ -254,16 +263,11 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             </span>
           </div>
 
-          {/* Live System Health Badges */}
+          {/* Quick Storefront Link */}
           <div className="flex items-center gap-3">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>VietQR: Online</span>
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-1 text-[11px] font-semibold text-blue-400">
-              <HardDrive className="h-3 w-3 text-blue-400" />
-              <span>SQLite WAL: Healthy</span>
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
+              <HardDrive className="h-3 w-3 text-slate-400" />
+              <span>Admin Panel</span>
             </div>
 
             <Link

@@ -1,8 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyLocketUsernameLive } from "@/services/locket-verify.service";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limiter";
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rate = checkRateLimit(`locket-verify:${clientIp}`, {
+      limit: 20,
+      windowMs: 60 * 1000,
+    });
+    if (!rate.success) {
+      return NextResponse.json(
+        {
+          ok: false,
+          exists: false,
+          error: "Bạn kiểm tra quá nhanh. Vui lòng chờ giây lát rồi thử lại.",
+        },
+        { status: 429, headers: { "Retry-After": "60" } }
+      );
+    }
+
     const body = await req.json().catch(() => null);
     const rawUsername = typeof body?.username === "string" ? body.username : "";
 

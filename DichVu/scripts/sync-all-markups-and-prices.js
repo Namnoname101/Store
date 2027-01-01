@@ -70,7 +70,7 @@ const targetPlans = [
   // 3. Nhóm Phần Mềm & Tiện Ích Bản Quyền
   {
     slug: 'capcut-pro-7-ngay',
-    targetPrice: 9900,
+    targetPrice: 19000,
     costPrice: 3900,
   },
   {

@@ -13,7 +13,7 @@ async function scanPotentialProducts() {
   console.log("\n=== 2. QUÉT SẢN PHẨM CÓ TỒN KHO DỒI DÀO TỪ CÁC ĐỐI TÁC API ===");
 
   // 1. Canboso (DKey Shop)
-  const dkeyKey = "tgb_67d29cc012c999717a1f645ca0fb0079de354bf09d5af05e";
+  const dkeyKey = (process.env.CANBOSO_API_KEY || "");
   try {
     const res = await fetch(`https://canboso.com/api/v2/telegram-buyer/products?key=${encodeURIComponent(dkeyKey)}`, {
       headers: { "x-buyer-key": dkeyKey, Accept: "application/json" }
@@ -31,7 +31,7 @@ async function scanPotentialProducts() {
   }
 
   // 2. Chợ Đầu Mối (DBot)
-  const dbotKey = "dbot_ceb5d392136482bef5617717bb099c1f";
+  const dbotKey = (process.env.DBOT_API_KEY || "");
   try {
     const res = await fetch("https://dbot.pro.vn/public-api/v1/products", {
       headers: { "X-API-Key": dbotKey, Accept: "application/json" }
@@ -49,7 +49,7 @@ async function scanPotentialProducts() {
   }
 
   // 3. Kho MMO Partner API
-  const khommoKey = "brk_66ba6f1e26e8df69df2dab56bf7400d3354ceb001d074023";
+  const khommoKey = (process.env.KHOMMO_API_KEY || "");
   try {
     const res = await fetch("https://api.khommo.vn/api/partner/v1/products", {
       headers: { Authorization: `Bearer ${khommoKey}`, Accept: "application/json" }

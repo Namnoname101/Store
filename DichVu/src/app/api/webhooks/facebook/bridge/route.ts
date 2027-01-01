@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   appendConversationTurn,
@@ -218,8 +219,11 @@ async function handleBridge(req: NextRequest) {
   const startedAt = Date.now();
   const input = await parseBridgeRequest(req);
   const { verifyToken } = getEffectiveFbConfig();
+  const expectedSecret = (process.env.FB_BRIDGE_SECRET || verifyToken || "").trim();
+  const providedHash = crypto.createHash("sha256").update(input.key || "").digest();
+  const expectedHash = crypto.createHash("sha256").update(expectedSecret).digest();
 
-  if (!input.key || input.key !== verifyToken) {
+  if (!expectedSecret || !input.key || !crypto.timingSafeEqual(providedHash, expectedHash)) {
     return NextResponse.json(
       { ok: false, error: "Invalid or missing bridge key" },
       { status: 401 }
@@ -412,7 +416,7 @@ async function handleBridge(req: NextRequest) {
 
   if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
     console.log(
-      `[FbBridge] psid=${input.psid} page=${input.pagePid || "-"} ms=${elapsedMs} qr=${input.qrMode ? 1 : 0} route=${route} r=${outBubbles.length} img=${imageUrl ? 1 : 0} btn=${btnMode} order=${plan.createdOrderCode || "-"} payload=${JSON.stringify(input.payload.slice(0, 40))} text=${JSON.stringify(input.text.slice(0, 60))}`
+      `[FbBridge] psid=${input.psid} page=${input.pagePid || "-"} ms=${elapsedMs} qr=${input.qrMode ? 1 : 0} route=${route} r=${outBubbles.length} img=${imageUrl ? 1 : 0} btn=${btnMode} order=${plan.createdOrderCode || "-"} payload=${JSON.stringify(input.payload.slice(0, 40))} textLen=${input.text.length}`
     );
   }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { SPRING_SNAPPY } from "@/components/motion/MotionPrimitives";
 import ToolsShell from "@/components/tools/ToolsShell";
@@ -89,7 +90,7 @@ export default function DeadlineAiClient() {
     } catch (e) { setError(e instanceof Error ? e.message : "Đã xảy ra lỗi, vui lòng thử lại."); }
     finally { setBusy(false); }
   }
-  async function copy(text: string) { try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { setError("Không thể sao chép. Hãy chọn và sao chép văn bản thủ công."); } }
+  async function copy(text: string) { try { await copyTextSafe(text); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { setError("Không thể sao chép. Hãy chọn và sao chép văn bản thủ công."); } }
   const setInput = (value: string) => setInputs(i => ({ ...i, [mode]: value }));
   const defenseBlocks = outputs.defense.split(/(?=###\s*Câu\s*\d+\s*:)/i).filter(s => s.trim());
 

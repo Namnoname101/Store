@@ -9,6 +9,7 @@ describe("Payment Webhook - Wallet Auto Top-up Integration", () => {
   beforeEach(async () => {
     await prisma.walletTransaction.deleteMany();
     await prisma.paymentTransaction.deleteMany();
+    await prisma.withdrawalRequest.deleteMany();
     await prisma.depositOrder.deleteMany();
     await prisma.user.deleteMany();
 
@@ -105,7 +106,7 @@ describe("Payment Webhook - Wallet Auto Top-up Integration", () => {
 
     const result = await handleIncomingTransaction(webhookPayload);
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Số tiền thanh toán");
+    expect(result.error).toMatch(/Số tiền (thanh toán|nạp).*nhỏ hơn/);
 
     // Balance untouched
     const user = await prisma.user.findUnique({ where: { id: userId } });

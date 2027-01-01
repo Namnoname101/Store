@@ -119,7 +119,7 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
     steps: [
       "Sao chép Claude API Key / Token ở trên (bắt đầu bằng 'sk-...'). Mã này dùng chung được cho cả 5 công cụ bên dưới.",
       {
-        text: "1. VS Code & Claude Code CLI: Cài npm install -g @anthropic-ai/claude-code, cấu hình file settings.json với Base URL https://1gw.gwai.cloud.",
+        text: "1. VS Code & Claude Code CLI: Cài npm install -g @anthropic-ai/claude-code, cấu hình file settings.json với Base URL https://daitruongstore.fly.dev/gw.",
         caption: "Tự động hóa lập trình trực tiếp trong Terminal của VS Code",
       },
       {
@@ -935,7 +935,7 @@ export const PRODUCT_GUIDES: Record<string, InstructionGuide> = {
     steps: [
       "Bước 1: Kiểm tra hộp thư Email bạn đã điền khi đặt mua để nhận lời mời vào Team Adobe All Apps (có thể mất vài phút để hệ thống thêm Email vào Team).",
       "Bước 2: Đăng nhập https://creativecloud.adobe.com hoặc Creative Cloud Desktop bằng đúng Email vừa nhập, chọn đúng Profile / Organization mới được mời để dùng full 20+ app (Photoshop, Premiere, After Effects, Illustrator...) kèm AI Credit.",
-      "Bước 3: Nếu gặp tình trạng mất gói giữa kỳ, truy cập ngay https://reseller.ado-besoft.com/status > nhập Email của bạn > bấm 'Press here to change to active organization' rồi đăng xuất/đăng nhập lại để nhận Team mới tức thì.",
+      "Bước 3: Nếu gặp tình trạng mất gói giữa kỳ, truy cập ngay https://daitruongstore.fly.dev/lookup > nhập Email của bạn > bấm 'Press here to change to active organization' rồi đăng xuất/đăng nhập lại để nhận Team mới tức thì.",
     ],
     note: "BẢO HÀNH FULL 30 NGÀY CHỦ ĐỘNG 24/7: Bạn có thể gia hạn giữ nguyên dữ liệu Cloud hoặc tự chuyển Team mới ngay tại cổng tự bảo hành ado-besoft.com.",
     docsUrl: "https://creativecloud.adobe.com",

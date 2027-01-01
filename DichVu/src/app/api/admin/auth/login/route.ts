@@ -5,9 +5,22 @@ import {
   createAdminSessionToken,
   getAdminCookieOptions,
 } from "@/lib/admin-auth";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limiter";
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rate = checkRateLimit(`admin-login:${clientIp}`, {
+      limit: 5,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!rate.success) {
+      return NextResponse.json(
+        { error: "Quá nhiều lần đăng nhập sai. Vui lòng thử lại sau 15 phút." },
+        { status: 429, headers: { "Retry-After": "900" } }
+      );
+    }
+
     const body = await req.json().catch(() => ({}));
     const { password } = body;
 

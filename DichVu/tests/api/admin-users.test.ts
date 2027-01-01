@@ -1,13 +1,27 @@
+import { createAdminSessionToken, ADMIN_COOKIE_NAME } from "@/lib/admin-auth";
 import { describe, it, expect, beforeEach } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { GET as getUsersRoute } from "@/app/api/admin/users/route";
 import { POST as adjustBalanceRoute } from "@/app/api/admin/users/[id]/adjust-balance/route";
 import { NextRequest } from "next/server";
 
+let __cachedAdminCookie = "";
+async function __getAdminCookieHeader() {
+  if (!__cachedAdminCookie) {
+    __cachedAdminCookie = `${ADMIN_COOKIE_NAME}=${await createAdminSessionToken()}`;
+  }
+  return __cachedAdminCookie;
+}
+
 describe("Admin Users API Routes", () => {
   beforeEach(async () => {
+    await prisma.withdrawalRequest.deleteMany({});
     await prisma.walletTransaction.deleteMany({});
     await prisma.depositOrder.deleteMany({});
+    await prisma.paymentTransaction.deleteMany({});
+    await prisma.paymentIntent.deleteMany({});
+    await prisma.creditTopupOrder.deleteMany({});
+    await prisma.productItem.updateMany({ data: { orderId: null } });
     await prisma.orderItem.deleteMany({});
     await prisma.order.deleteMany({});
     await prisma.user.deleteMany({});
@@ -24,7 +38,7 @@ describe("Admin Users API Routes", () => {
       },
     });
 
-    const req = new NextRequest("http://localhost:3000/api/admin/users");
+    const req = new NextRequest("http://localhost:3000/api/admin/users", { headers: { cookie: await __getAdminCookieHeader() } });
     const res = await getUsersRoute(req);
     expect(res.status).toBe(200);
 
@@ -50,7 +64,7 @@ describe("Admin Users API Routes", () => {
       `http://localhost:3000/api/admin/users/${user.id}/adjust-balance`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
         body: JSON.stringify({
           amount: 30000,
           reason: "Thưởng sự kiện",
@@ -82,7 +96,7 @@ describe("Admin Users API Routes", () => {
       `http://localhost:3000/api/admin/users/${user.id}/adjust-balance`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
         body: JSON.stringify({ amount: 0, reason: "Test" }),
       }
     );
@@ -94,7 +108,7 @@ describe("Admin Users API Routes", () => {
       `http://localhost:3000/api/admin/users/${user.id}/adjust-balance`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
         body: JSON.stringify({ amount: 5000, reason: "" }),
       }
     );
@@ -106,7 +120,7 @@ describe("Admin Users API Routes", () => {
       `http://localhost:3000/api/admin/users/${user.id}/adjust-balance`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
         body: JSON.stringify({ amount: -50000, reason: "Phạt quá đà" }),
       }
     );

@@ -33,6 +33,7 @@ interface LookupOrder {
   createdAt: string;
   expiresAt: string;
   upstreamStatus?: string | null;
+  accessToken?: string | null;
   items: LookupItem[];
 }
 
@@ -208,9 +209,10 @@ export default function OrderLookupPage() {
                     t.includes("instagram")
                   );
                 });
+                const tokenQuery = order.accessToken ? `?token=${encodeURIComponent(order.accessToken)}` : "";
                 const targetUrl = isPaid
-                  ? `/order-success/${order.orderCode}`
-                  : `/checkout/${order.orderCode}`;
+                  ? `/order-success/${order.orderCode}${tokenQuery}`
+                  : `/checkout/${order.orderCode}${tokenQuery}`;
 
                 return (
                   <div
@@ -316,11 +318,12 @@ export default function OrderLookupPage() {
             {recentOrders.map((ro) => (
               <Link
                 key={ro.orderCode}
-                href={
-                  ro.status === "PAID"
-                    ? `/order-success/${ro.orderCode}`
-                    : `/checkout/${ro.orderCode}`
-                }
+                href={(() => {
+                  const tq = (ro as any).accessToken ? `?token=${encodeURIComponent((ro as any).accessToken)}` : "";
+                  return ro.status === "PAID"
+                    ? `/order-success/${ro.orderCode}${tq}`
+                    : `/checkout/${ro.orderCode}${tq}`;
+                })()}
                 className="group flex flex-col justify-between rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/40"
               >
                 <div>

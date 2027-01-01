@@ -168,10 +168,10 @@ describe("Phase 3B: Comprehensive 10-Scenario End-to-End Integration Suite", () 
     expect(order.accessToken).toBeDefined();
     expect(order.orderItems.length).toBe(2);
 
-    const localItem = order.orderItems.find((i) => i.productId === localProdId);
+    const localItem = order.orderItems.find((i: any) => i.productId === localProdId);
     expect(localItem?.customerNote).toBe("Giao key buổi tối E2E_P3B");
 
-    const dropshipItem = order.orderItems.find((i) => i.productId === dropshipProdId);
+    const dropshipItem = order.orderItems.find((i: any) => i.productId === dropshipProdId);
     expect(dropshipItem?.targetLink).toBe("https://tiktok.com/@e2e_target");
     expect(dropshipItem?.customerNote).toBe("Tăng follow tự nhiên");
   });
@@ -219,7 +219,7 @@ describe("Phase 3B: Comprehensive 10-Scenario End-to-End Integration Suite", () 
       data: { status: OrderStatus.EXPIRED, expiresAt: new Date(Date.now() - 5000) },
     });
 
-    const regenerated = await regeneratePaymentIntent(order.orderCode);
+    const regenerated = await regeneratePaymentIntent(order.orderCode, order.accessToken || undefined);
     expect(regenerated.paymentIntent.status).toBe(PaymentIntentStatus.ACTIVE);
     expect(regenerated.paymentIntent.expiresAt.getTime()).toBeGreaterThan(Date.now() + 500000);
 

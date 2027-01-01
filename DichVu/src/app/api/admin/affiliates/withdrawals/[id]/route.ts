@@ -1,20 +1,32 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, WithdrawalStatus, WalletTransactionType } from "@/lib/prisma";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> | { id: string } }
 ) {
   try {
-    const { id } = await params;
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { id } = await Promise.resolve(params);
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || "").toUpperCase(); // APPROVE or REJECT
-    const adminNote = body.adminNote ? String(body.adminNote).trim() : null;
+    const adminNote = body.adminNote ? String(body.adminNote).trim().slice(0, 500) : null;
+
+    if (action !== "APPROVE" && action !== "REJECT") {
+      return NextResponse.json(
+        { error: "Hành động không hợp lệ (chỉ chấp nhận APPROVE hoặc REJECT)" },
+        { status: 400 }
+      );
+    }
 
     const withdrawal = await prisma.withdrawalRequest.findUnique({
       where: { id },
-      include: { user: true },
     });
 
     if (!withdrawal) {
@@ -24,21 +36,33 @@ export async function POST(
       );
     }
 
-    if (withdrawal.status !== WithdrawalStatus.PENDING) {
-      return NextResponse.json(
-        { error: `Yêu cầu này đã được xử lý trước đó (${withdrawal.status})` },
-        { status: 400 }
-      );
-    }
-
     if (action === "APPROVE") {
-      const updated = await prisma.withdrawalRequest.update({
-        where: { id },
-        data: {
-          status: WithdrawalStatus.APPROVED,
-          adminNote: adminNote || "Đã chuyển khoản thành công",
-          paidAt: new Date(),
-        },
+      const updated = await prisma.$transaction(async (tx) => {
+        const claimed = await tx.withdrawalRequest.updateMany({
+          where: { id, status: WithdrawalStatus.PENDING },
+          data: {
+            status: WithdrawalStatus.APPROVED,
+            adminNote: adminNote || "Đã chuyển khoản thành công",
+            paidAt: new Date(),
+          },
+        });
+        if (claimed.count !== 1) {
+          throw new Error("ALREADY_PROCESSED");
+        }
+        await tx.auditLog.create({
+          data: {
+            action: "WITHDRAWAL_APPROVE",
+            entityType: "WITHDRAWAL",
+            entityId: id,
+            details: JSON.stringify({
+              withdrawalCode: withdrawal.withdrawalCode,
+              amount: withdrawal.amount,
+              adminNote,
+            }),
+            performedBy: admin.username,
+          },
+        });
+        return tx.withdrawalRequest.findUnique({ where: { id } });
       });
 
       return NextResponse.json({
@@ -48,53 +72,70 @@ export async function POST(
       });
     }
 
-    if (action === "REJECT") {
-      // Refund balance back to user
-      const updated = await prisma.$transaction(async (tx) => {
-        const user = await tx.user.update({
-          where: { id: withdrawal.userId },
-          data: {
-            balance: { increment: withdrawal.amount },
-          },
-        });
+    // REJECT: atomically claim PENDING status FIRST inside transaction before refunding wallet
+    const updated = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.withdrawalRequest.updateMany({
+        where: { id, status: WithdrawalStatus.PENDING },
+        data: {
+          status: WithdrawalStatus.REJECTED,
+          adminNote: adminNote || "Từ chối bởi Admin",
+        },
+      });
+      if (claimed.count !== 1) {
+        throw new Error("ALREADY_PROCESSED");
+      }
 
-        // Record refund ledger entry
-        await tx.walletTransaction.create({
-          data: {
-            userId: withdrawal.userId,
-            type: WalletTransactionType.REFUND,
+      const user = await tx.user.update({
+        where: { id: withdrawal.userId },
+        data: {
+          balance: { increment: withdrawal.amount },
+        },
+      });
+
+      await tx.walletTransaction.create({
+        data: {
+          userId: withdrawal.userId,
+          type: WalletTransactionType.REFUND,
+          amount: withdrawal.amount,
+          balanceBefore: user.balance - withdrawal.amount,
+          balanceAfter: user.balance,
+          referenceId: withdrawal.withdrawalCode,
+          description: `Hoàn tiền yêu cầu rút tiền bị từ chối (${withdrawal.withdrawalCode}): ${adminNote || "Không có lý do"}`,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          action: "WITHDRAWAL_REJECT",
+          entityType: "WITHDRAWAL",
+          entityId: id,
+          details: JSON.stringify({
+            withdrawalCode: withdrawal.withdrawalCode,
             amount: withdrawal.amount,
-            balanceBefore: user.balance - withdrawal.amount,
-            balanceAfter: user.balance,
-            referenceId: withdrawal.withdrawalCode,
-            description: `Hoàn tiền yêu cầu rút tiền bị từ chối (${withdrawal.withdrawalCode}): ${adminNote || "Không có lý do"}`,
-          },
-        });
-
-        return await tx.withdrawalRequest.update({
-          where: { id },
-          data: {
-            status: WithdrawalStatus.REJECTED,
-            adminNote: adminNote || "Từ chối bởi Admin",
-          },
-        });
+            adminNote,
+          }),
+          performedBy: admin.username,
+        },
       });
 
-      return NextResponse.json({
-        success: true,
-        message: "Đã từ chối và hoàn tiền lại vào ví CTV",
-        data: updated,
-      });
-    }
+      return tx.withdrawalRequest.findUnique({ where: { id } });
+    });
 
-    return NextResponse.json(
-      { error: "Hành động không hợp lệ (chỉ chấp nhận APPROVE hoặc REJECT)" },
-      { status: 400 }
-    );
+    return NextResponse.json({
+      success: true,
+      message: "Đã từ chối và hoàn tiền lại vào ví CTV",
+      data: updated,
+    });
   } catch (error: any) {
+    if (error?.message === "ALREADY_PROCESSED") {
+      return NextResponse.json(
+        { error: "Yêu cầu này đã được xử lý trước đó." },
+        { status: 409 }
+      );
+    }
     console.error("[Admin Resolve Withdrawal Error]:", error);
     return NextResponse.json(
-      { error: error?.message || "Lỗi xử lý yêu cầu rút tiền" },
+      { error: "Lỗi xử lý yêu cầu rút tiền" },
       { status: 500 }
     );
   }

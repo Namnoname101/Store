@@ -66,6 +66,8 @@ describe("Multi-Supplier Versatile Telegram Assistant Hub", () => {
       await prisma.order.deleteMany({ where: { orderCode: code } });
     }
     for (const slug of createdProductSlugs) {
+      await prisma.productItem.deleteMany({ where: { product: { slug } } });
+      await prisma.orderItem.deleteMany({ where: { product: { slug } } });
       await prisma.product.deleteMany({ where: { slug } });
     }
     await prisma.auditLog.deleteMany({

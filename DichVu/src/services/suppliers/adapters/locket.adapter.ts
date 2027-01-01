@@ -19,24 +19,23 @@ export class LocketAdapter implements ISupplierAdapter {
   }
 
   public async checkBalance(creds: SupplierCredentials): Promise<number> {
-    try {
-      const baseUrl = this.formatBaseUrl(creds.baseUrl);
-      const res = await fetch(`${baseUrl}/ping`, {
-        method: "GET",
-        headers: this.buildHeaders(creds.apiKey),
-        signal: AbortSignal.timeout(10000),
-      });
+    const baseUrl = this.formatBaseUrl(creds.baseUrl);
+    const res = await fetch(`${baseUrl}/ping`, {
+      method: "GET",
+      headers: this.buildHeaders(creds.apiKey),
+      signal: AbortSignal.timeout(10000),
+    });
 
-      if (!res.ok) {
-        return 0;
-      }
-
-      const data = await res.json();
-      return Math.round(Number(data?.balance_vnd ?? data?.balance ?? 0));
-    } catch (err) {
-      console.error("[LocketAdapter] checkBalance error:", err);
-      return 0;
+    if (!res.ok) {
+      throw new Error(`Nghiện Trick checkBalance failed (HTTP ${res.status})`);
     }
+
+    const data = await res.json();
+    const rawBal = data?.balance_vnd ?? data?.balance;
+    if (rawBal === undefined || rawBal === null || !Number.isFinite(Number(rawBal))) {
+      throw new Error("Nghiện Trick checkBalance response missing numeric balance");
+    }
+    return Math.round(Number(rawBal));
   }
 
   public async fetchProductInfo(
@@ -85,6 +84,15 @@ export class LocketAdapter implements ISupplierAdapter {
     quantity: number,
     _orderCode?: string
   ): Promise<SupplierOrderResult> {
+    const productId = Number(supplierProductCode);
+    if (!Number.isInteger(productId) || productId <= 0) {
+      return {
+        success: false,
+        deliveredKeys: [],
+        error: `Mã sản phẩm không hợp lệ: ${supplierProductCode}`,
+      };
+    }
+
     const baseUrl = this.formatBaseUrl(creds.baseUrl);
     const url = `${baseUrl}/shop/order`;
 
@@ -92,7 +100,7 @@ export class LocketAdapter implements ISupplierAdapter {
       method: "POST",
       headers: this.buildHeaders(creds.apiKey),
       body: JSON.stringify({
-        product_id: Number(supplierProductCode),
+        product_id: productId,
         qty: quantity,
       }),
       signal: AbortSignal.timeout(15000),

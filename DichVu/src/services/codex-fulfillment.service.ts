@@ -154,6 +154,13 @@ export function isCodexProduct(product?: {
   return isCodexCreditTopupProduct(product);
 }
 
+export function isCodexOrder(
+  orderItems?: Array<{ product?: { slug?: string | null; title?: string | null; type?: string | null } | null }> | null
+): boolean {
+  if (!Array.isArray(orderItems)) return false;
+  return orderItems.some((item) => isCodexProduct(item?.product));
+}
+
 /**
  * Fulfills a Codex Credit / API Key order automatically via ModelAPI.
  * - If customer has an existing API key: adds purchased quota directly to that key.
@@ -197,6 +204,14 @@ export async function fulfillCodexCreditOrder(
       };
     }
 
+    if (order.status !== "PAID") {
+      return {
+        success: false,
+        status: "SKIPPED",
+        error: `Order status is ${order.status}; only PAID orders can be fulfilled`,
+      };
+    }
+
     const codexItems = order.orderItems.filter((item) =>
       isCodexProduct(item.product)
     );
@@ -212,27 +227,41 @@ export async function fulfillCodexCreditOrder(
     const primaryCodexItem = codexItems[0];
     const primaryTitle = primaryCodexItem.product?.title || "API Codex Credit";
 
-    // Determine total creditUsd by multiplying unit credit by quantity for all items
+    // Determine total creditUsd explicitly — NEVER silently default unknown SKUs to $10
     let totalCreditUsd = 0;
     for (const item of codexItems) {
       if (!item.product) continue;
-      let unitCredit = 10;
       const match =
-        item.product.title.match(/(\d+)\s*\$\s*Credit/i) ||
+        item.product.title.match(/(?:\$\s*(\d+)|(\d+)\s*\$)\s*Credit/i) ||
         item.product.slug.match(/(\d+)(?:-credit|usd)/i);
-      if (match && match[1]) {
-        unitCredit = Number(match[1]);
+      const matchedNum = match?.[1] || match?.[2];
+      if (!match || !matchedNum) {
+        const errorMsg = `Không thể xác định gói USD Credit từ sản phẩm "${item.product.title}".`;
+        await prisma.order.update({
+          where: { id: orderId },
+          data: { upstreamStatus: UpstreamStatus.FAILED, upstreamError: errorMsg },
+        });
+        return { success: false, status: "FAILED", error: errorMsg };
+      }
+      const unitCredit = Number(matchedNum);
+      if (!Number.isFinite(unitCredit) || unitCredit <= 0) {
+        return { success: false, status: "FAILED", error: "Invalid creditUsd unit amount" };
       }
       const qty = Math.max(1, item.quantity || 1);
       totalCreditUsd += unitCredit * qty;
     }
 
-    const creditUsd = totalCreditUsd > 0 ? totalCreditUsd : 10;
+    const creditUsd = totalCreditUsd;
     const quotaUnits = ModelApiService.usdToQuota(creditUsd);
 
-    // Check if customer selected a saved key binding or provided an existing API key in customerNote
-    const requestedBindingId = extractTopupBindingId(order.customerNote);
-    const customerKeyMatch = (order.customerNote || "").match(/sk-[a-zA-Z0-9_\-]{10,}/);
+    // Prioritize item-level customerNote so Account Upgrade credentials from another cart item
+    // NEVER leak into ModelAPI key names!
+    const codexSourceNote =
+      (primaryCodexItem.customerNote && primaryCodexItem.customerNote.trim()) ||
+      (order.orderItems.length === 1 && order.customerNote ? order.customerNote.trim() : "") ||
+      "";
+    const requestedBindingId = extractTopupBindingId(codexSourceNote);
+    const customerKeyMatch = codexSourceNote.match(/sk-[a-zA-Z0-9_\-]{10,}/);
     let resolvedBindingId: string | null = null;
 
     if (requestedBindingId) {
@@ -298,16 +327,18 @@ export async function fulfillCodexCreditOrder(
     let customKeyName = `KhoDEE_${order.orderCode}`;
 
     if (!resolvedBindingId) {
-      if (order.customerNote) {
+      if (codexSourceNote) {
         const usernameMatch =
-          order.customerNote.match(/(?:CREATE_NEW_KEY|NEW_KEY_USER|KEY_USERNAME|USERNAME):\s*([^\r\n|]+)/i);
+          codexSourceNote.match(/(?:CREATE_NEW_KEY|NEW_KEY_USER|KEY_USERNAME|USERNAME):\s*([^\r\n|]+)/i);
         if (usernameMatch && usernameMatch[1]?.trim()) {
           customKeyName = usernameMatch[1].trim();
-        } else {
-          const trimmedNote = order.customerNote.trim();
-          if (trimmedNote && trimmedNote !== "CREATE_NEW_KEY" && !trimmedNote.startsWith("http")) {
-            customKeyName = trimmedNote;
-          }
+        } else if (
+          codexSourceNote !== "CREATE_NEW_KEY" &&
+          !codexSourceNote.startsWith("http") &&
+          !codexSourceNote.includes("UPGRADE_ACCOUNT") &&
+          !codexSourceNote.includes("|")
+        ) {
+          customKeyName = codexSourceNote;
         }
       }
       customKeyName = customKeyName.replace(/[\r\n\t]/g, "").trim().slice(0, 60);
@@ -397,7 +428,16 @@ export async function fulfillCodexCreditOrder(
     }
   }
 
-  // 2. State transition: PENDING or RECONCILE_REQUIRED -> PROCESSING
+  // 2. Verify order is PAID before crediting quota
+  if (topupOrder.order.status !== "PAID") {
+    return {
+      success: false,
+      status: "SKIPPED",
+      error: `Order status is ${topupOrder.order.status}; only PAID orders can be fulfilled`,
+    };
+  }
+
+  // 3. Atomic concurrency lock: NEVER let a second worker fall through when status is PROCESSING!
   const lockResult = await prisma.creditTopupOrder.updateMany({
     where: {
       orderId,
@@ -408,7 +448,7 @@ export async function fulfillCodexCreditOrder(
     },
   });
 
-  if (lockResult.count === 0 && topupOrder.status !== "PROCESSING") {
+  if (lockResult.count === 0) {
     return {
       success: topupOrder.status === "COMPLETED",
       status: topupOrder.status,
@@ -560,6 +600,48 @@ export async function retryCodexCreditOrder(
   orderId: string,
   performedBy: string = "OWNER"
 ): Promise<CodexFulfillmentResult> {
+  const existing = await prisma.creditTopupOrder.findUnique({
+    where: { orderId },
+    include: { binding: true, order: true },
+  });
+
+  if (!existing) {
+    return {
+      success: false,
+      status: "SKIPPED",
+      error: "Not a codex credit order",
+    };
+  }
+
+  if (existing.order.status !== "PAID") {
+    return {
+      success: false,
+      status: "SKIPPED",
+      error: `Cannot retry unpaid order (${existing.order.status})`,
+    };
+  }
+
+  // Guard against blind double-crediting: if a CreditLedger entry already exists for this topupOrderId,
+  // mark COMPLETED instead of adding USD a second time!
+  const existingLedger = await prisma.creditLedger.findFirst({
+    where: { topupOrderId: existing.id },
+  });
+  if (existingLedger) {
+    await prisma.creditTopupOrder.update({
+      where: { id: existing.id },
+      data: { status: "COMPLETED", completedAt: new Date(), errorMessage: null },
+    });
+    await prisma.order.update({
+      where: { id: orderId },
+      data: { upstreamStatus: UpstreamStatus.COMPLETED, upstreamError: null },
+    });
+    return {
+      success: true,
+      status: "COMPLETED",
+      discrepancyDelta: existingLedger.discrepancyDelta,
+    };
+  }
+
   const resetResult = await prisma.creditTopupOrder.updateMany({
     where: {
       orderId,
@@ -572,16 +654,6 @@ export async function retryCodexCreditOrder(
   });
 
   if (resetResult.count === 0) {
-    const existing = await prisma.creditTopupOrder.findUnique({
-      where: { orderId },
-    });
-    if (!existing) {
-      return {
-        success: false,
-        status: "SKIPPED",
-        error: "Not a codex credit order",
-      };
-    }
     return {
       success: existing.status === "COMPLETED",
       status: existing.status,

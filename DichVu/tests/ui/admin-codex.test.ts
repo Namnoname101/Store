@@ -1,3 +1,4 @@
+import { createAdminSessionToken, ADMIN_COOKIE_NAME } from "@/lib/admin-auth";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import prisma from "@/lib/prisma";
 import { GET as snapshotHandler, POST as triggerSnapshotHandler } from "@/app/api/admin/codex/snapshot/route";
@@ -5,6 +6,14 @@ import { GET as bindingsHandler } from "@/app/api/admin/codex/bindings/route";
 import { GET as reconcileHandler, POST as retryReconcileHandler } from "@/app/api/admin/codex/reconcile/route";
 import { ModelApiService } from "@/services/modelapi/modelapi.service";
 import { NextRequest } from "next/server";
+
+let __cachedAdminCookie = "";
+async function __getAdminCookieHeader() {
+  if (!__cachedAdminCookie) {
+    __cachedAdminCookie = `${ADMIN_COOKIE_NAME}=${await createAdminSessionToken()}`;
+  }
+  return __cachedAdminCookie;
+}
 
 describe("Admin Codex Oversight & Upstream Balance API Tests", () => {
   let testBindingId: string;
@@ -87,7 +96,7 @@ describe("Admin Codex Oversight & Upstream Balance API Tests", () => {
       balanceUsd: 20.0,
     });
 
-    const req = new NextRequest("http://localhost:3000/api/admin/codex/snapshot", {
+    const req = new NextRequest("http://localhost:3000/api/admin/codex/snapshot", { headers: { cookie: await __getAdminCookieHeader() },
       method: "POST",
     });
 
@@ -110,7 +119,7 @@ describe("Admin Codex Oversight & Upstream Balance API Tests", () => {
   });
 
   it("should return customer key bindings with aggregated statistics", async () => {
-    const req = new NextRequest("http://localhost:3000/api/admin/codex/bindings", {
+    const req = new NextRequest("http://localhost:3000/api/admin/codex/bindings", { headers: { cookie: await __getAdminCookieHeader() },
       method: "GET",
     });
 
@@ -128,7 +137,7 @@ describe("Admin Codex Oversight & Upstream Balance API Tests", () => {
   });
 
   it("should return reconcile required orders and ledger discrepancies", async () => {
-    const req = new NextRequest("http://localhost:3000/api/admin/codex/reconcile", {
+    const req = new NextRequest("http://localhost:3000/api/admin/codex/reconcile", { headers: { cookie: await __getAdminCookieHeader() },
       method: "GET",
     });
 
@@ -161,7 +170,7 @@ describe("Admin Codex Oversight & Upstream Balance API Tests", () => {
 
     const req = new NextRequest("http://localhost:3000/api/admin/codex/reconcile", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
       body: JSON.stringify({ orderId: testOrderId }),
     });
 

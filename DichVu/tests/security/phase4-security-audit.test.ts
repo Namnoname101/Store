@@ -270,7 +270,7 @@ describe("Task 9: Security & Privacy Audit Verification Suite", () => {
 
       // Query with the correct token on a 31-day old order
       const req = new Request(
-        `http://localhost:3000/api/orders/${oldOrder.orderCode}/status?token=old-token-from-last-month`
+        `http://localhost:3000/api/orders/${oldOrder.orderCode}/status?token=${encodeURIComponent(oldToken)}`
       );
       const res = await getOrderStatus(req, {
         params: { orderCode: oldOrder.orderCode },

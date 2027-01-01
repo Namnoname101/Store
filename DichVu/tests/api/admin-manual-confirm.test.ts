@@ -1,7 +1,16 @@
+import { createAdminSessionToken, ADMIN_COOKIE_NAME } from "@/lib/admin-auth";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { prisma, OrderStatus, ItemStatus } from "@/lib/prisma";
 import { POST } from "@/app/api/admin/orders/[orderId]/manual-confirm/route";
 import { NextRequest } from "next/server";
+
+let __cachedAdminCookie = "";
+async function __getAdminCookieHeader() {
+  if (!__cachedAdminCookie) {
+    __cachedAdminCookie = `${ADMIN_COOKIE_NAME}=${await createAdminSessionToken()}`;
+  }
+  return __cachedAdminCookie;
+}
 
 describe("Admin Manual Order Confirmation API", () => {
   const TEST_CAT_SLUG = "test-manual-confirm-cat";
@@ -118,7 +127,7 @@ describe("Admin Manual Order Confirmation API", () => {
   });
 
   it("returns 404 when orderId does not exist", async () => {
-    const req = new NextRequest("http://localhost:3000/api/admin/orders/fake-id/manual-confirm", {
+    const req = new NextRequest("http://localhost:3000/api/admin/orders/fake-id/manual-confirm", { headers: { cookie: await __getAdminCookieHeader() },
       method: "POST",
       body: JSON.stringify({ note: "Test note" }),
     });
@@ -130,7 +139,7 @@ describe("Admin Manual Order Confirmation API", () => {
   });
 
   it("returns 400 when order is already in PAID status", async () => {
-    const req = new NextRequest(`http://localhost:3000/api/admin/orders/${paidOrderId}/manual-confirm`, {
+    const req = new NextRequest(`http://localhost:3000/api/admin/orders/${paidOrderId}/manual-confirm`, { headers: { cookie: await __getAdminCookieHeader() },
       method: "POST",
       body: JSON.stringify({ note: "Already paid" }),
     });
@@ -143,7 +152,7 @@ describe("Admin Manual Order Confirmation API", () => {
   });
 
   it("successfully confirms a PENDING order, sets PAID, creates transaction and delivers key", async () => {
-    const req = new NextRequest(`http://localhost:3000/api/admin/orders/${pendingOrderId}/manual-confirm`, {
+    const req = new NextRequest(`http://localhost:3000/api/admin/orders/${pendingOrderId}/manual-confirm`, { headers: { cookie: await __getAdminCookieHeader() },
       method: "POST",
       body: JSON.stringify({ note: "Xác nhận chuyển khoản Techcombank ngoài" }),
     });

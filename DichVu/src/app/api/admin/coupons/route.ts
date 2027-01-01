@@ -1,11 +1,18 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, CouponType } from "@/lib/prisma";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const coupons = await prisma.coupon.findMany({
       orderBy: { createdAt: "desc" },
+      take: 300,
       include: {
         _count: {
           select: { orders: true },
@@ -14,7 +21,7 @@ export async function GET() {
     });
 
     return NextResponse.json({ coupons });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
       { error: "Không thể lấy danh sách mã giảm giá" },
       { status: 500 }
@@ -24,6 +31,11 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await req.json();
     const {
       code,
@@ -45,9 +57,9 @@ export async function POST(req: NextRequest) {
 
     const normalizedCode = code.trim().toUpperCase();
 
-    if (!value || typeof value !== "number" || value <= 0) {
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
       return NextResponse.json(
-        { error: "Giá trị giảm giá phải lớn hơn 0" },
+        { error: "Giá trị giảm giá phải là số hợp lệ lớn hơn 0" },
         { status: 400 }
       );
     }
@@ -62,7 +74,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Check unique code
+    let parsedExpiresAt: Date | null = null;
+    if (expiresAt !== null && expiresAt !== undefined && expiresAt !== "") {
+      const d = new Date(expiresAt);
+      if (Number.isNaN(d.getTime())) {
+        return NextResponse.json(
+          { error: "Ngày hết hạn không hợp lệ" },
+          { status: 400 }
+        );
+      }
+      parsedExpiresAt = d;
+    }
+
+    let parsedUsageLimit: number | null = null;
+    if (usageLimit !== null && usageLimit !== undefined && usageLimit !== "") {
+      if (typeof usageLimit !== "number" || !Number.isInteger(usageLimit) || usageLimit <= 0) {
+        return NextResponse.json(
+          { error: "Giới hạn lượt dùng phải là số nguyên dương" },
+          { status: 400 }
+        );
+      }
+      parsedUsageLimit = usageLimit;
+    }
+
     const existing = await prisma.coupon.findUnique({
       where: { code: normalizedCode },
     });
@@ -78,18 +112,24 @@ export async function POST(req: NextRequest) {
         code: normalizedCode,
         type: couponType,
         value: Math.floor(value),
-        minOrderValue: typeof minOrderValue === "number" && minOrderValue > 0 ? Math.floor(minOrderValue) : 0,
-        maxDiscount: typeof maxDiscount === "number" && maxDiscount > 0 ? Math.floor(maxDiscount) : null,
-        usageLimit: typeof usageLimit === "number" && usageLimit > 0 ? Math.floor(usageLimit) : null,
-        expiresAt: expiresAt ? new Date(expiresAt) : null,
+        minOrderValue:
+          typeof minOrderValue === "number" && Number.isFinite(minOrderValue) && minOrderValue > 0
+            ? Math.floor(minOrderValue)
+            : 0,
+        maxDiscount:
+          typeof maxDiscount === "number" && Number.isFinite(maxDiscount) && maxDiscount > 0
+            ? Math.floor(maxDiscount)
+            : null,
+        usageLimit: parsedUsageLimit,
+        expiresAt: parsedExpiresAt,
         isActive: Boolean(isActive),
       },
     });
 
     return NextResponse.json({ success: true, coupon }, { status: 201 });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { error: err?.message || "Lỗi khi tạo mã giảm giá" },
+      { error: "Lỗi khi tạo mã giảm giá" },
       { status: 500 }
     );
   }

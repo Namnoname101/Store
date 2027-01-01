@@ -1,9 +1,15 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { importKeysForProduct } from "@/services/bulk-import.service";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 export async function POST(request: NextRequest) {
   try {
+    const admin = await requireAdminAuth(request);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await request.json();
     const { productId, keys, rawText } = body;
 
@@ -47,7 +53,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { error: error.message || "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     );
   }

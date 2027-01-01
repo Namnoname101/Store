@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -122,7 +123,7 @@ export default function ProductDetailTabs({
     : "https://daitruongstore.fly.dev/v1";
 
   const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
+    copyTextSafe(text);
     setCopiedSnippet(id);
     setTimeout(() => {
       setCopiedSnippet(null);
@@ -130,7 +131,7 @@ export default function ProductDetailTabs({
   };
 
   const defaultModel = isCodex
-    ? "gpt-5"
+    ? AI_FRONTIER_MODELS.openai.defaultModelId
     : isDeepSeekApi
     ? "deepseek-v4-1-flash"
     : isGrokApi

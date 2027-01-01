@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   Users,
   Wallet,
@@ -50,6 +50,12 @@ export default function UsersManagerClient({
   const [stats, setStats] = useState<AdminUsersStats>(initialStats);
   const [searchTerm, setSearchTerm] = useState("");
   const [isSearching, setIsSearching] = useState(false);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchAbortRef.current?.abort();
+  }, []);
 
   // Adjustment Modal State
   const [selectedUser, setSelectedUser] = useState<AdminUserItem | null>(null);
@@ -61,26 +67,34 @@ export default function UsersManagerClient({
   const [modalError, setModalError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const handleSearch = async (term: string) => {
+  const handleSearch = (term: string) => {
     setSearchTerm(term);
-    setIsSearching(true);
-    try {
-      const url = term.trim()
-        ? `/api/admin/users?search=${encodeURIComponent(term.trim())}`
-        : `/api/admin/users`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        setUsers(data.users || []);
-        if (data.stats) {
-          setStats(data.stats);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchAbortRef.current?.abort();
+    searchTimerRef.current = setTimeout(async () => {
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+      setIsSearching(true);
+      try {
+        const url = term.trim()
+          ? `/api/admin/users?search=${encodeURIComponent(term.trim())}`
+          : `/api/admin/users`;
+        const res = await fetch(url, { signal: controller.signal });
+        if (res.ok) {
+          const data = await res.json();
+          setUsers(data.users || []);
+          if (data.stats) {
+            setStats(data.stats);
+          }
         }
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          console.error("Search failed:", err);
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsSearching(false);
       }
-    } catch (err) {
-      console.error("Search failed:", err);
-    } finally {
-      setIsSearching(false);
-    }
+    }, 300);
   };
 
   const openAdjustModal = (user: AdminUserItem) => {

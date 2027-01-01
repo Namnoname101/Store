@@ -1678,7 +1678,7 @@ async function main() {
           name: "HackTim SMM",
           type: "HACKTIM",
           baseUrl: "https://hacktim.com/api/v2",
-          apiKey: process.env.HACKTIM_API_KEY || "e0d72b6a7f53ee2e9103b85914e11dc5",
+          apiKey: process.env.HACKTIM_API_KEY || (process.env.HACKTIM_API_KEY || ""),
           apiSecret: "27000",
           currentBalance: 0,
           isActive: true,

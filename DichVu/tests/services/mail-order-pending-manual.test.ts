@@ -1,3 +1,4 @@
+import { createAdminSessionToken, ADMIN_COOKIE_NAME } from "@/lib/admin-auth";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
@@ -19,6 +20,14 @@ import {
   GET as getRefundRequest,
   POST as postRefundRequest,
 } from "@/app/api/orders/[orderCode]/refund-request/route";
+
+let __cachedAdminCookie = "";
+async function __getAdminCookieHeader() {
+  if (!__cachedAdminCookie) {
+    __cachedAdminCookie = `${ADMIN_COOKIE_NAME}=${await createAdminSessionToken()}`;
+  }
+  return __cachedAdminCookie;
+}
 
 describe("Mail/Family Upgrade Pending Manual & KhoMmo Idempotency", () => {
   const TEST_SUPPLIER_CODE = "TEST_MAIL_KHOMMO";
@@ -231,7 +240,7 @@ describe("Mail/Family Upgrade Pending Manual & KhoMmo Idempotency", () => {
       `http://localhost:3000/api/admin/orders/${order.orderCode}/set-pending-manual`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { cookie: await __getAdminCookieHeader(), "Content-Type": "application/json" },
         body: JSON.stringify({ note: "Đang đợi thêm vào Google Family" }),
       }
     );

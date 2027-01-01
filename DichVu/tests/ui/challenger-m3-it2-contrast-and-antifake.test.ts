@@ -46,6 +46,7 @@ describe("Challenger M3-IT2-2: Contrast, Touch Targets, Anti-Fake & SSOT Integri
         const hasSolidColoredBg =
           line.includes("bg-emerald-600") ||
           line.includes("bg-[#0088cc]") ||
+          line.includes("bg-sky-600") ||
           line.includes("bg-primary");
         expect(hasSolidColoredBg).toBe(true);
       }
@@ -98,9 +99,14 @@ describe("Challenger M3-IT2-2: Contrast, Touch Targets, Anti-Fake & SSOT Integri
     });
 
     it("verifies cart/page.tsx action controls satisfy min-h-[44px]", () => {
-      // Coupon buttons
-      expect(cartPageSource).toContain("min-h-[44px] rounded-xl border border-border px-4 py-2.5");
-      expect(cartPageSource).toContain("min-h-[44px] rounded-xl bg-primary px-4 py-2.5");
+      // Coupon buttons (delegated to CtvCouponBox with min-h-[44px])
+      const ctvBoxSource = readFileSync(
+        resolve(rootDir, "src/components/CtvCouponBox.tsx"),
+        "utf-8"
+      );
+      expect(cartPageSource).toContain("min-h-[44px]");
+      expect(cartPageSource).toContain("<CtvCouponBox");
+      expect(ctvBoxSource).toContain("min-h-[44px]");
 
       // Quantity stepper buttons
       expect(cartPageSource).toContain("flex min-h-[44px] min-w-[44px] items-center justify-center");
@@ -111,8 +117,8 @@ describe("Challenger M3-IT2-2: Contrast, Touch Targets, Anti-Fake & SSOT Integri
       // Select all button
       expect(cartPageSource).toContain("min-h-[44px] flex items-center gap-2 font-medium");
 
-      // Inputs
-      expect(cartPageSource).toContain("flex-1 min-h-[44px] rounded-xl border border-border");
+      // Inputs (coupon input delegated to CtvCouponBox with min-h-[44px])
+      expect(ctvBoxSource).toContain("w-full min-h-[44px] rounded-xl border border-input");
       expect(cartPageSource).toContain("w-full min-h-[44px] rounded-xl border border-border");
     });
 

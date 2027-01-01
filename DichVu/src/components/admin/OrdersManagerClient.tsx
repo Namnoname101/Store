@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import Link from "next/link";
 import {
   Search,
@@ -121,7 +122,7 @@ export default function OrdersManagerClient({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const [retryMessage, setRetryMessage] = useState<{
@@ -441,7 +442,7 @@ export default function OrdersManagerClient({
   };
 
   const handleCopy = (text: string) => {
-    navigator.clipboard.writeText(text);
+    copyTextSafe(text);
     setCopiedKey(text);
     setTimeout(() => setCopiedKey(null), 2000);
   };
@@ -795,7 +796,7 @@ export default function OrdersManagerClient({
                                           </strong>
                                         </span>
                                         <Link
-                                          href={`/order-success/${order.orderCode}`}
+                                          href={`/order-success/${order.orderCode}${(order as any).accessToken ? `?token=${encodeURIComponent((order as any).accessToken)}` : ""}`}
                                           target="_blank"
                                           className="text-[11px] text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1 font-medium bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-0.5 rounded border border-indigo-500/20 transition-colors"
                                         >
@@ -1567,7 +1568,7 @@ export default function OrdersManagerClient({
                               {/* Order Link */}
                               <div className="pt-2 flex justify-end">
                                 <Link
-                                  href={`/order-success/${order.orderCode}`}
+                                  href={`/order-success/${order.orderCode}${(order as any).accessToken ? `?token=${encodeURIComponent((order as any).accessToken)}` : ""}`}
                                   target="_blank"
                                   className="inline-flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 hover:underline"
                                 >

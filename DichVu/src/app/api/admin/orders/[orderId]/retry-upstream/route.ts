@@ -3,17 +3,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, UpstreamStatus } from "@/lib/prisma";
 import { retryUpstreamFulfillment } from "@/services/upstream-fulfillment.service";
 import { pushMessengerOrderAutoDelivery } from "@/services/facebook-messenger/fb-auto-deliver.service";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 interface RouteParams {
-  params: {
-    orderId: string;
-  } | Promise<{
-    orderId: string;
-  }>;
+  params: { orderId: string } | Promise<{ orderId: string }>;
 }
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
+    const admin = await requireAdminAuth(request, { allowInternalDaemon: true });
+    if (!admin) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
     const { orderId } = await Promise.resolve(params);
     const body = await request.json().catch(() => ({}));
 
@@ -37,7 +39,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    // Direct link upstream order id if specified
     if (body?.upstreamOrderId) {
       const updated = await prisma.order.update({
         where: { id: order.id },
@@ -67,9 +68,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     );
 
     return NextResponse.json(result, { status: 200 });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: error?.message || "Failed to retry upstream fulfillment" },
+      { success: false, error: "Failed to retry upstream fulfillment" },
       { status: 500 }
     );
   }

@@ -70,8 +70,21 @@ describe("Order Creation with Coupon Integration", () => {
   });
 
   it("should reject order creation if coupon code is invalid or expired", async () => {
-    const product = await prisma.product.findFirst({ where: { isActive: true } });
-    if (!product) return;
+    const cat = await prisma.category.upsert({ where: { slug: "test-cat" }, update: {}, create: { name: "Test Cat", slug: "test-cat" } });
+    const product = await prisma.product.create({
+      data: {
+        title: "Plain Coupon Test Key",
+        slug: "plain-coupon-key-" + Date.now(),
+        description: "Test",
+        price: 50000,
+        type: ProductType.LICENSE_KEY,
+        fulfillmentType: FulfillmentType.LOCAL_STOCK,
+        categoryId: cat.id,
+      },
+    });
+    await prisma.productItem.create({
+      data: { productId: product.id, secretContent: "KEY-" + Date.now(), status: "AVAILABLE" },
+    });
 
     await expect(
       createOrder({

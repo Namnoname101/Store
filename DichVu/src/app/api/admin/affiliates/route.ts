@@ -1,10 +1,16 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const affiliates = await prisma.user.findMany({
       where: { isAffiliate: true },
       select: {
@@ -31,6 +37,7 @@ export async function GET() {
         },
       },
       orderBy: { totalCommission: "desc" },
+      take: 200,
     });
 
     const withdrawals = await prisma.withdrawalRequest.findMany({
@@ -46,7 +53,7 @@ export async function GET() {
         },
       },
       orderBy: { createdAt: "desc" },
-      take: 50,
+      take: 100,
     });
 
     return NextResponse.json({

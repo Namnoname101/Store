@@ -49,7 +49,7 @@ async function fetchPartnerThumbnails(): Promise<Array<{ title: string; descript
 }
 
 async function main() {
-  const apiKey = "gzsk_40b12b84ea9f5ab3e304299568e59f07e11ec59741bf7dbf9107f3d8f3c972ff";
+  const apiKey = (process.env.GENZSHOP_API_KEY || "");
   const baseUrl = "https://genzshop.vn/api/partner/v1";
 
   console.log("--> Fetching GenzShop balance...");

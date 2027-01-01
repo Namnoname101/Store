@@ -177,4 +177,24 @@ export const prisma =
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 
+// Enable SQLite WAL mode + busy_timeout once in non-test runtime for multi-process safety
+const globalForWal = globalThis as unknown as { __sqliteWalInit?: boolean };
+if (
+  !globalForWal.__sqliteWalInit &&
+  process.env.NODE_ENV !== "test" &&
+  process.env.VITEST !== "true" &&
+  process.env.NEXT_PHASE !== "phase-production-build"
+) {
+  globalForWal.__sqliteWalInit = true;
+  Promise.resolve()
+    .then(async () => {
+      await prisma.$executeRawUnsafe("PRAGMA journal_mode = WAL;");
+      await prisma.$executeRawUnsafe("PRAGMA busy_timeout = 5000;");
+      await prisma.$executeRawUnsafe("PRAGMA synchronous = NORMAL;");
+    })
+    .catch(() => {
+      // Safe fallback if running against non-SQLite provider or read-only build step
+    });
+}
+
 export default prisma;

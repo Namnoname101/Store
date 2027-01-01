@@ -6,6 +6,7 @@ import Link from "next/link";
 import { User, Mail, Lock, ArrowRight, AlertCircle } from "lucide-react";
 import { isValidEmailAddress } from "@/lib/email-validation";
 import BrandMark from "@/components/BrandMark";
+import { sanitizeCallbackUrl } from "@/lib/safe-redirect";
 
 function RegisterForm() {
   const [username, setUsername] = useState("");
@@ -16,7 +17,7 @@ function RegisterForm() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/profile";
+  const callbackUrl = sanitizeCallbackUrl(searchParams.get("callbackUrl"), "/profile");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

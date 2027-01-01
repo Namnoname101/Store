@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { maskSecretValue } from "@/lib/url-safety";
 import SupplierManagerClient from "@/components/admin/SupplierManagerClient";
 
 export const dynamic = "force-dynamic";
@@ -39,10 +40,26 @@ export default async function AdminSuppliersPage() {
     }),
   ]);
 
+  const safeSuppliers = suppliers.map((s) => ({
+    ...s,
+    apiKey: maskSecretValue(s.apiKey),
+    apiSecret: s.apiSecret ? maskSecretValue(s.apiSecret) : null,
+  }));
+  const safeMappings = mappings.map((m) => ({
+    ...m,
+    supplier: {
+      id: m.supplier.id,
+      name: m.supplier.name,
+      code: m.supplier.code,
+      type: m.supplier.type,
+      isActive: m.supplier.isActive,
+    },
+  }));
+
   return (
     <SupplierManagerClient
-      initialSuppliers={suppliers}
-      initialMappings={mappings}
+      initialSuppliers={safeSuppliers}
+      initialMappings={safeMappings}
       products={products}
     />
   );

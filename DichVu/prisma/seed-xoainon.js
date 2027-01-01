@@ -11,7 +11,7 @@ async function main() {
 
   let sessionString = process.env.TELEGRAM_USER_SESSION || "";
   let apiId = process.env.TELEGRAM_API_ID || "30557242";
-  let apiHash = process.env.TELEGRAM_API_HASH || "2ade2dd2c0c5a42e9d3e7b224dac9337";
+  let apiHash = process.env.TELEGRAM_API_HASH || (process.env.TELEGRAM_API_HASH || "");
 
   const sessionFile = path.join(__dirname, "../tele-session.json");
   if (fs.existsSync(sessionFile)) {
@@ -25,7 +25,7 @@ async function main() {
 
   if (!sessionString) {
     sessionString =
-      "1BQANOTEuMTA4LjU2LjE1MgG7YBlC7lZMTogoEiqIzf/ZrrAX2p2iRwLkJWbyJcFJmClHK7UHi7Z8cDm7EChbKGw//xxkJgGySWUABkn0ZRtt9WopNtKmXd/vQRtiji1ggjU1t9VS+20rkfsCuF3Uv/v9bbqilJMXr6yUnRxpQayG8HQE7P4g+xZJsv+yxVJKuwv/g0WxM5rZ28BcQW/eb9vN6RAF5fZiaxvvAyYnNnuUIPIFhm2vWeoXoMmXAc13MNUp5aUbmE8wgp6B2i6NNs0+0vRLNxY+SN+wWDWC3U4pHOsjYRWSd8iix970n2Vvkhb62nwINBCopmjUwBSCEP5kSPvuvTJAtWC/gSBSlqlwGg==";
+      (process.env.TELEGRAM_USER_SESSION || "");
   }
 
   // 1. Create or update XOAINON_TELE Supplier

@@ -24,7 +24,22 @@ interface CacheEntry {
   value: LiveSocialMetricResult | null;
 }
 
+const MAX_METRIC_CACHE_ENTRIES = 500;
 const METRIC_CACHE = new Map<string, CacheEntry>();
+function setMetricCache(key: string, entry: CacheEntry) {
+  if (METRIC_CACHE.size >= MAX_METRIC_CACHE_ENTRIES) {
+    const now = Date.now();
+    for (const [k, v] of METRIC_CACHE) {
+      if (v.expiresAt <= now) METRIC_CACHE.delete(k);
+    }
+    while (METRIC_CACHE.size >= MAX_METRIC_CACHE_ENTRIES) {
+      const oldest = METRIC_CACHE.keys().next().value;
+      if (!oldest) break;
+      METRIC_CACHE.delete(oldest);
+    }
+  }
+  METRIC_CACHE.set(key, entry);
+}
 const IN_FLIGHT = new Map<string, Promise<LiveSocialMetricResult | null>>();
 const CACHE_TTL_MS = 10000; // Re-probe each active link in background at most every 10s
 const FETCH_TIMEOUT_MS = 22000; // High ceiling so slow providers (e.g. TikWM 16s) complete reliably
@@ -283,7 +298,7 @@ function triggerBackgroundProbe(
       }
 
       if (result) {
-        METRIC_CACHE.set(cacheKey, {
+        setMetricCache(cacheKey, {
           expiresAt: Date.now() + CACHE_TTL_MS,
           value: result,
         });
@@ -293,7 +308,7 @@ function triggerBackgroundProbe(
       } else {
         // Keep last valid count if transient null, just bump expiry slightly
         const prev = METRIC_CACHE.get(cacheKey)?.value ?? null;
-        METRIC_CACHE.set(cacheKey, {
+        setMetricCache(cacheKey, {
           expiresAt: Date.now() + 4000,
           value: prev,
         });
@@ -301,7 +316,7 @@ function triggerBackgroundProbe(
       return result;
     } catch {
       const prev = METRIC_CACHE.get(cacheKey)?.value ?? null;
-      METRIC_CACHE.set(cacheKey, {
+      setMetricCache(cacheKey, {
         expiresAt: Date.now() + 4000,
         value: prev,
       });

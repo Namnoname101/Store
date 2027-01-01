@@ -266,7 +266,7 @@ describe("Task 7: Comprehensive Automated Fulfillment QA", () => {
   it("4. Concurrency Guard: Multi-worker execution ensures only one worker fulfills the order", async () => {
     const order = await createOrder({
       customerEmail: TEST_CUSTOMER_EMAIL,
-      items: [{ productId: testSmmProdId, quantity: 1 }],
+      items: [{ productId: testSmmProdId, quantity: 1, targetLink: "https://www.tiktok.com/@test" }],
     });
 
     await prisma.order.update({
@@ -298,7 +298,7 @@ describe("Task 7: Comprehensive Automated Fulfillment QA", () => {
 
     const order = await createOrder({
       customerEmail: TEST_CUSTOMER_EMAIL,
-      items: [{ productId: testSmmProdId, quantity: 1 }],
+      items: [{ productId: testSmmProdId, quantity: 1, targetLink: "https://www.tiktok.com/@test" }],
     });
 
     await prisma.order.update({

@@ -1,3 +1,5 @@
+import { createUserSessionToken, USER_COOKIE_NAME } from "@/lib/user-auth";
+import { createAdminSessionToken, ADMIN_COOKIE_NAME } from "@/lib/admin-auth";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import prisma from "@/lib/prisma";
 import { POST as verifyKeyHandler } from "@/app/api/codex/verify-key/route";
@@ -68,9 +70,15 @@ describe("E2E Integration: Codex Credit & API Usage Full Lifecycle Flow", () => 
     // -------------------------------------------------------------
     // STEP 2: Customer Selects $10 Package and Submits Checkout
     // -------------------------------------------------------------
+    const u = await prisma.user.upsert({
+      where: { email: "e2e_customer@gmail.com" },
+      update: {},
+      create: { username: "e2e_codex_user", email: "e2e_customer@gmail.com", role: "CUSTOMER" },
+    });
+    const cCookie = `${USER_COOKIE_NAME}=${await createUserSessionToken({ userId: u.id, username: u.username || "e2e_codex_user", role: u.role })}`;
     const checkoutReq = new NextRequest("http://localhost:3000/api/codex/checkout", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", cookie: cCookie },
       body: JSON.stringify({
         bindingId: testBindingId,
         packageId: "codex-10",
@@ -85,7 +93,7 @@ describe("E2E Integration: Codex Credit & API Usage Full Lifecycle Flow", () => 
 
     expect(checkoutData.success).toBe(true);
     expect(checkoutData.orderCode).toMatch(/^ORD/);
-    expect(checkoutData.totalAmount).toBe(22000);
+    expect(checkoutData.totalAmount).toBe(19000);
     expect(checkoutData.vietQrUrl).toContain("https://img.vietqr.io");
     createdOrderCode = checkoutData.orderCode;
 
@@ -180,9 +188,14 @@ describe("E2E Integration: Codex Credit & API Usage Full Lifecycle Flow", () => 
       usedQuota: 5000000,
       balanceUsd: 100.0,
     });
+    vi.spyOn(ModelApiService, "fetchActiveTokensRemainSummary").mockResolvedValue({
+      totalRemainQuota: 6000000,
+    } as any);
 
+    const adminCookie = `${ADMIN_COOKIE_NAME}=${await createAdminSessionToken()}`;
     const adminSnapshotReq = new NextRequest("http://localhost:3000/api/admin/codex/snapshot", {
       method: "POST",
+      headers: { cookie: adminCookie },
     });
 
     const adminRes = await adminSnapshotHandler(adminSnapshotReq);

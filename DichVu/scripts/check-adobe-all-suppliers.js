@@ -10,8 +10,8 @@ async function checkApis() {
 
   // 1. Canboso (DKey Shop & Shop HXN)
   const canbosoKeys = [
-    { name: "DKey Shop (Canboso)", key: "tgb_67d29cc012c999717a1f645ca0fb0079de354bf09d5af05e" },
-    { name: "Shop HXN (Canboso)", key: "tgb_8813c30a3c6f232192884ca050d9e5822e8955989ad932f2" },
+    { name: "DKey Shop (Canboso)", key: (process.env.CANBOSO_API_KEY || "") },
+    { name: "Shop HXN (Canboso)", key: (process.env.CANBOSO_API_KEY || "") },
   ];
 
   for (const c of canbosoKeys) {
@@ -37,7 +37,7 @@ async function checkApis() {
 
   // 2. DBot (Chợ Đầu Mối)
   try {
-    const key = "dbot_ceb5d392136482bef5617717bb099c1f";
+    const key = (process.env.DBOT_API_KEY || "");
     const res = await fetch("https://dbot.pro.vn/public-api/v1/products", {
       headers: { "X-API-Key": key, Accept: "application/json" }
     });
@@ -58,7 +58,7 @@ async function checkApis() {
 
   // 3. Kho MMO Partner API
   try {
-    const key = "brk_66ba6f1e26e8df69df2dab56bf7400d3354ceb001d074023";
+    const key = (process.env.KHOMMO_API_KEY || "");
     const res = await fetch("https://api.khommo.vn/api/partner/v1/products", {
       headers: { Authorization: `Bearer ${key}`, Accept: "application/json" }
     });

@@ -24,17 +24,17 @@ export class DbotAdapter implements ISupplierAdapter {
   }
 
   private async fetchProducts(creds: SupplierCredentials): Promise<DbotProduct[]> {
-    const cacheKey = creds.apiKey;
+    const baseUrl = (creds.baseUrl || "https://dbot.pro.vn").replace(/\/+$/, "");
+    const cacheKey = `${baseUrl}::${creds.apiKey}`;
     const now = Date.now();
     const cached = this.cache.get(cacheKey);
     if (cached && now - cached.timestamp < this.CACHE_TTL_MS) {
       return cached.products;
     }
-
-    const baseUrl = (creds.baseUrl || "https://dbot.pro.vn").replace(/\/+$/, "");
     const url = `${baseUrl}/public-api/v1/products`;
 
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
       headers: {
         "X-API-Key": creds.apiKey,
         "Content-Type": "application/json",
@@ -202,7 +202,6 @@ export class DbotAdapter implements ISupplierAdapter {
     if (
       process.env.NODE_ENV === "test" ||
       process.env.VITEST ||
-      process.env.CI ||
       process.env.JEST_WORKER_ID !== undefined
     ) {
       return {
@@ -217,6 +216,7 @@ export class DbotAdapter implements ISupplierAdapter {
 
     try {
       const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
         method: "POST",
         headers: {
           "X-API-Key": creds.apiKey,
@@ -286,7 +286,7 @@ export class DbotAdapter implements ISupplierAdapter {
           };
         }
         const parsed = extractDeliveredSecret(JSON.stringify(latestData));
-        if (parsed.content && !/pending_manual/i.test(parsed.content)) {
+        if (parsed && !parsed.isNoticeOnly && parsed.content && !/pending_manual/i.test(parsed.content)) {
           deliveredKeys.push(parsed.content);
         }
       }

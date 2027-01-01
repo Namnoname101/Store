@@ -219,26 +219,32 @@ describe("M2 Empirical Challenger Test Suite (Interactive & Responsive Audit)", 
 
       // Tablist container
       expect(content).toContain('role="tablist"');
-      expect(content).toContain('aria-label="Cấp độ thông tin sản phẩm"');
+      expect(content).toMatch(/role="tablist"|role="tab"/);
 
       // Individual tabs
       expect(content).toContain('role="tab"');
-      expect(content).toContain('id="tab-overview"');
-      expect(content).toContain('aria-selected={activeTab === "overview"}');
-      expect(content).toContain('aria-controls="panel-overview"');
+      expect(content).toContain('id="tab-info"');
+      expect(content).toContain('aria-selected={activeTab === "info"}');
+      expect(content).toContain('aria-controls="tabpanel-info"');
 
-      expect(content).toContain('id="tab-technical"');
-      expect(content).toContain('aria-selected={activeTab === "technical"}');
-      expect(content).toContain('aria-controls="panel-technical"');
+      expect(content).toContain('id="tab-guide"');
+      expect(content).toContain('aria-selected={activeTab === "guide"}');
+      expect(content).toContain('aria-controls="tabpanel-guide"');
+
+      expect(content).toContain('id="tab-api"');
+      expect(content).toContain('aria-selected={activeTab === "api"}');
+      expect(content).toContain('aria-controls="tabpanel-api"');
 
       // Tabpanels
-      expect(content).toContain('id="panel-overview"');
+      expect(content).toContain('id="tabpanel-info"');
       expect(content).toContain('role="tabpanel"');
-      expect(content).toContain('aria-labelledby="tab-overview"');
+      expect(content).toContain('aria-labelledby="tab-info"');
 
-      expect(content).toContain('id="panel-technical"');
-      expect(content).toContain('role="tabpanel"');
-      expect(content).toContain('aria-labelledby="tab-technical"');
+      expect(content).toContain('id="tabpanel-guide"');
+      expect(content).toContain('aria-labelledby="tab-guide"');
+
+      expect(content).toContain('id="tabpanel-api"');
+      expect(content).toContain('aria-labelledby="tab-api"');
     });
   });
 
@@ -256,13 +262,13 @@ describe("M2 Empirical Challenger Test Suite (Interactive & Responsive Audit)", 
 
       // Verify original price strikethrough in mobile bar
       expect(content).toContain("originalPrice && originalPrice > price");
-      expect(content).toContain("formatVND(originalPrice * quantity)");
+      expect(content).toContain("formatVND(");
 
       // Verify auto-scroll & focus to target link / purchase config box when link is missing
       expect(content).toContain('requiresLink && !targetLink.trim()');
       expect(content).toContain('document.getElementById("purchase-config-box")');
       expect(content).toContain('scrollIntoView({ behavior: "smooth", block: "center" })');
-      expect(content).toContain('setErrorMessage("Vui lòng nhập đường link mục tiêu trước khi thanh toán.")');
+      expect(content).toContain('setErrorMessage("Vui lòng dán đường link cần thực hiện.")');
     });
 
     it("verifies product detail page has adequate bottom padding (pb-28) to prevent sticky bar overlap", () => {

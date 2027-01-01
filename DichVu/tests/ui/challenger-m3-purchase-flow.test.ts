@@ -67,7 +67,7 @@ describe("Milestone 3 Empirical Challenger: Purchase Flow & Handover Stress Suit
     // Create Local Stock Product (Unit Price: 60,000 VND)
     const keyProduct = await prisma.product.create({
       data: {
-        title: "Challenger API Key Product",
+        title: "Challenger License Key Product",
         slug: TEST_KEY_SLUG,
         description: "Standard local stock product",
         price: 60000,

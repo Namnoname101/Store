@@ -27,6 +27,9 @@ describe("Concurrency-Safe Automated Fulfillment Engine", () => {
     await prisma.orderItem.deleteMany({
       where: { product: { slug: { in: [TEST_PROD_1, TEST_PROD_2] } } },
     });
+    await prisma.productItem.deleteMany({
+      where: { product: { slug: { in: [TEST_PROD_1, TEST_PROD_2] } } },
+    });
     await prisma.product.deleteMany({
       where: { slug: { in: [TEST_PROD_1, TEST_PROD_2] } },
     });
@@ -86,6 +89,7 @@ describe("Concurrency-Safe Automated Fulfillment Engine", () => {
         supplierId,
         supplierProductCode: "MOCK_CODE_1",
         supplierPrice: 15000,
+        supplierStock: 10,
         markupType: "PERCENT",
         markupValue: 20,
       },
@@ -97,6 +101,7 @@ describe("Concurrency-Safe Automated Fulfillment Engine", () => {
         supplierId,
         supplierProductCode: "MOCK_CODE_2",
         supplierPrice: 22000,
+        supplierStock: 10,
         markupType: "PERCENT",
         markupValue: 20,
       },
@@ -112,6 +117,9 @@ describe("Concurrency-Safe Automated Fulfillment Engine", () => {
     });
     await prisma.order.deleteMany({
       where: { orderItems: { some: { product: { slug: { in: [TEST_PROD_1, TEST_PROD_2] } } } } },
+    });
+    await prisma.productItem.deleteMany({
+      where: { product: { slug: { in: [TEST_PROD_1, TEST_PROD_2] } } },
     });
     await prisma.product.deleteMany({
       where: { slug: { in: [TEST_PROD_1, TEST_PROD_2] } },

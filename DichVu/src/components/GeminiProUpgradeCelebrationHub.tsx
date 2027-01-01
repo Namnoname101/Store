@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { copyTextSafe } from "@/lib/clipboard";
 import confetti from "canvas-confetti";
 import {
   CheckCircle2,
@@ -99,7 +100,7 @@ export default function GeminiProUpgradeCelebrationHub({
 
   const handleCopyEmail = () => {
     if (!targetEmail) return;
-    navigator.clipboard.writeText(targetEmail);
+    copyTextSafe(targetEmail);
     setCopiedEmail(true);
     setTimeout(() => setCopiedEmail(false), 2000);
   };

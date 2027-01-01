@@ -2,10 +2,15 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { retryCodexCreditOrder } from "@/services/codex-fulfillment.service";
+import { requireAdminAuth } from "@/lib/admin-auth";
 
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
-    // Orders with RECONCILE_REQUIRED or FAILED topup orders
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const reconcileOrders = await prisma.order.findMany({
       where: {
         creditTopupOrder: {
@@ -20,9 +25,9 @@ export async function GET(_req: NextRequest) {
         },
       },
       orderBy: { createdAt: "desc" },
+      take: 100,
     });
 
-    // CreditLedger entries with non-zero discrepancy
     const ledgerDiscrepancies = await prisma.creditLedger.findMany({
       where: {
         discrepancyDelta: { not: 0 },
@@ -42,7 +47,7 @@ export async function GET(_req: NextRequest) {
   } catch (err: any) {
     console.error("[GET /api/admin/codex/reconcile Error]:", err);
     return NextResponse.json(
-      { error: err.message || "Lỗi tải dữ liệu đối soát" },
+      { error: "Lỗi tải dữ liệu đối soát" },
       { status: 500 }
     );
   }
@@ -50,6 +55,11 @@ export async function GET(_req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const admin = await requireAdminAuth(req);
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await req.json().catch(() => ({}));
     const { orderId } = body || {};
 
@@ -60,7 +70,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const retryResult = await retryCodexCreditOrder(orderId, "OWNER");
+    const retryResult = await retryCodexCreditOrder(orderId, admin.username);
 
     if (!retryResult.success) {
       return NextResponse.json(
@@ -77,7 +87,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("[POST /api/admin/codex/reconcile Error]:", err);
     return NextResponse.json(
-      { error: err.message || "Lỗi máy chủ khi thực hiện đối soát đơn hàng" },
+      { error: "Lỗi máy chủ khi thực hiện đối soát đơn hàng" },
       { status: 500 }
     );
   }

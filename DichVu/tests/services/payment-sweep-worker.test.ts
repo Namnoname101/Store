@@ -79,7 +79,7 @@ describe("Task 5: PaymentSweepWorker & QR Expiry Background Scheduler", () => {
     await prisma.category.deleteMany({ where: { slug: TEST_CAT_SLUG } });
   });
 
-  it("1. Worker Singleton & Lifecycle: starts, reports status, and stops safely", () => {
+  it("1. Worker Singleton & Lifecycle: starts, reports status, and stops safely", async () => {
     const worker = PaymentSweepWorker.getInstance();
     expect(worker).toBeDefined();
 
@@ -93,6 +93,11 @@ describe("Task 5: PaymentSweepWorker & QR Expiry Background Scheduler", () => {
 
     worker.stop();
     expect(worker.isRunning()).toBe(false);
+
+    // Wait for any immediate fire-and-forget sweep triggered by start() to finish
+    for (let i = 0; i < 200 && (worker as any).isExecuting; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
   });
 
   it("2. Paid Orders & Sold Stock Safety: Never expires PAID orders or releases SOLD stock", async () => {

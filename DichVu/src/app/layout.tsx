@@ -33,10 +33,28 @@ const jetbrainsMono = JetBrains_Mono({
   fallback: ["ui-monospace", "SFMono-Regular", "Menlo", "Monaco", "Consolas", "monospace"],
 });
 
+const APP_BASE_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://daitruongstore.fly.dev").replace(/\/+$/, "");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(APP_BASE_URL),
   title: "Kho DEE — Hệ Sinh Thái API AI & Bản Quyền Số Tự Động 24/7",
   description:
     "Kho DEE — Cung cấp API AI thế hệ mới (Claude 5.5/5.6, OpenAI GPT-6, Gemini 4 Argon), Tài Khoản Bản Quyền & Buff MXH tự động 24/7 qua VietQR.",
+  openGraph: {
+    type: "website",
+    locale: "vi_VN",
+    url: APP_BASE_URL,
+    siteName: "Kho DEE",
+    title: "Kho DEE — Hệ Sinh Thái API AI & Bản Quyền Số Tự Động 24/7",
+    description:
+      "Cung cấp API AI thế hệ mới (Claude 5.5/5.6, OpenAI GPT-6, Gemini 4 Argon), Tài Khoản Bản Quyền & Buff MXH tự động 24/7 qua VietQR.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Kho DEE — API AI & Bản Quyền Số Tự Động 24/7",
+    description:
+      "Claude 5.5/5.6, OpenAI GPT-6, Gemini 4 Argon & Tài Khoản Bản Quyền giao tự động 24/7.",
+  },
 };
 
 export default function RootLayout({

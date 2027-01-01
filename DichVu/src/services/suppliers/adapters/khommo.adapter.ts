@@ -32,37 +32,40 @@ export class KhoMmoAdapter implements ISupplierAdapter {
   }
 
   public async checkBalance(creds: SupplierCredentials): Promise<number> {
-    try {
-      const baseUrl = (creds.baseUrl || "https://api.khommo.vn/api/partner/v1").replace(/\/+$/, "");
-      const url = `${baseUrl}/me`;
+    const baseUrl = (creds.baseUrl || "https://api.khommo.vn/api/partner/v1").replace(/\/+$/, "");
+    const url = `${baseUrl}/me`;
 
-      const res = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${creds.apiKey}`,
-          Accept: "application/json",
-        },
-      });
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
+      headers: {
+        Authorization: `Bearer ${creds.apiKey}`,
+        Accept: "application/json",
+      },
+    });
 
-      if (!res.ok) return 0;
-      const json = await res.json();
-      return json?.data?.wallet?.vnd || 0;
-    } catch {
-      return 0;
+    if (!res.ok) {
+      throw new Error(`KhoMMO checkBalance failed (HTTP ${res.status})`);
     }
+    const json = await res.json();
+    const balance = json?.data?.wallet?.vnd;
+    if (balance === undefined || balance === null || !Number.isFinite(Number(balance))) {
+      throw new Error("KhoMMO checkBalance response missing numeric balance");
+    }
+    return Number(balance);
   }
 
   private async fetchProducts(creds: SupplierCredentials): Promise<KhoMmoProduct[]> {
-    const cacheKey = creds.apiKey;
+    const baseUrl = (creds.baseUrl || "https://api.khommo.vn/api/partner/v1").replace(/\/+$/, "");
+    const cacheKey = `${baseUrl}::${creds.apiKey}`;
     const now = Date.now();
     const cached = this.cache.get(cacheKey);
     if (cached && now - cached.timestamp < this.CACHE_TTL_MS) {
       return cached.products;
     }
-
-    const baseUrl = (creds.baseUrl || "https://api.khommo.vn/api/partner/v1").replace(/\/+$/, "");
     const url = `${baseUrl}/products?limit=500`;
 
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
       headers: {
         Authorization: `Bearer ${creds.apiKey}`,
         Accept: "application/json",
@@ -122,7 +125,6 @@ export class KhoMmoAdapter implements ISupplierAdapter {
     if (
       process.env.NODE_ENV === "test" ||
       process.env.VITEST ||
-      process.env.CI ||
       process.env.JEST_WORKER_ID !== undefined
     ) {
       return {
@@ -138,6 +140,7 @@ export class KhoMmoAdapter implements ISupplierAdapter {
 
     try {
       const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
         method: "POST",
         headers: {
           Authorization: `Bearer ${creds.apiKey}`,
@@ -178,16 +181,26 @@ export class KhoMmoAdapter implements ISupplierAdapter {
 
       if (deliveredKeys.length === 0) {
         const parsed = extractDeliveredSecret(JSON.stringify(orderData));
-        if (parsed.content) deliveredKeys.push(parsed.content);
+        if (parsed && !parsed.isNoticeOnly && parsed.content) {
+          deliveredKeys.push(parsed.content);
+        }
+      }
+
+      const upstreamOrderId = orderData.orderNo || `KMO_${orderCode}`;
+      if (deliveredKeys.length === 0) {
+        return {
+          success: false,
+          upstreamOrderId,
+          deliveredKeys: [],
+          error: `KhoMMO chưa trả về key/tài khoản bàn giao cho đơn ${upstreamOrderId}.`,
+          rawResponse: data,
+        };
       }
 
       return {
         success: true,
-        upstreamOrderId: orderData.orderNo || `KMO_${orderCode}`,
-        deliveredKeys:
-          deliveredKeys.length > 0
-            ? deliveredKeys
-            : [`Đã nhận đơn hàng thành công (Mã đơn: ${orderData.orderNo})`],
+        upstreamOrderId,
+        deliveredKeys,
         rawResponse: data,
       };
     } catch (err: any) {
