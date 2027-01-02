@@ -21,23 +21,81 @@ import type { AdminProductItem } from "@/services/admin.service";
 import AdminProductMobileCards from "@/components/admin/AdminProductMobileCards";
 import type { Category } from "@prisma/client";
 
+export type ProductStatusFilter = "all" | "active" | "low_stock" | "inactive";
+
 interface ProductManagerClientProps {
   initialProducts: AdminProductItem[];
   categories: Category[];
+  initialFilter?: ProductStatusFilter;
+  embedded?: boolean;
 }
 
 export default function ProductManagerClient({
   initialProducts,
   categories: initialCategories,
+  initialFilter = "all",
+  embedded = false,
 }: ProductManagerClientProps) {
   const [products, setProducts] = useState<AdminProductItem[]>(initialProducts);
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<ProductStatusFilter>(initialFilter);
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [alert, setAlert] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [isCleaning, setIsCleaning] = useState(false);
+
+  // Inline Quick Key Import Modal
+  const [quickImportProduct, setQuickImportProduct] = useState<AdminProductItem | null>(null);
+  const [quickImportText, setQuickImportText] = useState("");
+  const [isImportingKeys, setIsImportingKeys] = useState(false);
+
+  const quickImportCount = quickImportText.trim()
+    ? quickImportText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).length
+    : 0;
+
+  const handleQuickImportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickImportProduct || quickImportCount === 0) return;
+    setIsImportingKeys(true);
+    setAlert(null);
+    try {
+      const res = await fetch("/api/admin/inventory/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: quickImportProduct.id,
+          rawText: quickImportText,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Nhập kho thất bại");
+      }
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === quickImportProduct.id
+            ? {
+                ...p,
+                availableStock: p.availableStock + data.count,
+                totalStock: p.totalStock + data.count,
+              }
+            : p
+        )
+      );
+      setAlert({
+        type: "success",
+        message: `Đã nạp nhanh ${data.count} key/tài khoản cho "${quickImportProduct.title}"!`,
+      });
+      setQuickImportText("");
+      setQuickImportProduct(null);
+    } catch (err: any) {
+      setAlert({ type: "error", message: err?.message || "Lỗi khi nạp key." });
+    } finally {
+      setIsImportingKeys(false);
+    }
+  };
 
   const handleCleanupInactive = async () => {
     if (!confirm("Hệ thống sẽ giữ lại toàn bộ các sản phẩm đang mở bán trên web chính và xóa sạch tất cả sản phẩm rác / không bán còn lại. Bạn có chắc chắn muốn dọn dẹp?")) {
@@ -91,7 +149,6 @@ export default function ProductManagerClient({
   };
 
   const handleOpenCreate = () => {
-    setEditingProductId(null);
     setTitle("");
     setSlug("");
     setPrice("");
@@ -100,20 +157,6 @@ export default function ProductManagerClient({
     setCategoryId(categories[0]?.id || "");
     setDescription("");
     setThumbnailUrl("");
-    setIsCreatingNewCategory(false);
-    setIsModalOpen(true);
-  };
-
-  const handleOpenEdit = (p: AdminProductItem) => {
-    setEditingProductId(p.id);
-    setTitle(p.title);
-    setSlug(p.slug);
-    setPrice(String(p.price));
-    setOriginalPrice(p.originalPrice ? String(p.originalPrice) : "");
-    setType(p.type);
-    setCategoryId(p.categoryId);
-    setDescription(p.description || "");
-    setThumbnailUrl(p.thumbnailUrl || "");
     setIsCreatingNewCategory(false);
     setIsModalOpen(true);
   };
@@ -155,90 +198,49 @@ export default function ProductManagerClient({
     setAlert(null);
 
     try {
-      if (editingProductId) {
-        // Edit existing product
-        const res = await fetch(`/api/admin/products/${editingProductId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title,
-            slug,
-            price: Number(price),
-            originalPrice: originalPrice ? Number(originalPrice) : null,
-            type,
-            categoryId: isCreatingNewCategory ? undefined : categoryId,
-            description,
-            thumbnailUrl,
-          }),
-        });
+      // Create new product
+      const res = await fetch("/api/admin/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          slug,
+          price: Number(price),
+          originalPrice: originalPrice ? Number(originalPrice) : null,
+          type,
+          categoryId: isCreatingNewCategory ? undefined : categoryId,
+          categoryName: isCreatingNewCategory ? newCategoryName : undefined,
+          description,
+          thumbnailUrl,
+        }),
+      });
 
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          throw new Error(data.error || "Không thể cập nhật sản phẩm");
-        }
+      const data = await res.json();
 
-        setProducts((prev) =>
-          prev.map((prod) =>
-            prod.id === editingProductId
-              ? {
-                  ...prod,
-                  ...data.product,
-                  category: data.product.category || prod.category,
-                }
-              : prod
-          )
-        );
-
-        setAlert({
-          type: "success",
-          message: `Đã cập nhật chi tiết sản phẩm "${data.product.title}" thành công!`,
-        });
-        setIsModalOpen(false);
-      } else {
-        // Create new product
-        const res = await fetch("/api/admin/products", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title,
-            slug,
-            price: Number(price),
-            originalPrice: originalPrice ? Number(originalPrice) : null,
-            type,
-            categoryId: isCreatingNewCategory ? undefined : categoryId,
-            categoryName: isCreatingNewCategory ? newCategoryName : undefined,
-            description,
-            thumbnailUrl,
-          }),
-        });
-
-        const data = await res.json();
-
-        if (!res.ok || !data.success) {
-          throw new Error(data.error || "Không thể tạo sản phẩm");
-        }
-
-        // Add to list
-        const newProduct: AdminProductItem = {
-          ...data.product,
-          availableStock: 0,
-          reservedStock: 0,
-          soldStock: 0,
-          totalStock: 0,
-        };
-
-        setProducts([newProduct, ...products]);
-        if (newProduct.category && !categories.some((c) => c.id === newProduct.category.id)) {
-          setCategories([...categories, newProduct.category]);
-        }
-
-        setAlert({
-          type: "success",
-          message: `Đã tạo thành công sản phẩm "${data.product.title}"!`,
-        });
-
-        setIsModalOpen(false);
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Không thể tạo sản phẩm");
       }
+
+      // Add to list
+      const newProduct: AdminProductItem = {
+        ...data.product,
+        availableStock: 0,
+        reservedStock: 0,
+        soldStock: 0,
+        totalStock: 0,
+      };
+
+      setProducts([newProduct, ...products]);
+      if (newProduct.category && !categories.some((c) => c.id === newProduct.category.id)) {
+        setCategories([...categories, newProduct.category]);
+      }
+
+      setAlert({
+        type: "success",
+        message: `Đã tạo thành công sản phẩm "${data.product.title}"!`,
+      });
+
+      setIsModalOpen(false);
     } catch (err: any) {
       setAlert({ type: "error", message: err.message });
     } finally {
@@ -246,30 +248,66 @@ export default function ProductManagerClient({
     }
   };
 
-  const filteredProducts = products.filter(
-    (p) =>
-      p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.slug.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.category?.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const lowStockCount = products.filter((p) => p.isActive && p.availableStock <= 5).length;
+  const activeCount = products.filter((p) => p.isActive).length;
+  const inactiveCount = products.filter((p) => !p.isActive).length;
+
+  const filteredProducts = products.filter((p) => {
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      !q ||
+      p.title.toLowerCase().includes(q) ||
+      p.slug.toLowerCase().includes(q) ||
+      (p.category?.name || "").toLowerCase().includes(q);
+    const matchesStatus =
+      statusFilter === "all"
+        ? true
+        : statusFilter === "active"
+        ? p.isActive
+        : statusFilter === "low_stock"
+        ? p.isActive && p.availableStock <= 5
+        : !p.isActive;
+    const matchesCategory = categoryFilter === "all" || p.categoryId === categoryFilter;
+    return matchesSearch && matchesStatus && matchesCategory;
+  });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Quản lý sản phẩm</h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Danh sách tất cả sản phẩm số, cấu hình giá bán và kiểm tra số lượng tồn kho.
-          </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {!embedded ? (
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-white">Quản lý sản phẩm</h1>
+            <p className="text-sm text-slate-400 mt-1">
+              Danh sách tất cả sản phẩm số, cấu hình giá bán và kiểm tra số lượng tồn kho.
+            </p>
+          </div>
+        ) : (
+          <div className="text-xs text-slate-400">
+            Hiển thị <strong className="text-white">{filteredProducts.length}</strong> / {products.length} sản phẩm
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {inactiveCount > 0 && (
+            <button
+              type="button"
+              onClick={handleCleanupInactive}
+              disabled={isCleaning}
+              className="min-h-[44px] flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-3.5 py-2 text-xs font-semibold text-rose-300 transition-all disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>{isCleaning ? "Đang dọn..." : `Dọn SP ẩn (${inactiveCount})`}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="min-h-[44px] flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-600/30 hover:bg-indigo-500 transition-all"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Thêm sản phẩm</span>
+          </button>
         </div>
-        <button
-          onClick={handleOpenCreate}
-          className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/30 hover:bg-indigo-500 transition-all self-start sm:self-auto"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Thêm sản phẩm mới</span>
-        </button>
       </div>
 
       {/* Alert banner */}
@@ -298,25 +336,71 @@ export default function ProductManagerClient({
         </div>
       )}
 
-      {/* Controls & Search */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
-          <input
-            type="text"
-            placeholder="Tìm theo tên sản phẩm, danh mục, slug..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-xl border border-slate-800 bg-slate-900/80 py-2.5 pl-10 pr-4 text-sm text-slate-200 placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-          />
+      {/* Filter Pills + Search + Category Dropdown */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          {[
+            { id: "all" as const, label: "Tất cả", count: products.length },
+            { id: "active" as const, label: "Đang bán", count: activeCount },
+            { id: "low_stock" as const, label: "Sắp hết kho (≤5)", count: lowStockCount, warn: true },
+            { id: "inactive" as const, label: "Đang ẩn", count: inactiveCount },
+          ].map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setStatusFilter(pill.id)}
+              className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
+                statusFilter === pill.id
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : pill.warn && pill.count > 0
+                  ? "border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
+                  : "border border-slate-800 bg-slate-900/80 text-slate-400 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <span>{pill.label}</span>
+              <span className="rounded-full bg-black/25 px-1.5 py-0.5 text-[10px] tabular-nums">
+                {pill.count}
+              </span>
+            </button>
+          ))}
         </div>
-        <div className="text-xs text-slate-400">
-          Tổng số: <strong className="text-white">{filteredProducts.length}</strong> sản phẩm
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
+            <input
+              type="text"
+              placeholder="Tìm theo tên sản phẩm, danh mục, slug..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-900/80 py-2.5 pl-10 pr-4 text-sm text-slate-200 placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            />
+          </div>
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            aria-label="Lọc theo danh mục"
+            className="min-h-[44px] rounded-xl border border-slate-800 bg-slate-900/80 px-3.5 py-2 text-sm text-slate-200 focus:border-indigo-500 focus:outline-none"
+          >
+            <option value="all">Tất cả danh mục</option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.name}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
       {/* Responsive mobile cards; table remains available on desktop. */}
-      <AdminProductMobileCards products={filteredProducts} onDelete={handleDeleteProduct} />
+      <AdminProductMobileCards
+        products={filteredProducts}
+        onDelete={handleDeleteProduct}
+        onQuickImport={(prod) => {
+          setQuickImportProduct(prod);
+          setQuickImportText("");
+        }}
+      />
 
       {/* Product Table */}
       <div className="hidden md:block rounded-2xl border border-slate-800 bg-slate-900/40 backdrop-blur-md overflow-hidden">
@@ -408,14 +492,18 @@ export default function ProductManagerClient({
                             <span>Đồng bộ sàn</span>
                           </Link>
                         ) : (
-                          <Link
-                            href={`/admin/inventory?productId=${p.id}`}
-                            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600/20 text-indigo-400 hover:bg-indigo-600 hover:text-white px-2 py-1 text-xs font-medium border border-indigo-500/30 transition-all"
-                            title="Nhập thêm key cho sản phẩm này"
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQuickImportProduct(p);
+                              setQuickImportText("");
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600 hover:text-white px-2.5 py-1.5 text-xs font-medium border border-indigo-500/30 transition-all"
+                            title="Nạp nhanh key trực tiếp tại đây"
                           >
                             <KeyRound className="h-3.5 w-3.5" />
-                            <span>Nhập kho</span>
-                          </Link>
+                            <span>Nạp key</span>
+                          </button>
                         )}
 
                         <Link
@@ -460,9 +548,7 @@ export default function ProductManagerClient({
             <div className="flex items-center justify-between pb-4 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-indigo-400" />
-                <h3 className="text-lg font-bold text-white">
-                  {editingProductId ? "Chỉnh sửa chi tiết sản phẩm" : "Thêm sản phẩm mới"}
-                </h3>
+                <h3 className="text-lg font-bold text-white">Thêm sản phẩm mới</h3>
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
@@ -627,13 +713,72 @@ export default function ProductManagerClient({
                   disabled={loading}
                   className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-600/30 hover:bg-indigo-500 disabled:opacity-50"
                 >
-                  {loading
-                    ? editingProductId
-                      ? "Đang lưu..."
-                      : "Đang tạo..."
-                    : editingProductId
-                    ? "Lưu thay đổi"
-                    : "Tạo sản phẩm"}
+                  {loading ? "Đang tạo..." : "Tạo sản phẩm"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Inline Quick Key Import Modal */}
+      {quickImportProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="relative w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-indigo-400" />
+                  <span>Nạp key nhanh</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  {quickImportProduct.title} — hiện còn{" "}
+                  <strong className="text-emerald-400">{quickImportProduct.availableStock}</strong> sẵn sàng
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickImportProduct(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleQuickImportSubmit} className="space-y-4">
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-slate-300">
+                    Mỗi dòng 1 key / tài khoản
+                  </label>
+                  <span className="text-xs font-mono text-indigo-300">
+                    {quickImportCount} dòng hợp lệ
+                  </span>
+                </div>
+                <textarea
+                  rows={8}
+                  autoFocus
+                  placeholder={"KEY-001\nKEY-002\nemail|password"}
+                  value={quickImportText}
+                  onChange={(e) => setQuickImportText(e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setQuickImportProduct(null)}
+                  className="min-h-[44px] rounded-xl border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isImportingKeys || quickImportCount === 0}
+                  className="min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-500 px-5 py-2 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  {isImportingKeys ? "Đang nạp..." : `Nạp ${quickImportCount} key ngay`}
                 </button>
               </div>
             </form>

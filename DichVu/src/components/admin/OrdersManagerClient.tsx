@@ -25,6 +25,7 @@ import {
   EyeOff,
   Play,
   Mail,
+  Download,
 } from "lucide-react";
 import type { AdminOrderDetail } from "@/services/admin.service";
 import { isAccountUpgradeProduct } from "@/lib/account-upgrade";
@@ -35,15 +36,48 @@ import {
 
 interface OrdersManagerClientProps {
   initialOrders: AdminOrderDetail[];
+  initialQuery?: string;
+  initialTabFilter?: string;
+  embedded?: boolean;
+}
+
+function isOrderActionNeeded(o: AdminOrderDetail): boolean {
+  if (o.refundStatus === "REFUND_REQUESTED") return true;
+  if (o.status !== "PAID") return false;
+  if (
+    o.upstreamStatus === "PENDING_MANUAL" ||
+    o.upstreamStatus === "AWAITING_SUPPLIER_PAYMENT" ||
+    o.upstreamStatus === "FAILED"
+  ) {
+    return true;
+  }
+  return (o.deliveredItems?.length || 0) === 0 && o.upstreamStatus !== "COMPLETED";
 }
 
 export default function OrdersManagerClient({
   initialOrders,
+  initialQuery = "",
+  initialTabFilter = "",
+  embedded = false,
 }: OrdersManagerClientProps) {
   const [orders, setOrders] = useState<AdminOrderDetail[]>(initialOrders);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("PAID");
-  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const trimmedInitialQuery = initialQuery.trim();
+  const initialActionCount = initialOrders.filter(isOrderActionNeeded).length;
+  const initialMatchedOrderId = trimmedInitialQuery
+    ? initialOrders.find((o) =>
+        o.orderCode.toLowerCase().includes(trimmedInitialQuery.toLowerCase())
+      )?.id ?? null
+    : null;
+
+  const [searchQuery, setSearchQuery] = useState(trimmedInitialQuery);
+  const [statusFilter, setStatusFilter] = useState<string>(
+    trimmedInitialQuery
+      ? "ALL"
+      : initialTabFilter === "action" || initialActionCount > 0
+      ? "PENDING_MANUAL"
+      : "PAID"
+  );
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(initialMatchedOrderId);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [retryingOrderId, setRetryingOrderId] = useState<string | null>(null);
   const [refundingOrderId, setRefundingOrderId] = useState<string | null>(null);
@@ -501,7 +535,7 @@ export default function OrdersManagerClient({
         statusFilter === "ALL"
           ? true
           : statusFilter === "PENDING_MANUAL"
-          ? order.status === "PAID" && (order.upstreamStatus === "PENDING_MANUAL" || (order.deliveredItems?.length || 0) === 0)
+          ? isOrderActionNeeded(order)
           : order.status === statusFilter;
 
       return matchesSearch && matchesStatus;
@@ -509,11 +543,7 @@ export default function OrdersManagerClient({
   }, [orders, searchQuery, statusFilter]);
 
   const pendingManualCount = useMemo(() => {
-    return orders.filter(
-      (o) =>
-        o.status === "PAID" &&
-        (o.upstreamStatus === "PENDING_MANUAL" || (o.deliveredItems?.length || 0) === 0)
-    ).length;
+    return orders.filter(isOrderActionNeeded).length;
   }, [orders]);
 
   const statusCounts = useMemo(() => {
@@ -529,12 +559,25 @@ export default function OrdersManagerClient({
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Quản lý đơn hàng</h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Theo dõi trạng thái đối soát VietQR, lịch sử thanh toán và mã sản phẩm đã bàn giao cho khách hàng.
-        </p>
-      </div>
+      {!embedded && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-white">Quản lý đơn hàng</h1>
+            <p className="text-sm text-slate-400 mt-1">
+              Theo dõi trạng thái đối soát VietQR, lịch sử thanh toán và mã sản phẩm đã bàn giao cho khách hàng.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            disabled={filteredOrders.length === 0}
+            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50 self-start sm:self-auto"
+          >
+            <Download className="h-4 w-4" />
+            <span>Xuất CSV</span>
+          </button>
+        </div>
+      )}
 
       {/* Out-of-stock Manual Fulfillment Urgent Alert */}
       {pendingManualCount > 0 && (
@@ -568,11 +611,11 @@ export default function OrdersManagerClient({
         {/* Status Filter Tabs */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
           {[
-            ...(pendingManualCount > 0
+            ...(pendingManualCount > 0 || statusFilter === "PENDING_MANUAL"
               ? [
                   {
                     key: "PENDING_MANUAL",
-                    label: "🚨 Cần cấp key ngay",
+                    label: "Cần xử lý ngay",
                     count: statusCounts.PENDING_MANUAL,
                     isUrgent: true,
                   },
@@ -580,8 +623,8 @@ export default function OrdersManagerClient({
               : []),
             { key: "PAID", label: "Đã thanh toán", count: statusCounts.PAID },
             { key: "PENDING", label: "Chờ thanh toán", count: statusCounts.PENDING },
-            { key: "EXPIRED", label: "Hết hạn / Khách thử", count: statusCounts.EXPIRED },
-            { key: "ALL", label: "Tất cả đơn", count: statusCounts.ALL },
+            { key: "EXPIRED", label: "Hết hạn", count: statusCounts.EXPIRED },
+            { key: "ALL", label: "Tất cả", count: statusCounts.ALL },
           ].map((tab) => (
             <button
               key={tab.key}
@@ -606,16 +649,30 @@ export default function OrdersManagerClient({
           ))}
         </div>
 
-        {/* Search Input */}
-        <div className="relative w-full sm:w-80">
-          <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
-          <input
-            type="text"
-            placeholder="Tìm theo mã đơn, email, mã GD..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-xl border border-slate-800 bg-slate-900/80 py-2.5 pl-10 pr-4 text-sm text-slate-200 placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-          />
+        {/* Search & CSV Export */}
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-72">
+            <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
+            <input
+              type="text"
+              placeholder="Tìm mã đơn, email, mã GD..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-900/80 py-2.5 pl-10 pr-4 text-sm text-slate-200 placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+          {embedded && (
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              disabled={filteredOrders.length === 0}
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50 shrink-0"
+              title="Xuất danh sách đơn đang lọc ra CSV"
+            >
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">CSV</span>
+            </button>
+          )}
         </div>
       </div>
 

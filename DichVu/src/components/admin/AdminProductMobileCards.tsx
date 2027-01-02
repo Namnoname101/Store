@@ -7,12 +7,13 @@ import type { AdminProductItem } from "@/services/admin.service";
 interface AdminProductMobileCardsProps {
   products: AdminProductItem[];
   onDelete: (productId: string, title: string) => void;
+  onQuickImport?: (product: AdminProductItem) => void;
 }
 
 const money = (value: number) =>
   new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value);
 
-export default function AdminProductMobileCards({ products, onDelete }: AdminProductMobileCardsProps) {
+export default function AdminProductMobileCards({ products, onDelete, onQuickImport }: AdminProductMobileCardsProps) {
   return (
     <section className="grid gap-3 md:hidden" aria-label="Danh sách sản phẩm trên điện thoại">
       {products.length === 0 ? (
@@ -56,10 +57,22 @@ export default function AdminProductMobileCards({ products, onDelete }: AdminPro
               <Link href={`/admin/products/${product.id}`} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-2 text-sm font-medium text-white hover:bg-indigo-500">
                 <Edit3 className="h-4 w-4" aria-hidden="true" /> Chỉnh sửa
               </Link>
-              <Link href={product.fulfillmentType === "API_DROPSHIP" ? "/admin/suppliers" : `/admin/inventory?productId=${product.id}`} className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-700 px-2 text-sm text-slate-200 hover:bg-slate-800">
-                {product.fulfillmentType === "API_DROPSHIP" ? <Truck className="h-4 w-4" /> : <KeyRound className="h-4 w-4" />}
-                {product.fulfillmentType === "API_DROPSHIP" ? "Nhà cung cấp" : "Nhập kho"}
-              </Link>
+              {product.fulfillmentType === "API_DROPSHIP" ? (
+                <Link href="/admin/suppliers" className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-700 px-2 text-sm text-slate-200 hover:bg-slate-800">
+                  <Truck className="h-4 w-4" />
+                  Nhà cung cấp
+                </Link>
+              ) : onQuickImport ? (
+                <button type="button" onClick={() => onQuickImport(product)} className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-indigo-500/40 bg-indigo-500/10 px-2 text-sm font-medium text-indigo-300 hover:bg-indigo-500/20">
+                  <KeyRound className="h-4 w-4" />
+                  Nạp key
+                </button>
+              ) : (
+                <Link href={`/admin/inventory?productId=${product.id}`} className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-700 px-2 text-sm text-slate-200 hover:bg-slate-800">
+                  <KeyRound className="h-4 w-4" />
+                  Nhập kho
+                </Link>
+              )}
               <Link href={`/products/${product.slug}`} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-700 px-2 text-sm text-slate-200 hover:bg-slate-800">
                 <ExternalLink className="h-4 w-4" aria-hidden="true" /> Xem cửa hàng
               </Link>

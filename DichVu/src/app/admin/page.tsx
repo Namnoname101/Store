@@ -6,8 +6,10 @@ import {
   Clock,
   AlertTriangle,
   ArrowUpRight,
-  PackagePlus,
   KeyRound,
+  Scale,
+  Wallet,
+  ShoppingCart,
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -15,21 +17,19 @@ export const dynamic = "force-dynamic";
 export default async function AdminOverviewPage() {
   const stats = await getAdminOverviewStats();
 
-  const formatVND = (amount: number) => {
-    return new Intl.NumberFormat("vi-VN", {
+  const formatVND = (amount: number) =>
+    new Intl.NumberFormat("vi-VN", {
       style: "currency",
       currency: "VND",
     }).format(amount);
-  };
 
-  const formatDate = (date: Date | string) => {
-    return new Date(date).toLocaleString("vi-VN", {
+  const formatDate = (date: Date | string) =>
+    new Date(date).toLocaleString("vi-VN", {
       day: "2-digit",
       month: "2-digit",
       hour: "2-digit",
       minute: "2-digit",
     });
-  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -62,38 +62,144 @@ export default async function AdminOverviewPage() {
     }
   };
 
+  const totalActionItems =
+    stats.actionOrdersCount +
+    stats.pendingReconciliationCount +
+    stats.pendingWithdrawalsCount +
+    stats.lowStockProductsCount;
+
+  const actionCards = [
+    {
+      label: "Đơn cần giao / lỗi",
+      count: stats.actionOrdersCount,
+      hint: "Giao tay, lỗi NCC hoặc yêu cầu hoàn tiền",
+      href: "/admin/orders?tab=action",
+      icon: ShoppingCart,
+      tone: "rose" as const,
+    },
+    {
+      label: "Lệch tiền VietQR",
+      count: stats.pendingReconciliationCount,
+      hint: "Chuyển thiếu, dư hoặc chưa khớp mã đơn",
+      href: "/admin/orders?tab=reconciliation",
+      icon: Scale,
+      tone: "amber" as const,
+    },
+    {
+      label: "Lệnh rút CTV chờ duyệt",
+      count: stats.pendingWithdrawalsCount,
+      hint: "Chuyển khoản hoa hồng cho CTV",
+      href: "/admin/users?tab=affiliates",
+      icon: Wallet,
+      tone: "amber" as const,
+    },
+    {
+      label: "Tồn kho sắp hết (≤ 5)",
+      count: stats.lowStockProductsCount,
+      hint: "Bổ sung key để không gián đoạn giao hàng",
+      href: "/admin/products?filter=low_stock",
+      icon: AlertTriangle,
+      tone: "amber" as const,
+    },
+  ];
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Header and Quick Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Tổng quan hệ thống</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-white">Tổng quan quản trị</h1>
           <p className="text-sm text-slate-400 mt-1">
-            Theo dõi doanh thu, trạng thái đơn hàng và tình trạng tồn kho theo thời gian thực.
+            Mở vào thấy ngay việc cần xử lý và tình hình doanh thu của cửa hàng.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link
-            href="/admin/inventory"
-            className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/30 hover:bg-indigo-500 transition-all"
+            href="/admin/orders?tab=action"
+            className="min-h-[44px] flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-500 transition-all"
+          >
+            <ShoppingCart className="h-4 w-4" />
+            <span>Xử lý đơn hàng</span>
+          </Link>
+          <Link
+            href="/admin/products?tab=inventory"
+            className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-700 hover:text-white transition-all"
           >
             <KeyRound className="h-4 w-4" />
             <span>Nhập kho key</span>
           </Link>
-          <Link
-            href="/admin/products"
-            className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-700 hover:text-white transition-all"
-          >
-            <PackagePlus className="h-4 w-4" />
-            <span>Thêm sản phẩm</span>
-          </Link>
         </div>
       </div>
 
+      {/* Action Inbox */}
+      <section aria-label="Việc cần xử lý ngay" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300">
+            Cần xử lý ngay
+          </h2>
+          {totalActionItems > 0 && (
+            <span className="text-xs font-semibold text-rose-300 bg-rose-500/10 border border-rose-500/25 px-2.5 py-0.5 rounded-full">
+              {totalActionItems} mục đang chờ
+            </span>
+          )}
+        </div>
+
+        {totalActionItems === 0 ? (
+          <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3.5 text-sm text-emerald-300">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
+            <span>
+              Mọi thứ đều ổn định — hiện không có đơn lỗi, lệnh rút CTV hay giao dịch lệch cần xử lý.
+            </span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {actionCards.map((card) => {
+              const Icon = card.icon;
+              const isActive = card.count > 0;
+              const activeBorder =
+                card.tone === "rose"
+                  ? "border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/15"
+                  : "border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15";
+              const countColor =
+                card.tone === "rose" ? "text-rose-300" : "text-amber-300";
+
+              return (
+                <Link
+                  key={card.label}
+                  href={card.href}
+                  className={`group rounded-2xl border p-4 transition-all ${
+                    isActive
+                      ? activeBorder
+                      : "border-slate-800 bg-slate-900/40 hover:bg-slate-900/70 opacity-70"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-300">{card.label}</span>
+                    <Icon className={`h-4 w-4 ${isActive ? countColor : "text-slate-500"}`} />
+                  </div>
+                  <div className="mt-2.5 flex items-baseline justify-between gap-2">
+                    <span
+                      className={`text-2xl font-extrabold tabular-nums ${
+                        isActive ? countColor : "text-slate-500"
+                      }`}
+                    >
+                      {card.count}
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-300 group-hover:text-white inline-flex items-center gap-0.5">
+                      Mở <ArrowUpRight className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-400">{card.hint}</p>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        {/* Doanh thu */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 backdrop-blur-sm relative overflow-hidden">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 backdrop-blur-sm">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-slate-400">Tổng doanh thu</span>
             <div className="h-10 w-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
@@ -104,14 +210,16 @@ export default async function AdminOverviewPage() {
             <h3 className="text-2xl font-extrabold text-white">
               {formatVND(stats.totalRevenue)}
             </h3>
-            <p className="text-xs text-slate-400 mt-1 flex items-center gap-1">
-              <span className="text-emerald-400 font-medium">100% tự động</span> qua VietQR
+            <p className="text-xs text-slate-400 mt-1">
+              Hôm nay:{" "}
+              <span className="text-emerald-400 font-semibold">
+                +{formatVND(stats.todayRevenue)}
+              </span>
             </p>
           </div>
         </div>
 
-        {/* Đơn thành công */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 backdrop-blur-sm relative overflow-hidden">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 backdrop-blur-sm">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-slate-400">Đơn thành công</span>
             <div className="h-10 w-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
@@ -135,8 +243,7 @@ export default async function AdminOverviewPage() {
           </div>
         </div>
 
-        {/* Đơn chờ thanh toán */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 backdrop-blur-sm relative overflow-hidden">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 backdrop-blur-sm">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-slate-400">Chờ thanh toán</span>
             <div className="h-10 w-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
@@ -147,14 +254,11 @@ export default async function AdminOverviewPage() {
             <h3 className="text-2xl font-extrabold text-amber-400">
               {stats.pendingOrders}
             </h3>
-            <p className="text-xs text-slate-400 mt-1">
-              Đang giữ kho (Tự hoàn kho sau 15p)
-            </p>
+            <p className="text-xs text-slate-400 mt-1">Đang giữ kho (tự hoàn sau 15 phút)</p>
           </div>
         </div>
 
-        {/* Cảnh báo kho */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 backdrop-blur-sm relative overflow-hidden">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 backdrop-blur-sm">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-slate-400">Tồn kho cảnh báo</span>
             <div className="h-10 w-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center">
@@ -165,9 +269,7 @@ export default async function AdminOverviewPage() {
             <h3 className="text-2xl font-extrabold text-rose-400">
               {stats.lowStockProductsCount}
             </h3>
-            <p className="text-xs text-slate-400 mt-1">
-              Sản phẩm có tồn kho &le; 5 key
-            </p>
+            <p className="text-xs text-slate-400 mt-1">Sản phẩm có tồn kho &le; 5 key</p>
           </div>
         </div>
       </div>
@@ -182,17 +284,18 @@ export default async function AdminOverviewPage() {
           <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-5 sm:p-6 backdrop-blur-md">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
               <div>
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <h2 className="text-base font-bold text-white flex flex-wrap items-center gap-2">
                   <span>Xu hướng doanh thu 7 ngày</span>
                   <span className="text-xs font-mono font-normal text-slate-400">
                     (Tổng: <strong className="text-emerald-400">{formatVND(total7Days)}</strong>)
                   </span>
                 </h2>
-                <p className="text-xs text-slate-400 mt-0.5">Biểu đồ cập nhật theo thời gian thực từ các giao dịch thanh toán thành công</p>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Cập nhật từ các giao dịch thanh toán thành công
+                </p>
               </div>
             </div>
 
-            {/* Visual Bar Chart */}
             <div className="grid grid-cols-7 gap-2 sm:gap-4 items-end h-44 pt-4 pb-2 border-b border-slate-800/80">
               {trends.map((item, idx) => {
                 const heightPercent = Math.max(8, Math.round((item.revenue / maxRevenue) * 100));
@@ -222,7 +325,7 @@ export default async function AdminOverviewPage() {
                       </div>
                     </div>
                     <span className="text-[10px] sm:text-xs font-mono text-slate-400 mt-2 font-medium">
-                      {item.date}
+                      {item.date.slice(5)}
                     </span>
                   </div>
                 );
@@ -237,7 +340,9 @@ export default async function AdminOverviewPage() {
         <div className="p-5 border-b border-slate-800/80 flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-white">Đơn hàng mới nhất</h2>
-            <p className="text-xs text-slate-400 mt-0.5">10 đơn hàng phát sinh gần nhất trong hệ thống</p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Bấm vào mã đơn để mở thẳng chi tiết xử lý
+            </p>
           </div>
           <Link
             href="/admin/orders"
@@ -270,11 +375,16 @@ export default async function AdminOverviewPage() {
               ) : (
                 stats.recentOrders.map((order) => (
                   <tr key={order.id} className="hover:bg-slate-800/30 transition-colors">
-                    <td className="px-5 py-4 font-mono font-bold text-indigo-300 text-xs">
-                      {order.orderCode}
+                    <td className="px-5 py-4 font-mono font-bold text-xs">
+                      <Link
+                        href={`/admin/orders?q=${encodeURIComponent(order.orderCode)}`}
+                        className="text-indigo-300 hover:text-indigo-200 hover:underline"
+                      >
+                        {order.orderCode}
+                      </Link>
                     </td>
                     <td className="px-5 py-4 text-slate-300">
-                      {order.customerEmail}
+                      {order.customerEmail || "Khách vãng lai"}
                     </td>
                     <td className="px-5 py-4 text-slate-300">
                       {order.orderItems?.length > 0
@@ -286,9 +396,7 @@ export default async function AdminOverviewPage() {
                     <td className="px-5 py-4 font-semibold text-white">
                       {formatVND(order.totalAmount)}
                     </td>
-                    <td className="px-5 py-4">
-                      {getStatusBadge(order.status)}
-                    </td>
+                    <td className="px-5 py-4">{getStatusBadge(order.status)}</td>
                     <td className="px-5 py-4 text-xs text-slate-400">
                       {formatDate(order.createdAt)}
                     </td>

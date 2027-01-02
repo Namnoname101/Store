@@ -1,4 +1,4 @@
-import { prisma, ItemStatus, OrderStatus } from "@/lib/prisma";
+import { prisma, ItemStatus, OrderStatus, ReconciliationStatus } from "@/lib/prisma";
 import type { Category, Order, OrderItem, PaymentTransaction, Product, ProductItem } from "@prisma/client";
 
 export interface DailyTrendItem {
@@ -7,12 +7,24 @@ export interface DailyTrendItem {
   orderCount: number;
 }
 
+export interface AdminActionCounts {
+  actionOrdersCount: number;
+  pendingReconciliationCount: number;
+  pendingWithdrawalsCount: number;
+  lowStockCount: number;
+  todayRevenue: number;
+}
+
 export interface AdminOverviewStats {
   dailyTrends?: DailyTrendItem[];
   totalRevenue: number;
+  todayRevenue: number;
   totalOrders: number;
   paidOrders: number;
   pendingOrders: number;
+  actionOrdersCount: number;
+  pendingReconciliationCount: number;
+  pendingWithdrawalsCount: number;
   lowStockProductsCount: number;
   recentOrders: Array<
     Order & {
@@ -49,12 +61,107 @@ export interface AdminOrderDetail extends Order {
   transactions: PaymentTransaction[];
 }
 
+function getVietnamStartOfToday(): Date {
+  const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  vnNow.setUTCHours(0, 0, 0, 0);
+  return new Date(vnNow.getTime() - 7 * 60 * 60 * 1000);
+}
+
+async function countLowStockActiveProducts(): Promise<number> {
+  const productsWithStock = await prisma.product.findMany({
+    where: { isActive: true },
+    select: {
+      id: true,
+      fulfillmentType: true,
+      supplierMapping: {
+        select: { supplierStock: true },
+      },
+      _count: {
+        select: {
+          items: {
+            where: { status: ItemStatus.AVAILABLE },
+          },
+        },
+      },
+    },
+  });
+
+  return productsWithStock.filter((p) => {
+    const available =
+      p.fulfillmentType === "API_DROPSHIP"
+        ? (p.supplierMapping?.supplierStock ?? 0) + p._count.items
+        : p._count.items;
+    return available <= 5;
+  }).length;
+}
+
+/**
+ * Lightweight count snapshot for Admin sidebar badges & Dashboard Action Inbox.
+ */
+export async function getAdminActionCounts(): Promise<AdminActionCounts> {
+  const startOfToday = getVietnamStartOfToday();
+
+  const [
+    actionOrdersCount,
+    pendingReconciliationCount,
+    pendingWithdrawalsCount,
+    lowStockCount,
+    todayRevenueAgg,
+  ] = await Promise.all([
+    prisma.order.count({
+      where: {
+        OR: [
+          {
+            status: OrderStatus.PAID,
+            upstreamStatus: {
+              in: ["PENDING_MANUAL", "AWAITING_SUPPLIER_PAYMENT", "FAILED"],
+            },
+          },
+          { refundStatus: "REFUND_REQUESTED" },
+        ],
+      },
+    }),
+    prisma.paymentTransaction.count({
+      where: {
+        reconciliationStatus: {
+          in: [
+            ReconciliationStatus.UNDERPAID,
+            ReconciliationStatus.OVERPAID,
+            ReconciliationStatus.EXPIRED_PAYMENT,
+            ReconciliationStatus.UNMATCHED_ORDER,
+            "REFUND_PENDING",
+          ],
+        },
+      },
+    }),
+    prisma.withdrawalRequest.count({
+      where: { status: "PENDING" },
+    }),
+    countLowStockActiveProducts(),
+    prisma.order.aggregate({
+      where: {
+        status: OrderStatus.PAID,
+        paidAt: { gte: startOfToday },
+      },
+      _sum: { totalAmount: true },
+    }),
+  ]);
+
+  return {
+    actionOrdersCount,
+    pendingReconciliationCount,
+    pendingWithdrawalsCount,
+    lowStockCount,
+    todayRevenue: todayRevenueAgg._sum.totalAmount || 0,
+  };
+}
+
 /**
  * Aggregates high-level admin metrics including total revenue, order counts,
- * and low-stock product count.
+ * action inbox counters, and low-stock product count.
  */
 export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
-  const [revenueAgg, totalOrders, paidOrders, pendingOrders, productsWithStock, recentOrders] =
+  const [revenueAgg, totalOrders, paidOrders, pendingOrders, actionCounts, recentOrders] =
     await Promise.all([
       prisma.order.aggregate({
         where: { status: OrderStatus.PAID },
@@ -63,23 +170,7 @@ export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
       prisma.order.count(),
       prisma.order.count({ where: { status: OrderStatus.PAID } }),
       prisma.order.count({ where: { status: OrderStatus.PENDING } }),
-      prisma.product.findMany({
-        where: { isActive: true },
-        select: {
-          id: true,
-          fulfillmentType: true,
-          supplierMapping: {
-            select: { supplierStock: true },
-          },
-          _count: {
-            select: {
-              items: {
-                where: { status: ItemStatus.AVAILABLE },
-              },
-            },
-          },
-        },
-      }),
+      getAdminActionCounts(),
       prisma.order.findMany({
         take: 10,
         orderBy: { createdAt: "desc" },
@@ -143,21 +234,18 @@ export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
   }));
 
   const totalRevenue = revenueAgg._sum.totalAmount || 0;
-  const lowStockProductsCount = productsWithStock.filter((p) => {
-    const available =
-      p.fulfillmentType === "API_DROPSHIP"
-        ? (p.supplierMapping?.supplierStock ?? 0) + p._count.items
-        : p._count.items;
-    return available <= 5;
-  }).length;
 
   return {
     dailyTrends,
     totalRevenue,
+    todayRevenue: actionCounts.todayRevenue,
     totalOrders,
     paidOrders,
     pendingOrders,
-    lowStockProductsCount,
+    actionOrdersCount: actionCounts.actionOrdersCount,
+    pendingReconciliationCount: actionCounts.pendingReconciliationCount,
+    pendingWithdrawalsCount: actionCounts.pendingWithdrawalsCount,
+    lowStockProductsCount: actionCounts.lowStockCount,
     recentOrders: recentOrders as any,
   };
 }

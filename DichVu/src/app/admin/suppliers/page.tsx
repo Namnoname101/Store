@@ -1,6 +1,7 @@
+import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import { maskSecretValue } from "@/lib/url-safety";
-import SupplierManagerClient from "@/components/admin/SupplierManagerClient";
+import SystemHubClient from "@/components/admin/SystemHubClient";
 
 export const dynamic = "force-dynamic";
 
@@ -57,10 +58,18 @@ export default async function AdminSuppliersPage() {
   }));
 
   return (
-    <SupplierManagerClient
-      initialSuppliers={safeSuppliers}
-      initialMappings={safeMappings}
-      products={products}
-    />
+    <Suspense
+      fallback={
+        <div className="flex h-64 items-center justify-center text-slate-400">
+          Đang tải cấu hình hệ thống...
+        </div>
+      }
+    >
+      <SystemHubClient
+        initialSuppliers={safeSuppliers}
+        initialMappings={safeMappings}
+        products={products}
+      />
+    </Suspense>
   );
 }

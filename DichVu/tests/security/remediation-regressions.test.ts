@@ -8,6 +8,8 @@ import { CaidatLocketAdapter } from "@/services/suppliers/adapters/caidat-locket
 import { LocketAdapter } from "@/services/suppliers/adapters/locket.adapter";
 import { HackTimAdapter } from "@/services/suppliers/adapters/hacktim.adapter";
 import { POST as paymentWebhookPost } from "@/app/api/webhooks/payment/route";
+import { GET as adminSummaryGet } from "@/app/api/admin/summary/route";
+import { createAdminSessionToken, ADMIN_COOKIE_NAME } from "@/lib/admin-auth";
 import { NextRequest } from "next/server";
 
 describe("Security & Reliability Remediation Regressions", () => {
@@ -153,5 +155,25 @@ describe("Security & Reliability Remediation Regressions", () => {
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.ignored).toBe(true);
+  });
+
+  it("GET /api/admin/summary enforces admin auth and returns action counts", async () => {
+    const unauthReq = new NextRequest("http://localhost:3000/api/admin/summary");
+    const unauthRes = await adminSummaryGet(unauthReq);
+    expect(unauthRes.status).toBe(401);
+
+    const token = await createAdminSessionToken();
+    const authReq = new NextRequest("http://localhost:3000/api/admin/summary", {
+      headers: { cookie: `${ADMIN_COOKIE_NAME}=${token}` },
+    });
+    const authRes = await adminSummaryGet(authReq);
+    expect(authRes.status).toBe(200);
+    const data = await authRes.json();
+    expect(data.success).toBe(true);
+    expect(typeof data.counts.actionOrdersCount).toBe("number");
+    expect(typeof data.counts.pendingReconciliationCount).toBe("number");
+    expect(typeof data.counts.pendingWithdrawalsCount).toBe("number");
+    expect(typeof data.counts.lowStockCount).toBe("number");
+    expect(typeof data.counts.todayRevenue).toBe("number");
   });
 });
