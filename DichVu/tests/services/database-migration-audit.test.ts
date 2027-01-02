@@ -121,7 +121,10 @@ describe("Task 6: Database Migration & Schema Verification Suite", () => {
   });
 
   it("5. Rollback Simulation on Cloned Database: Safe rollback preserves all order data", async () => {
-    const dbPath = path.resolve(process.cwd(), "prisma/dev.db");
+    const testDbPath = path.resolve(process.cwd(), "prisma/test.db");
+    const dbPath = fs.existsSync(testDbPath)
+      ? testDbPath
+      : path.resolve(process.cwd(), "prisma/dev.db");
     const clonePath = path.resolve(process.cwd(), "prisma/test_rollback_clone.db");
 
     // Copy current DB to isolated clone

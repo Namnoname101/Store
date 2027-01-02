@@ -9,9 +9,6 @@ import {
 } from "./assistant-actions";
 import { executeAssistantHubAction } from "./assistant-hub.service";
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
-
 export const ASSISTANT_TOOLS_DECLARATION = [
   {
     function_declarations: [
@@ -532,11 +529,14 @@ async function dispatchSingleToolCall(fnName: string, args: Record<string, any>)
 }
 
 export async function processAdminMessageWithAI(userText: string): Promise<string> {
-  if (!GEMINI_API_KEY) {
+  const geminiApiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const geminiModel = (process.env.GEMINI_MODEL || "gemini-flash-lite-latest").trim();
+
+  if (!geminiApiKey) {
     return "⚠️ Trợ lý AI chưa có GEMINI_API_KEY. Vui lòng cấu hình trong file .env.";
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`;
 
   try {
     const res = await fetch(endpoint, {

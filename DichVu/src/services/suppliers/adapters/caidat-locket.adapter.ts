@@ -308,19 +308,19 @@ export class CaidatLocketAdapter implements ISupplierAdapter {
     orderCode: string,
     extra?: any
   ): Promise<SupplierOrderResult> {
-    if (process.env.CI === "true" || process.env.DISABLE_LIVE_SUPPLIER === "true") {
-      return {
-        success: false,
-        deliveredKeys: [],
-        error: "Live supplier ordering disabled in CI environment.",
-      };
-    }
-
     if (quantity > 1) {
       return {
         success: false,
         deliveredKeys: [],
         error: "Gói Locket Gold DNS chỉ hỗ trợ kích hoạt từng tài khoản (số lượng = 1 mỗi đơn).",
+      };
+    }
+
+    if (process.env.CI === "true" || process.env.DISABLE_LIVE_SUPPLIER === "true") {
+      return {
+        success: false,
+        deliveredKeys: [],
+        error: "Live supplier ordering disabled in CI environment.",
       };
     }
 

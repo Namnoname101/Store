@@ -9,8 +9,11 @@ describe("Database Safe Migration & Data Protection Suite", () => {
   const testBackupFile = path.resolve(process.cwd(), "backups/test_safe_migration_backup.db");
 
   it("1. Non-destructive Nullable Email: Preserves NULL customerEmail for guest orders", async () => {
-    // Copy current DB to test clone
-    const realDb = path.resolve(process.cwd(), "prisma/dev.db");
+    // Copy current test DB (or dev DB fallback) to isolated test clone
+    const testDb = path.resolve(process.cwd(), "prisma/test.db");
+    const realDb = fs.existsSync(testDb)
+      ? testDb
+      : path.resolve(process.cwd(), "prisma/dev.db");
     fs.copyFileSync(realDb, testCloneDb);
 
     const clonePrisma = new PrismaClient({
